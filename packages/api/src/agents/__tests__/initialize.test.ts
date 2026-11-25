@@ -4794,7 +4794,7 @@ describe.each(['saved', 'ephemeral', 'subagent', 'remote'])(
       ['gpt-6-astra', ['function_tool'], undefined, true],
       ['gpt-5.4-mini', ['function_tool'], 'medium', false],
       ['gpt-5.6-luna', [], 'medium', false],
-      ['gpt-5.6-luna', ['function_tool'], 'none', false],
+      ['gpt-5.6-luna', ['function_tool'], 'none', true],
     ] as const)(
       'routes %s with tools %j and reasoning %s',
       async (model, tools, reasoning, expected) => {
@@ -4848,6 +4848,51 @@ describe.each(['saved', 'ephemeral', 'subagent', 'remote'])(
     );
   },
 );
+
+describe('early Responses tool topology', () => {
+  it.each(['edges', 'subagents', 'memory'])(
+    'decides before real OpenAI shaping for %s without listed tools',
+    async (topology) => {
+      const { agent, req, res, loadTools, db } = createMocks({ model: 'gpt-5.6-luna' });
+      agent.tools = [];
+      if (topology === 'edges') agent.edges = [{ from: agent.id, to: 'child', edgeType: 'direct' }];
+      else if (topology === 'subagents') agent.subagents = { enabled: true };
+      agent.model_parameters = {
+        model: agent.model,
+        useResponsesApi: false,
+        reasoning_effort: 'high',
+        reasoning_summary: 'auto',
+        verbosity: 'low',
+      };
+      mockExtractLibreChatParams.mockReturnValue({ modelOptions: agent.model_parameters });
+      const { getOpenAIConfig } = jest.requireActual<typeof import('~/endpoints/openai/config')>(
+        '~/endpoints/openai/config',
+      );
+      mockGetProviderConfig.mockReturnValue({
+        overrideProvider: Providers.OPENAI,
+        getOptions: jest.fn(async ({ model_parameters }) =>
+          getOpenAIConfig('test-key', { modelOptions: model_parameters }, 'openAI'),
+        ),
+      });
+      const result = await initializeAgent(
+        {
+          req,
+          res,
+          agent,
+          loadTools,
+          implicitTools: topology === 'memory',
+          allowedProviders: new Set(['openAI']),
+        },
+        db,
+      );
+      expect(result.model_parameters).toMatchObject({
+        useResponsesApi: true,
+        reasoning: { effort: 'high', summary: 'auto' },
+      });
+      expect(result.deliveryRouting.useResponsesApi).toBe(true);
+    },
+  );
+});
 
 describe('initializeAgent tool-routed text fallback', () => {
   beforeEach(() => {

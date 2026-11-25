@@ -1,6 +1,6 @@
 const { MongoClient } = require('mongodb');
 const { MongoMemoryServer } = require('mongodb-memory-server');
-const { auditAgentResponses } = require('../audit-agent-responses');
+const { auditAgentResponses, auditDatabaseName } = require('../audit-agent-responses');
 
 describe('read-only agent Responses audit', () => {
   let server;
@@ -12,6 +12,12 @@ describe('read-only agent Responses audit', () => {
   afterAll(async () => {
     await client?.close();
     await server?.stop();
+  });
+  it('rejects missing and empty agent collections', async () => {
+    const db = client.db('empty');
+    await expect(auditAgentResponses(db, [])).rejects.toThrow();
+    await db.createCollection('agents');
+    await expect(auditAgentResponses(db, [])).rejects.toThrow();
   });
   it('lists only catalog matches with explicit false across tenants without writing', async () => {
     const db = client.db('audit');
@@ -59,5 +65,17 @@ describe('read-only agent Responses audit', () => {
     ]);
     expect(result.map((agent) => agent.id)).toEqual(['affected', 'second-tenant']);
     expect(await agents.find().toArray()).toEqual(before);
+  });
+});
+
+describe('explicit audit database', () => {
+  it.each(['mongodb://localhost', 'mongodb://localhost/', 'mongodb://localhost/?authSource=admin'])(
+    'rejects missing database: %s',
+    (uri) => {
+      expect(() => auditDatabaseName(uri)).toThrow('explicit database');
+    },
+  );
+  it('accepts an explicit database with multiple hosts and authSource', () => {
+    expect(auditDatabaseName('mongodb://host1,host2/agents-db?authSource=admin')).toBe('agents-db');
   });
 });

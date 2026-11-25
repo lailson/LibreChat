@@ -27,6 +27,15 @@ import { OboTokenResolutionError } from '~/mcp/oauth/obo';
 import { OpenIDReauthRequiredError } from '~/utils/oidc';
 
 describe('Responses-required provider failure', () => {
+  it.each([{ param: 'reasoning_effort' }, { error: { param: 'reasoning_effort' } }])(
+    'recognizes the structured OpenAI 400: %j',
+    (body) => {
+      expect(resolveAgentConfigurationError({ status: 400, ...body })).toBe(
+        JSON.stringify({ type: ErrorTypes.RESPONSES_API_REQUIRED }),
+      );
+      expect(resolveAgentConfigurationError({ status: 503, ...body })).toBeUndefined();
+    },
+  );
   it('recognizes wrapped failures and rejects unrelated 400s', () => {
     const error = Object.assign(
       new Error(
