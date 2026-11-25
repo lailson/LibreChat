@@ -1,0 +1,105 @@
+import React, { useId } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Progress, InfoHoverCard, ESide } from '@librechat/client';
+import type { TWeeklyBalanceView, TWeeklyBarView, WeeklyBar } from 'librechat-data-provider';
+import type { ProgressTone } from '@librechat/client';
+import type { WeeklyBarStatus } from './weekly';
+import type { TranslationKeys } from '~/hooks';
+import { formatWeeklyReset, weeklyBarStatus } from './weekly';
+import { useLocalize } from '~/hooks';
+import { cn } from '~/utils';
+
+const barLabels: Record<WeeklyBar, TranslationKeys> = {
+  general: 'com_nav_weekly_general',
+  premium: 'com_nav_weekly_premium',
+};
+
+const statusCopy: Partial<Record<WeeklyBarStatus, TranslationKeys>> = {
+  warning: 'com_nav_weekly_warning',
+  critical: 'com_nav_weekly_critical',
+  exhausted: 'com_nav_weekly_exhausted',
+  unavailable: 'com_nav_weekly_unavailable_hint',
+};
+
+const statusTone: Record<WeeklyBarStatus, ProgressTone> = {
+  ok: 'default',
+  warning: 'warning',
+  critical: 'error',
+  exhausted: 'error',
+  unavailable: 'default',
+};
+
+const statusText: Partial<Record<WeeklyBarStatus, string>> = {
+  warning: 'text-status-warning',
+  critical: 'text-status-error',
+  exhausted: 'text-status-error',
+};
+
+function WeeklyBarRow({ bar, view }: { bar: WeeklyBar; view: TWeeklyBarView }) {
+  const localize = useLocalize();
+  const status = weeklyBarStatus(view);
+  const name = localize(barLabels[bar]);
+  const labelId = useId();
+  const hint = statusCopy[status];
+
+  return (
+    <div role="group" aria-labelledby={labelId} className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2">
+        <span id={labelId} className="font-medium text-text-primary">
+          {name}
+        </span>
+        <span className={cn('tabular-nums text-text-secondary', statusText[status])}>
+          {view.unavailable
+            ? localize('com_nav_weekly_unavailable')
+            : localize('com_nav_weekly_pct', { 0: view.pct })}
+        </span>
+      </div>
+      {view.unavailable ? null : (
+        <Progress
+          value={view.pct}
+          tone={statusTone[status]}
+          aria-label={localize('com_nav_weekly_bar_label', { 0: name })}
+        />
+      )}
+      {hint ? (
+        <p className={cn('text-xs text-text-secondary', statusText[status])}>{localize(hint)}</p>
+      ) : null}
+    </div>
+  );
+}
+
+export default function WeeklyUsage({
+  weekly,
+  heading = false,
+}: {
+  weekly: TWeeklyBalanceView;
+  /** Settings shows a titled panel; the account menu shows only the bars. */
+  heading?: boolean;
+}) {
+  const localize = useLocalize();
+  const { i18n } = useTranslation();
+  const resets = formatWeeklyReset(weekly.resetsAt, weekly.timezone, i18n?.language);
+
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      {heading ? (
+        <div className="flex items-center gap-2">
+          <h4 className="font-semibold text-text-primary">{localize('com_nav_weekly_title')}</h4>
+          <InfoHoverCard side={ESide.Bottom} text={localize('com_nav_weekly_info')} />
+        </div>
+      ) : null}
+      <WeeklyBarRow bar="general" view={weekly.general} />
+      <WeeklyBarRow bar="premium" view={weekly.premium} />
+      <p className="text-xs text-text-secondary">
+        {localize('com_nav_weekly_resets', { 0: resets })}
+      </p>
+      {weekly.extra > 0 ? (
+        <p className="text-xs text-text-secondary">
+          {localize('com_nav_weekly_extra', {
+            0: new Intl.NumberFormat(i18n?.language).format(Math.floor(weekly.extra)),
+          })}
+        </p>
+      ) : null}
+    </div>
+  );
+}

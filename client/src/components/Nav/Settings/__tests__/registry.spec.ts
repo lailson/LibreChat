@@ -9,6 +9,7 @@ const validTabSections = new Map(TABS.map((t) => [t.id, new Set(t.sections.map((
 
 const settingsContext: SettingsContextValue = {
   balanceEnabled: false,
+  weeklyEnabled: false,
   hasAnyPersonalizationFeature: false,
   hasMemoryOptOut: false,
   hasStatefulCodeSessions: false,
@@ -26,6 +27,19 @@ const settingsContext: SettingsContextValue = {
 };
 
 describe('settings registry', () => {
+  it('replaces auto-refill with the weekly bars when the tenant enables weekly limits', () => {
+    const visible = (ctx: SettingsContextValue) =>
+      registry.filter((e) => e.section === 'billing' && (e.show?.(ctx) ?? true)).map((e) => e.id);
+
+    expect(visible({ ...settingsContext, balanceEnabled: true })).toEqual([
+      'tokenCredits',
+      'autoRefill',
+    ]);
+    expect(visible({ ...settingsContext, balanceEnabled: true, weeklyEnabled: true })).toEqual([
+      'tokenCredits',
+    ]);
+  });
+
   it('has unique ids', () => {
     const ids = registry.map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);

@@ -1,4 +1,6 @@
+import { useTranslation } from 'react-i18next';
 import type { ErrorRendererProps, JsonValue } from './parts';
+import type { TranslationKeys } from '~/hooks';
 import {
   ErrorBody,
   ErrorDetails,
@@ -7,6 +9,7 @@ import {
   readNumber,
   readString,
 } from './parts';
+import { formatWeeklyReset } from '~/components/Nav/SettingsTabs/Balance/weekly';
 import { useLocalize } from '~/hooks';
 
 type GenerationRow = {
@@ -40,14 +43,47 @@ function readGeneration(generation: JsonValue): GenerationRow | null {
   };
 }
 
+const weeklyCopy: Record<string, TranslationKeys> = {
+  general: 'com_error_weekly_general',
+  premium: 'com_error_weekly_premium',
+};
+
+/** `weekly: {bar, resetsAt, timezone}` names the exhausted bar; anything malformed is ignored. */
+function readWeekly(json: ErrorRendererProps['json']) {
+  const weekly = json.weekly;
+  if (typeof weekly !== 'object' || weekly === null || Array.isArray(weekly)) {
+    return null;
+  }
+  const bar = readString(weekly, 'bar');
+  const resetsAt = readString(weekly, 'resetsAt');
+  if (bar == null || !Object.prototype.hasOwnProperty.call(weeklyCopy, bar) || resetsAt == null) {
+    return null;
+  }
+  if (Number.isNaN(new Date(resetsAt).getTime())) {
+    return null;
+  }
+  return { copy: weeklyCopy[bar], resetsAt, timezone: readString(weekly, 'timezone') };
+}
+
 export default function BalanceError({ json }: ErrorRendererProps) {
   const localize = useLocalize();
+  const { i18n } = useTranslation();
+  const weekly = readWeekly(json);
   const balance = readNumber(json, 'balance');
   const tokenCost = readNumber(json, 'tokenCost');
   const promptTokens = readNumber(json, 'promptTokens');
   const generations = Array.isArray(json.generations)
     ? json.generations.map(readGeneration).filter((row): row is GenerationRow => row != null)
     : [];
+
+  if (weekly) {
+    const resets = formatWeeklyReset(weekly.resetsAt, weekly.timezone ?? '', i18n?.language);
+    return (
+      <ErrorBody>
+        <p>{localize(weekly.copy, { 0: resets })}</p>
+      </ErrorBody>
+    );
+  }
 
   const summary =
     tokenCost != null && balance != null

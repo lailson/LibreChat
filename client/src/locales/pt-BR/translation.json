@@ -3423,5 +3423,22 @@
   "com_ui_zoom_in": "Aumentar zoom",
   "com_ui_zoom_level": "Nível de zoom",
   "com_ui_zoom_out": "Diminuir zoom",
-  "com_user_message": "Você"
+  "com_user_message": "Você",
+  "com_nav_weekly_title": "Limite semanal",
+  "com_nav_weekly_info": "Seu uso reinicia toda semana. Os modelos premium têm um limite próprio.",
+  "com_nav_weekly_general": "Geral",
+  "com_nav_weekly_premium": "Premium",
+  "com_nav_weekly_pct": "{{0}}% usado",
+  "com_nav_weekly_bar_label": "Uso semanal {{0}}",
+  "com_nav_weekly_unavailable": "Indisponível",
+  "com_nav_weekly_unavailable_hint": "Este limite não está disponível no seu plano.",
+  "com_nav_weekly_resets": "Reinicia {{0}}",
+  "com_nav_weekly_warning": "Mais de 80% deste limite usado.",
+  "com_nav_weekly_critical": "Quase esgotado: mais de 95% usado.",
+  "com_nav_weekly_exhausted": "Esgotado até o reinício.",
+  "com_nav_weekly_extra": "Saldo avulso: {{0}}",
+  "com_nav_weekly_loading": "Carregando o uso semanal…",
+  "com_nav_weekly_error": "Não foi possível carregar seu uso semanal. Tente novamente mais tarde.",
+  "com_error_weekly_general": "Você atingiu o limite semanal geral. Ele reinicia {{0}}.",
+  "com_error_weekly_premium": "Você atingiu o limite semanal dos modelos premium. Ele reinicia {{0}}; os demais modelos continuam disponíveis."
 }
