@@ -92,14 +92,15 @@
           }
         ]
       }
-    ]
+    ],
+    "status": 429
   },
   {
     "nome": "provider 503 is not an unsupported combination",
     "turno": {
       "erro": "{\"type\":\"upstream_model_error\",\"status\":503}"
     },
-    "veredito": "recusado_provedor",
+    "veredito": "nao_verificado",
     "status": 503,
     "messages": [
       {
@@ -138,7 +139,7 @@
     "turno": {
       "erro": "{\"type\": \"model_stream_closed\"}"
     },
-    "veredito": "recusado_local",
+    "veredito": "nao_verificado",
     "messages": [
       {
         "messageId": "user-1",

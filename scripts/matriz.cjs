@@ -12,6 +12,7 @@ const {
   executorDoTenant,
   descobrirControles,
   relatorioMarkdown,
+  redigirCorpo,
 } = require('./lib/matriz.cjs');
 
 async function main() {
@@ -39,7 +40,7 @@ async function main() {
     criarTeto(teto);
     require('./lib/precos.cjs').validarTabela();
     if (
-      process.argv.length > 2 ||
+      process.argv.slice(2).some((arg) => arg !== '--gravar') ||
       (process.env.SMOKE_CANARY_URL && process.env.SMOKE_CANARY_URL !== CANARIO) ||
       (process.env.URL_ALVO && process.env.URL_ALVO !== CANARIO)
     )
@@ -87,6 +88,8 @@ async function main() {
       throw new Error('catalog');
     const resultado = await executarMatriz({
       catalogo: config.modelSpecs.list,
+      specs: process.env.MATRIZ_SPECS ?? '',
+      casos: process.env.MATRIZ_CASOS ?? 'documentais',
       modelos,
       permissaoBusca,
       teto,
@@ -105,12 +108,46 @@ async function main() {
         urlAlvo: url,
         fim,
         enforced: config.modelSpecs.enforce,
+        segredos: [
+          process.env.SMOKE_USER,
+          process.env.SMOKE_PASS,
+          obterAuth(),
+          obterAuth()?.replace(/^Bearer /i, ''),
+        ],
+        gravarMensagens:
+          process.env.MATRIZ_GRAVAR === '1' || process.argv.includes('--gravar')
+            ? (spec, caso, corpo) => {
+                const dir = path.join(diretorio, 'mensagens');
+                fs.mkdirSync(dir, { recursive: true });
+                const id = require('node:crypto')
+                  .createHash('sha256')
+                  .update(`${spec.name}/${caso.id}`)
+                  .digest('hex');
+                fs.writeFileSync(
+                  path.join(dir, `${id}.json`),
+                  JSON.stringify(
+                    redigirCorpo({ spec: spec.name, caso: caso.id, mensagens: corpo }, [
+                      process.env.SMOKE_USER,
+                      process.env.SMOKE_PASS,
+                      obterAuth(),
+                    ]),
+                    null,
+                    2,
+                  ) + '\n',
+                );
+              }
+            : undefined,
       }),
       progresso: gravar,
     });
     gravar({ ...resultado, alvo: url });
-    process.exitCode = 0;
-    if (resultado.celulas.some((c) => c.veredito === 'nao_verificado')) process.exitCode = 3;
+    process.exitCode = resultado.chamadas > 0 ? 0 : 3;
+    if (
+      resultado.celulas.some(
+        (c) => c.veredito === 'nao_verificado' && c.detalhe !== 'fora da seleção',
+      )
+    )
+      process.exitCode = 3;
     if (
       resultado.limpeza.length ||
       resultado.celulas.some((c) => ['recusado_provedor', 'recusado_local'].includes(c.veredito))

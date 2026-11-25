@@ -238,18 +238,38 @@ parada e limpeza dos sentinelas. O alvo é a constante **https://app.labschat.ai
 o alvo são recusados antes de abrir o navegador. Nenhuma rodada real foi
 executada durante o desenvolvimento; a primeira cabe ao coordenador após merge.
 
-Antes do primeiro dispatch, **o coordenador cria o GitHub Environment
-`matriz-canario`**, exige revisor e restringe deployments à branch `main`.
-O YAML declara esse environment e também recusa execução fora de main, mas as
-regras de revisão precisam ser configuradas no GitHub: YAML não as cria.
-O workflow usa os segredos `SMOKE_USER`/`SMOKE_PASS`, timeout de 30 minutos e
-concurrency literal `smoke-https://app.labschat.ai`, compartilhada com os smokes.
-Só `workflow_dispatch` está ativo; o agendamento permanece comentado com a nota
-“ligar depois da 1ª rodada aprovada pelo coordenador”.
+O workflow mantém o GitHub Environment `matriz-canario` e a guarda
+`if: github.ref == 'refs/heads/main'`. **O plano atual do GitHub não oferece
+revisor obrigatório nem política de branch para este repositório privado**
+(as tentativas retornaram 422/404). A proteção disponível é esse `if` mais o
+disparo manual pelo coordenador; o risco residual é o mesmo dos outros smokes.
+Não há proteção adicional de aprovação no environment. O workflow usa os
+segredos SMOKE_USER/SMOKE_PASS, timeout de 30 minutos e concurrency literal
+`smoke-https://app.labschat.ai`. Só workflow_dispatch está ativo; o agendamento
+fica comentado com “ligar depois da 1ª rodada aprovada pelo coordenador”.
+
+Inputs do dispatch:
+
+- `specs`: nomes de specs separados por vírgula; vazio seleciona todas.
+- `casos`: documentais (padrão), base ou todos.
+- `teto_usd`: orçamento estimado, padrão 5 e máximo fixo 10.
+- `gravar`: salva corpos reais redigidos de GET /api/messages no artifact.
+
+No CLI, os equivalentes são MATRIZ_SPECS, MATRIZ_CASOS, MATRIZ_TETO_USD e
+MATRIZ_GRAVAR=1 (ou `--gravar`). Nomes de spec desconhecidos são recusados.
+A prioridade é global: todos os documentais selecionados, incluindo a prova
+empírica E20 em Chat Completions, precedem os casos base de qualquer spec.
+O quadro D01–D20/E01–E33 continua mostrando as checagens sem executor específico
+como lacunas, nunca como aprovação. O JSON proximaRodada e a seção “Próxima
+rodada” do Markdown listam spec, caso, grupo e motivo para os itens filtrados,
+sem saldo, sem permissão, sem evidência ou que não couberam no teto. Use esses
+nomes para fatiar o próximo dispatch. Itens fora da seleção não falham uma
+rodada intencionalmente fatiada; nenhuma geração executada resulta em saída 3.
 
 Cada modelSpec de `/api/config` é cruzada com `/api/models[endpoint]` antes de
 criar qualquer agente. Modelo ausente fica não verificado. O primeiro
-`illegal_model_request` encerra a rodada, evitando acumular infrações na conta.
+`illegal_model_request` encerra a rodada, evitando acumular infrações na conta;
+o primeiro `token_balance` também encerra, pois a conta está sem saldo.
 
 | Caso | Exercício |
 | --- | --- |
@@ -259,25 +279,24 @@ criar qualquer agente. Modelo ausente fica não verificado. O primeiro
 | funcao_cc (F02) | calculator com useResponsesApi:false, regressão Luna e origem de E20 para sabiazinho-4 |
 | web | busca nativa, inclusive em endpoint custom (regressão DeepSeek) |
 | raciocinio-valor | uma célula por esforço oferecido, inclusive Nenhum/Auto, com calculator |
-| visao | PNG pequeno anexado pelo upload de imagem da conversa; nunca image_vision como tool |
+| visao | PNG com o fato 8356 anexado pelo upload da conversa; a resposta deve conter 8356 |
 | contexto | fixture textual existente e conferência do fato na resposta |
 
 A descoberta espera o painel do **construtor de agentes** e os controles
 montarem, mesmo quando `/api/config.interface.parameters` desliga o painel da
 conversa. Um controle ausente após montagem resulta em não suportado na tela;
 falha de montagem fica não verificada. Rótulos vêm das traduções en/pt-BR,
-inclusive Máx, Nenhum e Auto. Visão é testável por padrão, salvo declaração
-explícita `vision:false` no spec/preset. Uma recusa em qualquer esforço permanece
+inclusive Máx, Nenhum e Auto. Visão é sempre testável pelo clipe; não se consultam campos vision inexistentes no catálogo. Uma recusa em qualquer esforço permanece
 na sua célula e faz o runner falhar; não há progressão que substitua essa recusa.
 
 A permissão WEB_SEARCH.USE vem do papel da conta (`/api/user` e `/api/roles/:role`).
-Sem confirmação, busca fica “não verificado (sem permissão de busca)”, inclusive
+Busca do preset só entra no caso preset; agentes só recebem web_search quando o caso o declara (web, D02, D14 e variantes D10). Assim a busca não força Responses escondido nem mascara a regressão Luna. Sem confirmação de permissão, apenas as células de busca ficam “não verificado (sem permissão de busca)”, inclusive
 se ligada por padrão. Com permissão, `ok` exige evidência persistida: anexo de
 busca, citação estruturada ou parte de ferramenta. Texto plausível sozinho não
 prova busca. A visão exige que o POST da mensagem contenha o file_id do upload.
 
 Cada caso de agente cria, relê e apaga um agente privado com calculator ou sem
-function, sem herdar MCP/memória. O preset usa `/c/new?spec=...`; specs com MCP, memória ou ferramentas de aplicação ficam não verificadas para evitar efeitos externos e ciclos sem limite por agente. Busca nativa do preset continua testada. A interceptação
+function, sem herdar MCP/memória. O preset usa `/c/new?spec=...` e uma lista explícita de chaves permitidas, tanto na spec quanto no preset: subagents, skills, runInBackground, describeIntent e qualquer chave desconhecida ficam não verificados. Busca nativa do preset continua testada. A interceptação
 `**/api/agents/chat/*` marca a conversa temporária e limita saída/contexto;
 sem interceptação observada a célula nunca fica verde. Conversas, agentes de
 execução/descoberta e uploads próprios são removidos. Falha de limpeza interrompe
@@ -298,8 +317,11 @@ da cobrança, através de `scripts/sentinelas/fixtures/precos.json`. O runner
 valida o hash do fonte e falha fechado se o snapshot estiver desatualizado.
 Para atualizar após editar a tabela, executar `node scripts/matriz-precos.cjs`
 (com as dependências de desenvolvimento instaladas) e versionar o JSON.
-São respeitadas mudanças por data e faixas premium. Preço ausente ou par 6/6 é
-desconhecido: nenhuma geração. Não se lê token-config do tenant e não é necessário
+São respeitadas mudanças por data e faixas premium, com casamento **exato** do
+modelo, sem substring nem aliases. Preço ausente ou par 6/6 usa a reserva
+conservadora de US$ 15 entrada / US$ 75 saída por milhão, marcada
+`preco_estimado` no JSON e no Markdown. Isso permite Requesty/OpenRouter sem
+atribuir a eles o preço de outro modelo por semelhança de nome. Não se lê token-config do tenant e não é necessário
 habilitar contextCost para todos os usuários.
 
 Busca reserva até 20 operações por inferência, sem descontar franquias:
@@ -312,34 +334,46 @@ tenant e limites de saída podem diferir. O relatório informa reserva e chamada
 ### Vereditos e provas
 
 JSON e Markdown no artifact `matriz-ao-vivo` registram cada combinação. `ok`
-exige identidade e evidência do caso; `recusado_provedor` registra status e a
-primeira linha divulgada; `recusado_local` inclui google_tool_conflict,
-model_not_found, erros identificados da lib de agentes e interrupção tipada de
-stream. Texto parcial não esconde a parte error. `nao_suportado` depende dos
-controles ou declaração do spec; `nao_verificado` registra teto, permissão,
-preço desconhecido, timeout ou evidência insuficiente. Credenciais e identificadores
-sensíveis são redigidos; não há dump de requests, tokens ou senhas.
+exige identidade e evidência do caso; visão sem 8356 não fica verde.
+`recusado_provedor` é reservado a 400/422 do provedor ou 404 model_not_found.
+`recusado_local` é reservado a google_tool_conflict e erro identificado da lib
+de agentes. token_balance, 401/403/429, 5xx, model_stream_closed,
+model_stream_stalled e falha de stream sem status são “não verificado (infra)”
+e não contam como cobertura. Texto parcial não esconde a parte error.
+`nao_suportado` depende dos controles montados; `nao_verificado` também registra
+teto, permissão, timeout ou evidência insuficiente. Credenciais, org-, proj_,
+Bearer e formatos de chave conhecidos são redigidos.
+
+Com `--gravar` ou MATRIZ_GRAVAR=1, o executor grava a última resposta real de
+GET /api/messages de cada célula em `mensagens/<hash>.json`, dentro do artifact,
+antes da limpeza da conversa. O arquivo identifica spec/caso e conserva a
+estrutura completa do corpo, com redação recursiva de segredos e URLs; nunca
+imprime o corpo no terminal. Leituras ainda parciais são substituídas pela
+última leitura disponível. Se não houve leitura, não se inventa um corpo.
+As fixtures atuais são **moldes sintéticos**, com frases dos incidentes; não são
+capturas reais. O coordenador gravará na primeira rodada e as fixtures reais
+redigidas entrarão numa PR seguinte.
 
 Saídas: 0 = todas as células verificáveis passaram; 1 = recusa ou limpeza
 incompleta; 2 = configuração/login/catálogo indisponível; 3 = não verificado.
 Relatório parcial nunca autoriza promoção. Há checkpoints e artifact final.
 
-Provas offline (nenhum navegador ou provedor):
+Provas sem navegador ou provedor (o teste de rotas usa apenas servidor HTTP local):
 
 ```sh
 node scripts/matriz.selftest.cjs
-node scripts/matriz.route.selftest.cjs # requer Playwright instalado; usa só seu matcher
+node scripts/matriz.route.selftest.cjs # requer Playwright; matcher e handler em HTTP local
 node scripts/sentinelas.selftest.cjs
 ```
 
-O selftest dos sentinelas inclui o da matriz. Fixtures reproduzem corpos de
+O selftest dos sentinelas inclui o da matriz. Os moldes sintéticos reproduzem corpos de
 GET /api/messages com partes error, texto parcial, stream fechado e 400 sem
 message; as duas mensagens 400/422 dos incidentes foram preservadas, sem dados
 autenticados de produção. A prova separada usa o matcher real do Playwright
 contra `/api/agents/chat/agents`, incluindo o controle negativo da rota antiga.
 
 `scripts/lib/casos.cjs` mantém as 20 categorias documentais D01–D20 e o quadro
-E01–E33. As variantes documentais seguem os casos básicos, consomem o mesmo teto
+E01–E33. As variantes documentais precedem os casos básicos, consomem o mesmo teto
 e podem testar combinações já escondidas na tela para verificar a proteção do
 servidor. E20 aponta a função em Chat Completions de sabiazinho-4 (F02), não a
 Responses de D17. Cobertura ausente continua explícita: PDF nativo não é contexto

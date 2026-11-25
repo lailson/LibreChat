@@ -3,7 +3,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { documentais, cobertura } = require('./casos.cjs');
-const { corpoJson, ok2xx, apagarConversa, garantirVez, lerCorpoDoUpload } = require('./smoke.cjs');
+const {
+  corpoJson,
+  ok2xx,
+  apagarConversa,
+  garantirVez,
+  lerCorpoDoUpload,
+  CABECALHO_PROPRIO,
+} = require('./smoke.cjs');
 const {
   conversar,
   TEMPOS,
@@ -32,7 +39,7 @@ function textoSeguro(value, segredos = []) {
   }
   return texto
     .split(/[\r\n]/)[0]
-    .replace(/org-\w+|\*{3,}\w*|AIza\S+|sk-ant-\S+/gi, '[redigido]')
+    .replace(/proj_\w+|org-\w+|\*{3,}\w*|AIza\S+|sk-ant-\S+/gi, '[redigido]')
     .replace(/Bearer\s+\S+/gi, 'Bearer [redigido]')
     .replace(/\b(?:sk-|sess-)[\w-]+/gi, '[redigido]')
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[redigido]')
@@ -53,17 +60,14 @@ function erroProvedor(texto) {
   for (const linha of [texto, ...String(texto ?? '').split('\n')]) {
     try {
       const erro = JSON.parse(linha);
-      if (erro?.type) return erro;
+      if (erro?.type || erro?.status) return erro;
     } catch {
       /* Text fallback below. */
     }
   }
-  if (
-    /@librechat\/agents|google_tool_conflict|model_not_found|illegal_model_request/.test(
-      String(texto),
-    )
-  )
-    return { type: 'local_error', message: texto };
+  if (/@librechat\/agents/.test(String(texto))) return { type: 'agents_error', message: texto };
+  for (const type of ['google_tool_conflict', 'token_balance', 'illegal_model_request'])
+    if (String(texto).includes(type)) return { type, message: texto };
   return null;
 }
 function evidenciaBusca(resposta) {
@@ -87,17 +91,35 @@ function classificar(turno, { modelo, ferramenta, fato, busca = false, segredos 
   const erro = erroProvedor(turno?.erro);
   if (erro) {
     const status = Number.isInteger(erro.status) ? erro.status : undefined;
+    const infra =
+      ['token_balance', 'model_stream_stalled', 'model_stream_closed'].includes(erro.type) ||
+      [401, 403, 429].includes(status) ||
+      status >= 500;
+    const provedor =
+      !infra &&
+      ((['upstream_model_error', 'model_not_found'].includes(erro.type) &&
+        [400, 422].includes(status)) ||
+        (status === 404 &&
+          (erro.type === 'model_not_found' ||
+            /model_not_found/.test(erro.code ?? erro.message ?? ''))));
+    const local =
+      !infra &&
+      (['google_tool_conflict', 'agents_error'].includes(erro.type) ||
+        /@librechat\/agents/.test(erro.message ?? ''));
+    let veredito = 'nao_verificado';
+    if (provedor) veredito = 'recusado_provedor';
+    else if (local) veredito = 'recusado_local';
     return {
-      veredito:
-        status >= 400 && ['upstream_model_error', 'model_rate_limit'].includes(erro.type)
-          ? 'recusado_provedor'
-          : 'recusado_local',
+      veredito,
       ...(status === undefined ? {} : { status }),
-      detalhe: textoSeguro(erro.message ?? erro.type, segredos) || 'Detalhe indisponível.',
+      detalhe: `${!provedor && !local ? 'infra: ' : ''}${textoSeguro(erro.message ?? erro.type, segredos) || 'Detalhe indisponível.'}`,
     };
   }
   if (!turno?.ok || turno.aberto || turno.encerrar || turno.erro)
-    return { veredito: 'nao_verificado', detalhe: 'Turno não concluído; sem erro identificado.' };
+    return {
+      veredito: 'nao_verificado',
+      detalhe: 'infra: turno não concluído; sem recusa de combinação identificada.',
+    };
   if (!modelo || turno.resposta?.model !== modelo)
     return { veredito: 'nao_verificado', detalhe: 'Identidade do modelo não confirmada.' };
   if (
@@ -162,7 +184,7 @@ function estimar(preco, { entrada, saida, chamadas, adicional = 0 }) {
 
 function planejarCasos(
   spec,
-  { web = false, esforcos = [], campoEsforco = 'reasoning_effort', visao = true } = {},
+  { web = false, esforcos = [], campoEsforco = 'reasoning_effort' } = {},
 ) {
   const comum = { suportado: true, parametros: {}, saida: 128, pergunta: 'Responda apenas OK.' };
   const funcao = {
@@ -194,8 +216,9 @@ function planejarCasos(
     {
       ...comum,
       id: 'visao',
-      suportado: visao,
-      pergunta: 'Qual a cor do pixel da imagem? Responda uma palavra.',
+      suportado: true,
+      fato: '8356',
+      pergunta: 'Leia os quatro dígitos na imagem. Responda só o número.',
     },
     {
       ...comum,
@@ -219,8 +242,13 @@ function relatorioMarkdown(relatorio) {
     relatorio.celulas
       .map(
         (c) =>
-          `| ${celula(c.spec)} | ${c.caso} | ${ROTULOS[c.veredito]} | ${c.status ?? ''} | ${celula(c.detalhe)} ${celula(c.tentativas?.map((t) => `${t.esforco}: ${ROTULOS[t.veredito]} ${t.status ?? ''}`).join('; '))} |`,
+          `| ${celula(c.spec)} | ${c.caso} | ${ROTULOS[c.veredito]} | ${c.status ?? ''} | ${c.preco_estimado ? 'preco_estimado; ' : ''}${celula(c.detalhe)} ${celula(c.tentativas?.map((t) => `${t.esforco}: ${ROTULOS[t.veredito]} ${t.status ?? ''}`).join('; '))} |`,
       )
+      .join('\n') +
+    '\n\n' +
+    '## Próxima rodada\n\n' +
+    (relatorio.proximaRodada ?? [])
+      .map((c) => `- ${celula(c.spec)} / ${c.caso} (${c.grupo}): ${celula(c.motivo)}`)
       .join('\n') +
     '\n\n' +
     (relatorio.limpeza.length
@@ -240,11 +268,120 @@ function relatorioMarkdown(relatorio) {
   );
 }
 
+const SPEC_PERMITIDA = new Set([
+  'name',
+  'label',
+  'description',
+  'iconURL',
+  'showIconInMenu',
+  'showIconInHeader',
+  'default',
+  'preset',
+]);
+const PRESET_PERMITIDO = new Set([
+  'endpoint',
+  'model',
+  'modelLabel',
+  'endpointType',
+  'useResponsesApi',
+  'web_search',
+  'reasoning_effort',
+  'reasoning_summary',
+  'reasoning_mode',
+  'reasoning_context',
+  'verbosity',
+  'effort',
+  'thinking',
+  'thinkingBudget',
+  'thinkingLevel',
+  'temperature',
+  'top_p',
+  'topP',
+  'topK',
+  'max_tokens',
+  'maxOutputTokens',
+  'maxContextTokens',
+  'imageDetail',
+  'frequency_penalty',
+  'presence_penalty',
+  'promptPrefix',
+  'system',
+  'resendFiles',
+  'artifacts',
+  'greeting',
+]);
+function presetPermitido(spec) {
+  return (
+    Object.keys(spec).every((k) => SPEC_PERMITIDA.has(k)) &&
+    !!spec.preset &&
+    Object.keys(spec.preset).every((k) => PRESET_PERMITIDO.has(k))
+  );
+}
+function interceptarGeracao(request, spec, tipo) {
+  const endpoint = tipo === 'preset' ? spec.preset.endpoint : 'agents';
+  return (
+    request.method() === 'POST' &&
+    !request.headers()[CABECALHO_PROPRIO] &&
+    new URL(request.url()).pathname === `/api/agents/chat/${encodeURIComponent(endpoint)}` &&
+    !['abort', 'resume', 'queued-turns', 'active', 'stream'].includes(endpoint)
+  );
+}
+function criarRotaTemporaria({ spec, tipo, caso, imagem = () => null, observada = () => {} }) {
+  return async (route) => {
+    const request = route.request();
+    if (!interceptarGeracao(request, spec, tipo)) return route.continue();
+    const body = request.postDataJSON();
+    if (tipo === 'visao' && !body.files?.some((file) => file.file_id === imagem()?.file_id)) {
+      await route.abort();
+      return;
+    }
+    observada();
+    // Temporary turns skip title-model calls (agents/title.js).
+    await route.continue({
+      postData: JSON.stringify({
+        ...body,
+        ...(tipo === 'preset' ? spec.preset : { web_search: caso.parametros?.web_search === true }),
+        max_tokens: caso.saida,
+        maxOutputTokens: caso.saida,
+        maxContextTokens: caso.entrada ?? 8192,
+        isTemporary: true,
+        ephemeralAgent: {},
+      }),
+    });
+  };
+}
+/** Preserve the recorded response shape; redact secrets recursively without truncating evidence. */
+function redigirCorpo(value, segredos = []) {
+  if (Array.isArray(value)) return value.map((v) => redigirCorpo(v, segredos));
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [
+        k,
+        /^(password|senha|authorization|accessToken|refreshToken|token|api[_-]?key)$/i.test(k)
+          ? '[redigido]'
+          : redigirCorpo(v, segredos),
+      ]),
+    );
+  if (typeof value !== 'string') return value;
+  for (const segredo of segredos) if (segredo) value = value.split(segredo).join('[redigido]');
+  return value
+    .replace(
+      /Bearer\s+\S+|proj_\w+|org-\w+|\*{3,}\w*|AIza\S+|sk-ant-\S+|\b(?:sk-|sess-)[\w-]+|\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/gi,
+      '[redigido]',
+    )
+    .replace(
+      /(?:password|senha|token|authorization|api[_ -]?key)["']?\s*[:=]\s*[^\s,;]+/gi,
+      '[redigido]',
+    )
+    .replace(/https?:\/\/[^\s"<>]+/gi, '[url]');
+}
 function modeloPermitido(spec, modelos) {
   return modelos?.[spec.preset?.endpoint]?.includes(spec.preset?.model) === true;
 }
 async function executarMatriz({
   catalogo,
+  specs = [],
+  casos = 'documentais',
   modelos,
   permissaoBusca = false,
   preco = precoDoModelo,
@@ -255,9 +392,21 @@ async function executarMatriz({
   segredos = [],
   progresso = () => {},
 }) {
+  if (!['documentais', 'base', 'todos'].includes(casos)) throw new Error('Grupo de casos inválido');
+  const selecionadas =
+    typeof specs === 'string'
+      ? specs
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : specs;
+  if (selecionadas.some((name) => !catalogo.some((s) => s.name === name)))
+    throw new Error('Spec desconhecida no filtro');
   const orcamento = criarTeto(teto);
   const relatorio = {
-    versao: 2,
+    versao: 3,
+    selecao: { specs: selecionadas, casos },
+    proximaRodada: [],
     completa: false,
     criadoEm: new Date().toISOString(),
     teto: orcamento.teto,
@@ -268,124 +417,157 @@ async function executarMatriz({
     limpeza: [],
   };
   let encerrado = false;
-  for (const spec of catalogo) {
-    const preset = spec.preset ?? {};
-    const permitido = modeloPermitido(spec, modelos);
-    let controles = {},
-      descobertaFalhou = false;
-    if (permitido && !encerrado && !orcamento.esgotado && Date.now() + 300000 < fim) {
-      try {
-        controles = await descobrir(spec);
-      } catch (e) {
-        descobertaFalhou = true;
-        if (e.limpeza) {
-          relatorio.limpeza.push('Agente de descoberta não apagado.');
+  const descobertas = new Map();
+  for (const grupo of ['documentais', 'base']) {
+    for (const spec of catalogo) {
+      const preset = spec.preset ?? {};
+      const permitido = modeloPermitido(spec, modelos);
+      let controles = {},
+        descobertaFalhou = false;
+      const selecionado =
+        (!selecionadas.length || selecionadas.includes(spec.name)) &&
+        (casos === 'todos' || casos === grupo);
+      if (descobertas.has(spec.name)) controles = descobertas.get(spec.name);
+      if (
+        !descobertas.has(spec.name) &&
+        grupo === 'base' &&
+        selecionado &&
+        permitido &&
+        !encerrado &&
+        !orcamento.esgotado &&
+        Date.now() + 300000 < fim
+      ) {
+        try {
+          controles = await descobrir(spec);
+          descobertas.set(spec.name, controles);
+        } catch (e) {
+          descobertaFalhou = true;
+          if (e.limpeza) {
+            relatorio.limpeza.push('Agente de descoberta não apagado.');
+            encerrado = true;
+          }
+        }
+      }
+      const base = planejarCasos(spec, controles);
+      const empirica = spec.name === 'sabiazinho-4' && casos !== 'base';
+      const plano =
+        grupo === 'documentais'
+          ? [...documentais(spec), ...(empirica ? base.filter((c) => c.id === 'funcao_cc') : [])]
+          : base.filter((c) => !empirica || c.id !== 'funcao_cc');
+      for (const caso of plano) {
+        const celula = {
+          spec: textoSeguro(spec.name, segredos),
+          modelo: textoSeguro(preset.model, segredos),
+          endpoint: textoSeguro(preset.endpoint, segredos),
+          caso: caso.id,
+          grupo,
+          origem: caso.origem,
+          parametros: caso.parametros,
+          omitidos: caso.omitir,
+          veredito: 'nao_verificado',
+        };
+        // Never serialize an entire preset (which may contain instructions or credentials).
+        if (caso.tipo === 'preset') delete celula.parametros;
+        relatorio.celulas.push(celula);
+        if (!selecionado) {
+          celula.detalhe = 'fora da seleção';
+          continue;
+        }
+        if (orcamento.esgotado) {
+          celula.detalhe = 'teto';
+          continue;
+        }
+        if (encerrado) {
+          celula.detalhe = 'execução interrompida';
+          continue;
+        }
+        if (Date.now() + 300000 >= fim) {
+          celula.detalhe = 'tempo';
+          continue;
+        }
+        if (!permitido) {
+          celula.detalhe = 'modelo ausente em /api/models do endpoint';
+          continue;
+        }
+        if (descobertaFalhou) {
+          celula.detalhe = 'não foi possível inspecionar os controles';
+          continue;
+        }
+        if (!caso.suportado) {
+          celula.veredito = 'nao_suportado';
+          continue;
+        }
+        if (caso.tipo === 'preset' && !presetPermitido(spec)) {
+          celula.detalhe = 'preset com chave não permitida';
+          continue;
+        }
+        const busca = caso.parametros.web_search === true;
+        if (busca && !permissaoBusca) {
+          celula.detalhe = 'sem permissão de busca';
+          continue;
+        }
+        const tarifa = preco(preset.model);
+        celula.preco_estimado = tarifa?.preco_estimado === true;
+        const custo = estimar(tarifa, {
+          entrada: 8192,
+          saida: caso.saida,
+          chamadas: 4,
+          adicional: busca ? reservaBusca(spec) : 0,
+        });
+        if (custo == null) {
+          celula.detalhe = 'preço versionado desconhecido';
+          continue;
+        }
+        if (!orcamento.reservar(custo)) {
+          celula.detalhe = 'teto';
+          continue;
+        }
+        celula.reservaUSD = custo;
+        relatorio.reservado = orcamento.gasto;
+        relatorio.chamadas = orcamento.chamadas;
+        try {
+          const visual = (caso.tipo ?? caso.id) === 'visao';
+          const resultado = await executar(spec, {
+            ...caso,
+            ...(visual
+              ? {
+                  fato: '8356',
+                  pergunta: 'Leia os quatro dígitos na imagem. Responda só o número.',
+                }
+              : {}),
+            entrada: 8192,
+          });
+          Object.assign(
+            celula,
+            classificar(resultado.turno, {
+              modelo: resultado.modelo,
+              ferramenta: caso.ferramenta,
+              fato: visual ? '8356' : caso.fato,
+              busca,
+              segredos,
+            }),
+          );
+          if (resultado.motivo) {
+            celula.veredito = 'nao_verificado';
+            celula.detalhe = textoSeguro(resultado.motivo, segredos);
+          }
+          relatorio.limpeza.push(...(resultado.limpeza ?? []).map((s) => textoSeguro(s, segredos)));
+          encerrado =
+            resultado.turno?.encerrar ||
+            resultado.limpeza?.length > 0 ||
+            /illegal_model_request|token_balance/.test(JSON.stringify(resultado.turno?.erro));
+        } catch (e) {
+          Object.assign(celula, classificar({ erro: e.message }, { segredos }));
           encerrado = true;
         }
+        relatorio.cobertura = cobertura(relatorio.celulas);
+        progresso(relatorio);
       }
-    }
-    for (const caso of [...planejarCasos(spec, controles), ...documentais(spec)]) {
-      const celula = {
-        spec: textoSeguro(spec.name, segredos),
-        modelo: textoSeguro(preset.model, segredos),
-        endpoint: textoSeguro(preset.endpoint, segredos),
-        caso: caso.id,
-        origem: caso.origem,
-        parametros: caso.parametros,
-        omitidos: caso.omitir,
-        veredito: 'nao_verificado',
-      };
-      // Never serialize an entire preset (which may contain instructions or credentials).
-      if (caso.tipo === 'preset') delete celula.parametros;
-      relatorio.celulas.push(celula);
-      if (orcamento.esgotado) {
-        celula.detalhe = 'teto';
-        continue;
-      }
-      if (encerrado) {
-        celula.detalhe = 'execução interrompida';
-        continue;
-      }
-      if (Date.now() + 300000 >= fim) {
-        celula.detalhe = 'tempo';
-        continue;
-      }
-      if (!permitido) {
-        celula.detalhe = 'modelo ausente em /api/models do endpoint';
-        continue;
-      }
-      if (descobertaFalhou) {
-        celula.detalhe = 'não foi possível inspecionar os controles';
-        continue;
-      }
-      if (!caso.suportado) {
-        celula.veredito = 'nao_suportado';
-        continue;
-      }
-      if (
-        caso.tipo === 'preset' &&
-        (spec.mcpServers?.length ||
-          spec.executeCode ||
-          spec.webSearch ||
-          spec.fileSearch ||
-          spec.memory ||
-          spec.askUserQuestion ||
-          spec.preset.agent_id)
-      ) {
-        celula.detalhe = 'preset com ferramentas de aplicação; não executar efeitos externos';
-        continue;
-      }
-      const busca = (caso.parametros.web_search ?? preset.web_search) === true;
-      if (busca && !permissaoBusca) {
-        celula.detalhe = 'sem permissão de busca';
-        continue;
-      }
-      const custo = estimar(preco(preset.model), {
-        entrada: 8192,
-        saida: caso.saida,
-        chamadas: 4,
-        adicional: busca ? reservaBusca(spec) : 0,
-      });
-      if (custo == null) {
-        celula.detalhe = 'preço versionado desconhecido';
-        continue;
-      }
-      if (!orcamento.reservar(custo)) {
-        celula.detalhe = 'teto';
-        continue;
-      }
-      celula.reservaUSD = custo;
-      relatorio.reservado = orcamento.gasto;
-      relatorio.chamadas = orcamento.chamadas;
-      try {
-        const resultado = await executar(spec, { ...caso, entrada: 8192 });
-        Object.assign(
-          celula,
-          classificar(resultado.turno, {
-            modelo: resultado.modelo,
-            ferramenta: caso.ferramenta,
-            fato: caso.fato,
-            busca,
-            segredos,
-          }),
-        );
-        if (resultado.motivo) {
-          celula.veredito = 'nao_verificado';
-          celula.detalhe = textoSeguro(resultado.motivo, segredos);
-        }
-        relatorio.limpeza.push(...(resultado.limpeza ?? []).map((s) => textoSeguro(s, segredos)));
-        encerrado =
-          resultado.turno?.encerrar ||
-          resultado.limpeza?.length > 0 ||
-          /illegal_model_request/.test(String(resultado.turno?.erro));
-      } catch (e) {
-        Object.assign(celula, classificar({ erro: e.message }, { segredos }));
-        encerrado = true;
-      }
-      relatorio.cobertura = cobertura(relatorio.celulas);
-      progresso(relatorio);
     }
   }
+  relatorio.proximaRodada = relatorio.celulas
+    .filter((c) => c.veredito === 'nao_verificado')
+    .map((c) => ({ spec: c.spec, caso: c.caso, grupo: c.grupo, motivo: c.detalhe }));
   relatorio.cobertura = cobertura(relatorio.celulas);
   relatorio.completa = true;
   return relatorio;
@@ -400,11 +582,15 @@ function executorDoTenant({
   enforced = false,
   modelos,
   conversarFn = conversar,
+  gravarMensagens,
+  segredos = [],
 }) {
   const proprios = new Set();
   return async (spec, caso) => {
     const limpeza = [];
     const tipo = caso.tipo ?? caso.id;
+    if (tipo === 'preset' && !presetPermitido(spec))
+      return { motivo: 'preset com chave não permitida', limpeza };
     if (!modeloPermitido(spec, modelos))
       return { motivo: 'modelo ausente em /api/models do endpoint', limpeza };
     if (enforced && tipo !== 'preset')
@@ -414,6 +600,14 @@ function executorDoTenant({
     let fileId;
     let uploadIncerto = false;
     let turno;
+    const apiDaCelula = async (method, caminho, opts) => {
+      const resposta = await api(method, caminho, opts);
+      if (gravarMensagens && method === 'GET' && caminho.startsWith('/api/messages/')) {
+        const corpo = corpoJson(resposta);
+        if (corpo != null) await gravarMensagens(spec, caso, redigirCorpo(corpo, segredos));
+      }
+      return resposta;
+    };
     const rota = ROTA_CHAT;
     let interceptada = false;
     const capturarUpload = (request) => {
@@ -426,28 +620,15 @@ function executorDoTenant({
       fileId = request.postData()?.match(/name="file_id"\r\n\r\n([0-9a-f-]{36})/i)?.[1] ?? fileId;
     };
     page.on('request', capturarUpload);
-    const temporaria = async (route) => {
-      const request = route.request();
-      if (request.method() !== 'POST') return route.continue();
-      const body = request.postDataJSON();
-      if (tipo === 'visao' && !body.files?.some((file) => file.file_id === arquivo?.file_id)) {
-        await route.abort();
-        return;
-      }
-      interceptada = true;
-      // Temporary turns skip title-model calls (agents/title.js).
-      await route.continue({
-        postData: JSON.stringify({
-          ...body,
-          ...(tipo === 'preset' ? spec.preset : {}),
-          max_tokens: caso.saida,
-          maxOutputTokens: caso.saida,
-          maxContextTokens: caso.entrada ?? 8192,
-          isTemporary: true,
-          ephemeralAgent: {},
-        }),
-      });
-    };
+    const temporaria = criarRotaTemporaria({
+      spec,
+      tipo,
+      caso,
+      imagem: () => arquivo,
+      observada: () => {
+        interceptada = true;
+      },
+    });
     await page.route(rota, temporaria);
     try {
       const preset = spec.preset;
@@ -461,7 +642,6 @@ function executorDoTenant({
         'thinkingBudget',
         'thinkingLevel',
         'imageDetail',
-        'web_search',
         'reasoning_summary',
         'verbosity',
       ]) {
@@ -537,7 +717,7 @@ function executorDoTenant({
         if (!ok2xx(upload) || lido.erro || !arquivo?.file_id)
           return { motivo: 'upload da fixture não confirmado', limpeza };
       }
-      turno = await conversarFn(page, api, {
+      turno = await conversarFn(page, apiDaCelula, {
         urlAlvo,
         consulta: new URLSearchParams(
           tipo === 'preset' ? { spec: spec.name } : { agent_id: agente.id },
@@ -561,9 +741,9 @@ function executorDoTenant({
                 // Attach a handler immediately so a failed chooser cannot leave an unhandled rejection.
                 const received = uploaded.catch(() => null);
                 await input.setInputFiles({
-                  name: 'matriz-pixel.png',
+                  name: 'matriz-visao.png',
                   mimeType: 'image/png',
-                  buffer: fs.readFileSync(path.join(__dirname, '../sentinelas/fixtures/pixel.png')),
+                  buffer: fs.readFileSync(path.join(__dirname, '../sentinelas/fixtures/visao.png')),
                 });
                 const response = await received;
                 if (!response) throw new Error('Upload de imagem não confirmado');
@@ -633,6 +813,10 @@ module.exports = {
   CANARIO,
   ROTA_CHAT,
   modeloPermitido,
+  presetPermitido,
+  interceptarGeracao,
+  criarRotaTemporaria,
+  redigirCorpo,
   classificar,
   textoSeguro,
   criarTeto,
@@ -730,7 +914,6 @@ async function descobrirControles(page, urlAlvo, spec, { api, modelos, config = 
       web,
       esforcos,
       campoEsforco,
-      visao: spec.vision !== false && spec.preset.vision !== false,
       painelConversa: config.interface?.parameters !== false,
     };
   } catch (e) {

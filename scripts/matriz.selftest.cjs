@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Offline fixtures reproduce the persisted error contract, not live credentials.
+// Synthetic GET /api/messages templates, not authenticated production captures.
+// Real redacted bodies will come from MATRIZ_GRAVAR in the first coordinator-approved round.
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { classificar, criarTeto, estimar, planejarCasos, textoSeguro } = require('./lib/matriz.cjs');
@@ -78,6 +79,7 @@ const { executarMatriz, executorDoTenant, relatorioMarkdown } = require('./lib/m
 test('matrix never calls a model with unknown pricing and records all planned cells', async () => {
   let chamadas = 0;
   const r = await executarMatriz({
+    casos: 'todos',
     catalogo: [{ name: 'a', preset: { endpoint: 'custom', model: 'a' } }],
     modelos: { custom: ['a'] },
     preco: () => null,
@@ -94,6 +96,7 @@ test('matrix never calls a model with unknown pricing and records all planned ce
 test('overflow stops all remaining cases and models, including cheaper ones', async () => {
   let chamadas = 0;
   const r = await executarMatriz({
+    casos: 'todos',
     teto: 0.01,
     catalogo: ['a', 'b'].map((name) => ({ name, preset: { endpoint: 'custom', model: name } })),
     modelos: { custom: ['a', 'b'] },
@@ -111,6 +114,7 @@ test('overflow stops all remaining cases and models, including cheaper ones', as
 test('cleanup failure stops subsequent calls and survives in both artifacts', async () => {
   let chamadas = 0;
   const r = await executarMatriz({
+    casos: 'todos',
     catalogo: [{ name: 'a', preset: { endpoint: 'custom', model: 'a' } }],
     modelos: { custom: ['a'] },
     preco: () => ({ prompt: 1, completion: 1 }),
@@ -175,6 +179,7 @@ test('tenant executor removes its agent, file and conversation after a provider 
 });
 test('each UI effort is a separate cell and a refusal is never overwritten', async () => {
   const r = await executarMatriz({
+    casos: 'todos',
     catalogo: [{ name: 'a', preset: { endpoint: 'custom', model: 'a' } }],
     modelos: { custom: ['a'] },
     preco: () => ({ prompt: 1, completion: 1 }),
@@ -219,12 +224,7 @@ test('search requires actual evidence and local errors are refusals', () => {
   assert.equal(classificar(turn, { modelo: 'a', busca: true }).veredito, 'nao_verificado');
   turn.resposta.attachments = [{ web_search: { results: [{ url: 'https://example.com' }] } }];
   assert.equal(classificar(turn, { modelo: 'a', busca: true }).veredito, 'ok');
-  for (const type of [
-    'google_tool_conflict',
-    'model_not_found',
-    'model_stream_closed',
-    'illegal_model_request',
-  ])
+  for (const type of ['google_tool_conflict'])
     assert.equal(classificar({ erro: JSON.stringify({ type }) }).veredito, 'recusado_local');
 });
 test('secret formats include organization and provider credentials', () => {
@@ -288,6 +288,7 @@ test('live plan uses Requesty runtime model and records both Responses variants 
   const model = 'azure/gpt-6.1-sol@swedencentral';
   const calls = [];
   const result = await executarMatriz({
+    casos: 'todos',
     catalogo: [
       { name: 'extras-requesty-gpt-6-1-sol', preset: { endpoint: 'requesty-extras', model } },
     ],
@@ -321,7 +322,7 @@ test('live plan uses Requesty runtime model and records both Responses variants 
   assert.ok(result.reservado <= 5);
 });
 
-function tenantHarness({ intercept = true, upload = true } = {}) {
+function tenantHarness({ intercept = true, upload = true, gravarMensagens, turno } = {}) {
   const calls = [];
   let agent, handler, posted;
   const api = async (method, url, opts) => {
@@ -333,6 +334,8 @@ function tenantHarness({ intercept = true, upload = true } = {}) {
     }
     if (url.endsWith('/expanded')) body = agent;
     if (url === '/api/agents/chat/active') body = { activeJobIds: [] };
+    if (url.startsWith('/api/messages/'))
+      body = [{ content: [{ type: 'text', text: '8356 proj_private sk-private123' }] }];
     if (url === '/api/files') body = [{ file_id: 'image-1', filepath: '/own-image' }];
     return { status: 200, corpo: JSON.stringify(body), tipo: 'application/json' };
   };
@@ -368,13 +371,18 @@ function tenantHarness({ intercept = true, upload = true } = {}) {
     modelos: { custom: ['a'] },
     urlAlvo: 'https://app.labschat.ai',
     fim: Infinity,
+    gravarMensagens,
     conversarFn: async (_page, _api, options) => {
+      await _api('GET', '/api/messages/ours');
       calls.push({ consulta: options.consulta });
       await options.preparar?.();
       if (intercept)
         await handler({
           request: () => ({
             method: () => 'POST',
+            headers: () => ({}),
+            url: () =>
+              `https://app.labschat.ai/api/agents/chat/${options.consulta.startsWith('spec=') ? 'custom' : 'agents'}`,
             postDataJSON: () => ({ files: [{ file_id: 'image-1' }] }),
           }),
           continue: async ({ postData }) => {
@@ -384,6 +392,7 @@ function tenantHarness({ intercept = true, upload = true } = {}) {
             throw new Error('aborted');
           },
         });
+      if (turno) return { ...turno, conversaId: 'ours' };
       return {
         ok: true,
         conversaId: 'ours',
@@ -459,6 +468,7 @@ test('unlisted models never create agents; illegal model stops the whole round',
   assert.equal(h.calls.length, 0);
   let count = 0;
   const r = await executarMatriz({
+    casos: 'todos',
     catalogo: [{ name: 'a', preset: { endpoint: 'custom', model: 'a' } }],
     modelos: { custom: ['a'] },
     preco: () => ({ prompt: 1, completion: 1 }),
@@ -469,11 +479,12 @@ test('unlisted models never create agents; illegal model stops the whole round',
     },
   });
   assert.equal(count, 1);
-  assert.equal(r.celulas[0].veredito, 'recusado_local');
+  assert.equal(r.celulas[0].veredito, 'nao_verificado');
 });
 test('search permission is checked before calls, including default preset search', async () => {
   const called = [];
   const r = await executarMatriz({
+    casos: 'todos',
     catalogo: [{ name: 'a', preset: { endpoint: 'custom', model: 'a', web_search: true } }],
     modelos: { custom: ['a'] },
     preco: () => ({ prompt: 1, completion: 1 }),
@@ -483,17 +494,21 @@ test('search permission is checked before calls, including default preset search
       return {};
     },
   });
-  assert.equal(called.length, 0);
+  assert.ok(called.length > 0 && !called.includes('preset') && !called.includes('web'));
   assert.ok(
-    r.celulas.every(
-      (c) => c.detalhe === 'sem permissão de busca' || c.veredito === 'nao_suportado',
-    ),
+    r.celulas
+      .filter((c) => ['preset', 'web'].includes(c.caso))
+      .every((c) => c.detalhe === 'sem permissão de busca'),
   );
 });
 test('pricing snapshot is current, dated and rejects unknown rates', () => {
   const p = require('./lib/precos.cjs');
   p.validarTabela();
-  assert.equal(p.precoDoModelo('missing-model-xyz'), null);
+  assert.deepEqual(p.precoDoModelo('missing-model-xyz'), {
+    prompt: 15,
+    completion: 75,
+    preco_estimado: true,
+  });
   assert.deepEqual(p.precoDoModelo('gemini-4-carbon', Date.parse('2026-11-25')), {
     prompt: 2,
     completion: 10,
@@ -563,7 +578,7 @@ test('discovery waits for agent panel and settings even with conversation parame
     { api, modelos: { custom: ['a'] }, config: { interface: { parameters: false } } },
   );
   assert.deepEqual(r.esforcos, ['none', 'low', 'max']);
-  assert.equal(r.visao, true);
+  assert.equal(r.visao, undefined);
   assert.equal(r.web, true);
   assert.equal(r.painelConversa, false);
   assert.ok(waited.includes('[data-testid="nav-panel-agents"]'));
@@ -575,4 +590,139 @@ test('unavailable reasoning controls still leave an explicit coverage cell', () 
     (c) => c.id === 'raciocinio',
   );
   assert.equal(cell.suportado, false);
+});
+
+test('round 3: infrastructure is not a compatibility refusal', () => {
+  for (const error of [
+    { type: 'token_balance' },
+    { type: 'model_stream_closed' },
+    { type: 'model_stream_stalled' },
+    ...[401, 403, 429, 500, 503].map((status) => ({ type: 'upstream_model_error', status })),
+  ]) {
+    const v = classificar({ erro: JSON.stringify(error) });
+    assert.equal(v.veredito, 'nao_verificado');
+    assert.match(v.detalhe, /infra/);
+  }
+  assert.equal(
+    classificar({ erro: JSON.stringify({ type: 'model_not_found', status: 404 }) }).veredito,
+    'recusado_provedor',
+  );
+});
+test('round 3: agent cells never inherit native search', async () => {
+  const h = tenantHarness({ turno: fixtures[0].turno });
+  const spec = {
+    name: 'gpt-5.6-luna',
+    preset: { endpoint: 'custom', model: 'a', web_search: true, useResponsesApi: false },
+  };
+  const c = require('./lib/casos.cjs')
+    .documentais(spec)
+    .find((c) => c.id === 'D01-1');
+  const result = await h.executar(spec, c);
+  const params = h.calls.find((c) => c.method === 'POST' && c.url === '/api/agents').opts.json
+    .model_parameters;
+  assert.notEqual(params.web_search, true);
+  assert.equal(h.posted().web_search, false);
+  assert.equal(classificar(result.turno).veredito, 'recusado_provedor');
+});
+test('round 3: conservative price is exact-only and flagged', () => {
+  const { precoDoModelo } = require('./lib/precos.cjs');
+  assert.deepEqual(precoDoModelo('vendor/gemini-4-carbon'), {
+    prompt: 15,
+    completion: 75,
+    preco_estimado: true,
+  });
+});
+test('round 3: vision requires the image fact and unknown preset keys fail closed', () => {
+  const c = planejarCasos({ preset: { vision: false } }).find((c) => c.id === 'visao');
+  assert.ok(c.fato);
+  assert.equal(c.suportado, true);
+  assert.equal(
+    classificar({ ok: true, texto: 'OK', resposta: { model: 'a' } }, { modelo: 'a', fato: c.fato })
+      .veredito,
+    'nao_verificado',
+  );
+  const { presetPermitido } = require('./lib/matriz.cjs');
+  for (const key of ['subagents', 'skills', 'runInBackground', 'describeIntent', 'futureKey'])
+    assert.equal(
+      presetPermitido({ name: 'a', preset: { endpoint: 'custom', model: 'a' }, [key]: false }),
+      false,
+    );
+});
+test('round 3: documentary priority is global and filters leave a next-round inventory', async () => {
+  const catalogo = ['gpt-5.6-luna', 'gpt-5.4'].map((name) => ({
+    name,
+    preset: { endpoint: 'custom', model: 'a', web_search: true },
+  }));
+  const called = [];
+  const options = {
+    catalogo,
+    modelos: { custom: ['a'] },
+    preco: () => ({ prompt: 0.01, completion: 0.01 }),
+    permissaoBusca: false,
+    descobrir: async () => ({ web: true }),
+    executar: async (s, c) => {
+      called.push(`${s.name}/${c.id}`);
+      return { turno: fixtures[0].turno };
+    },
+  };
+  const r = await executarMatriz({ ...options, casos: 'todos' });
+  const firstBase = called.findIndex((c) => c.endsWith('/simples'));
+  assert.ok(firstBase > called.findIndex((c) => c === 'gpt-5.4/D01-1'));
+  assert.ok(called.includes('gpt-5.6-luna/D01-1'));
+  assert.ok(!called.some((c) => c.endsWith('/web')));
+  called.length = 0;
+  const filtered = await executarMatriz({
+    ...options,
+    specs: 'gpt-5.6-luna',
+    casos: 'documentais',
+  });
+  assert.ok(called.every((c) => c.startsWith('gpt-5.6-luna/D')));
+  assert.ok(
+    filtered.proximaRodada.some((c) => c.spec === 'gpt-5.4' && c.motivo === 'fora da seleção'),
+  );
+  assert.ok(filtered.proximaRodada.some((c) => c.grupo === 'base'));
+  assert.match(relatorioMarkdown(r), /Próxima rodada/);
+});
+test('round 3: token balance ends the run and infrastructure does not cover D01', async () => {
+  let n = 0;
+  const r = await executarMatriz({
+    catalogo: [{ name: 'gpt-5.6-luna', preset: { endpoint: 'custom', model: 'a' } }],
+    modelos: { custom: ['a'] },
+    preco: () => ({ prompt: 1, completion: 1 }),
+    descobrir: async () => ({}),
+    executar: async () => {
+      n++;
+      return { turno: { erro: '{"type":"token_balance"}' } };
+    },
+  });
+  assert.equal(n, 1);
+  assert.equal(r.celulas[0].veredito, 'nao_verificado');
+  assert.match(r.celulas[0].detalhe, /infra/);
+  assert.equal(r.cobertura.invalidas[0].estado, 'nao_coberta');
+});
+test('round 3: recording captures actual API response shape and redacts project credentials', async () => {
+  const captures = [];
+  const h = tenantHarness({
+    gravarMensagens: async (s, c, body) => captures.push({ spec: s.name, caso: c.id, body }),
+  });
+  await h.executar({ name: 'a', preset: { endpoint: 'custom', model: 'a' } }, planejarCasos({})[1]);
+  assert.equal(captures.length, 1);
+  assert.equal(captures[0].body[0].content[0].text, '8356 [redigido] [redigido]');
+  assert.doesNotMatch(textoSeguro('proj_secret'), /proj_secret/);
+});
+test('round 3: E20 is in the default documentary slice', async () => {
+  const calls = [];
+  const r = await executarMatriz({
+    catalogo: [{ name: 'sabiazinho-4', preset: { endpoint: 'custom', model: 'a' } }],
+    modelos: { custom: ['a'] },
+    preco: () => ({ prompt: 0.01, completion: 0.01 }),
+    descobrir: async () => ({}),
+    executar: async (_s, c) => {
+      calls.push(c);
+      return { turno: fixtures[0].turno };
+    },
+  });
+  assert.ok(calls.some((c) => c.origem === 'F02' && c.parametros.useResponsesApi === false));
+  assert.equal(r.cobertura.empiricas[19].estado, 'coberta');
+  assert.equal(r.celulas.filter((c) => c.origem === 'F02').length, 1);
 });

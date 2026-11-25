@@ -9,12 +9,11 @@ function validarTabela() {
   if (crypto.createHash('sha256').update(source).digest('hex') !== tabela.sha256)
     throw new Error('Snapshot de preços desatualizado; executar node scripts/matriz-precos.cjs.');
 }
-/** Same longest substring/tie ordering as billing, no default rate or guessed aliases. */
+/** Exact billing identity only; aliases reserve the owner's conservative 15/75 rate. */
 function precoDoModelo(model, at = Date.now()) {
-  let key;
-  for (const candidate of Object.keys(tabela.tokenValues).reverse())
-    if (model?.includes(candidate) && (!key || candidate.length > key.length)) key = candidate;
-  if (!key) return null;
+  const key = model;
+  const estimado = { prompt: 15, completion: 75, preco_estimado: true };
+  if (!Object.hasOwn(tabela.tokenValues, key)) return estimado;
   let rate = tabela.tokenValues[key];
   for (const step of [...(tabela.datedTokenValues[key] ?? [])].sort(
     (a, b) => Date.parse(a.from) - Date.parse(b.from),
@@ -22,7 +21,7 @@ function precoDoModelo(model, at = Date.now()) {
     if (Date.parse(step.from) <= at) rate = step;
   const premium = tabela.premiumTokenValues[key];
   if (premium && 8192 > premium.threshold) rate = premium;
-  if (rate.prompt === 6 && rate.completion === 6) return null;
+  if (rate.prompt === 6 && rate.completion === 6) return estimado;
   return { prompt: rate.prompt, completion: rate.completion };
 }
 // Four inferences; reserve 20 queries/reads each, never subtract shared free allowances.
