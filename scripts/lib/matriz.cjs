@@ -183,6 +183,7 @@ function planejarCasos(
       parametros: { web_search: true },
       pergunta: 'Pesquise na web o título de https://example.com e responda em uma linha.',
     },
+    ...(esforcos.length ? [] : [{ ...comum, id: 'raciocinio', suportado: false }]),
     ...esforcos.map((esforco) => ({
       ...funcao,
       origem: 'R01',

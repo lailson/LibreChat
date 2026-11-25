@@ -105,7 +105,7 @@ test('overflow stops all remaining cases and models, including cheaper ones', as
     },
   });
   assert.equal(chamadas, 0);
-  assert.equal(r.celulas.length, 15);
+  assert.equal(r.celulas.length, 16);
   assert.ok(r.celulas.every((c) => c.detalhe === 'teto'));
 });
 test('cleanup failure stops subsequent calls and survives in both artifacts', async () => {
@@ -484,7 +484,11 @@ test('search permission is checked before calls, including default preset search
     },
   });
   assert.equal(called.length, 0);
-  assert.ok(r.celulas.every((c) => c.detalhe === 'sem permissão de busca'));
+  assert.ok(
+    r.celulas.every(
+      (c) => c.detalhe === 'sem permissão de busca' || c.veredito === 'nao_suportado',
+    ),
+  );
 });
 test('pricing snapshot is current, dated and rejects unknown rates', () => {
   const p = require('./lib/precos.cjs');
@@ -565,4 +569,10 @@ test('discovery waits for agent panel and settings even with conversation parame
   assert.ok(waited.includes('[data-testid="nav-panel-agents"]'));
   assert.ok(waited.some((s) => s.includes('max_tokens')));
   assert.deepEqual(deleted, ['/api/agents/own']);
+});
+test('unavailable reasoning controls still leave an explicit coverage cell', () => {
+  const cell = planejarCasos({ preset: { model: 'a' } }, { esforcos: [] }).find(
+    (c) => c.id === 'raciocinio',
+  );
+  assert.equal(cell.suportado, false);
 });
