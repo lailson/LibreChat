@@ -5,6 +5,8 @@ const {
   sendEvent,
   countTokens,
   checkBalance,
+  weeklyChargeContext,
+  weeklySettlementConfig,
   createBalanceReservations,
   getBalanceConfig,
   getSafeErrorText,
@@ -70,6 +72,8 @@ const { getOpenAIClient } = require('./helpers');
  */
 const chatV1 = async (req, res) => {
   const appConfig = req.config;
+  const balanceConfig = getBalanceConfig(appConfig);
+  let weeklyCharge;
 
   const {
     text,
@@ -200,6 +204,8 @@ const chatV1 = async (req, res) => {
         user: req.user.id,
         conversationId,
         transactions: getTransactionsConfig(req.config),
+        balance: weeklySettlementConfig(balanceConfig),
+        weekly: weeklyCharge,
       });
     } catch (error) {
       logger.error('[/assistants/chat/] Error fetching or processing run', error);
@@ -283,7 +289,6 @@ const chatV1 = async (req, res) => {
     }
 
     const checkBalanceBeforeRun = async () => {
-      const balanceConfig = getBalanceConfig(appConfig);
       if (!balanceConfig?.enabled) {
         return;
       }
@@ -306,7 +311,7 @@ const chatV1 = async (req, res) => {
       // Count tokens up to the current context window
       promptTokens = Math.min(promptTokens, getModelMaxTokens(model));
 
-      return await checkBalance(
+      const reservation = await checkBalance(
         {
           req,
           res,
@@ -326,6 +331,8 @@ const chatV1 = async (req, res) => {
           balanceConfig,
         },
       );
+      weeklyCharge = weeklyChargeContext(balanceConfig, reservation);
+      return reservation;
     };
 
     const { openai: _openai } = await getOpenAIClient({
@@ -595,6 +602,7 @@ const chatV1 = async (req, res) => {
         body.model = openai._options.model;
         openai.attachedFileIds = attachedFileIds;
         openai.visionPromise = visionPromise;
+        openai.weeklyCharge = weeklyCharge;
         if (retry) {
           response = await runAssistant({
             openai,
@@ -634,6 +642,7 @@ const chatV1 = async (req, res) => {
       };
 
       const streamRunManager = new StreamRunManager({
+        weeklyCharge,
         req,
         res,
         openai,
@@ -744,6 +753,8 @@ const chatV1 = async (req, res) => {
           model: completedRun.model ?? model,
           conversationId,
           transactions: getTransactionsConfig(req.config),
+          balance: weeklySettlementConfig(balanceConfig),
+          weekly: weeklyCharge,
         });
       }
     } else {
@@ -753,6 +764,8 @@ const chatV1 = async (req, res) => {
         model: response.run.model ?? model,
         conversationId,
         transactions: getTransactionsConfig(req.config),
+        balance: weeklySettlementConfig(balanceConfig),
+        weekly: weeklyCharge,
       });
     }
   } catch (error) {

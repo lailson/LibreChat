@@ -8,6 +8,7 @@ import type {
   TTransactionsConfig,
 } from 'librechat-data-provider';
 import type { SubagentUsageEvent as AgentsSubagentUsageEvent } from '@librechat/agents';
+import type { WeeklyCharge } from '@librechat/data-schemas';
 import type {
   StructuredTokenUsage,
   BulkWriteDeps,
@@ -872,6 +873,7 @@ export interface RecordUsageParams {
   context?: string;
   messageId?: string;
   balance?: Partial<TCustomConfig['balance']> | null;
+  weekly?: WeeklyCharge;
   transactions?: Partial<TTransactionsConfig>;
   endpointTokenConfig?: EndpointTokenConfig;
   /**
@@ -896,6 +898,7 @@ export interface DetachedSubagentUsageRecorderParams {
   model?: string;
   messageId?: string;
   balance?: Partial<TCustomConfig['balance']> | null;
+  weekly?: WeeklyCharge;
   transactions?: Partial<TTransactionsConfig>;
   endpointTokenConfig?: EndpointTokenConfig;
   endpointTokenConfigByAgentId?: Map<string, EndpointTokenConfig | undefined>;
@@ -992,6 +995,7 @@ export async function recordCollectedUsage(
     user,
     model,
     balance,
+    weekly,
     messageId,
     transactions,
     conversationId,
@@ -1054,6 +1058,7 @@ export async function recordCollectedUsage(
       const txMetadata: TxMetadata = {
         user,
         balance,
+        weekly,
         messageId,
         transactions,
         conversationId,
@@ -1154,6 +1159,7 @@ export async function recordCollectedUsage(
     const searchTxMetadata: TxMetadata = {
       user,
       balance,
+      weekly,
       messageId,
       transactions,
       conversationId,
@@ -1214,6 +1220,7 @@ export function createDetachedSubagentUsageRecorder(
         context: 'subagent',
         messageId: billing.messageId,
         balance: billing.balance,
+        weekly: billing.weekly,
         transactions: billing.transactions,
         endpointTokenConfig: billing.endpointTokenConfig,
         resolveEndpointTokenConfig: (entry) =>

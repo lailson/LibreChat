@@ -10,7 +10,13 @@ import type { BalanceConfig, IBalance } from '@librechat/data-schemas';
 import type { Response } from 'express';
 import type { BalanceReservation, CheckBalanceDeps } from './checkBalance';
 import type { ServerRequest } from '~/types/http';
-import { checkBalance, createBalanceReservations, withBalanceReservations } from './checkBalance';
+import {
+  checkBalance,
+  weeklyChargeContext,
+  InsufficientBalanceError,
+  createBalanceReservations,
+  withBalanceReservations,
+} from './checkBalance';
 
 jest.mock('@librechat/data-schemas', () => ({
   ...jest.requireActual('@librechat/data-schemas'),
@@ -479,6 +485,43 @@ describe('checkBalance', () => {
       balanceConfig,
     });
 
+    it('carries a weekly-only reservation through the real billing store and releases it', async () => {
+      const user = new mongoose.Types.ObjectId().toString();
+      const balanceConfig: BalanceConfig = {
+        enabled: true,
+        weekly: { enabled: true, general: 100, premium: 50 },
+      };
+      const reservation = await checkBalance(
+        { txData: { user, amount: 20, model: 'gpt-5.4-mini' } },
+        realDeps(balanceConfig),
+      );
+      expect(reservation.windowStart).toBeInstanceOf(Date);
+      await methods.updateBalance({
+        user,
+        incrementValue: -130,
+        weekly: {
+          policy: {
+            enabled: true,
+            general: 100,
+            premium: 50,
+            reset: { tz: 'America/Fortaleza', weekday: 6, hour: 0 },
+            premiumModels: [],
+            groups: {},
+            maxResetsPerWeek: 1,
+          },
+          reservationId: reservation.reservationId,
+          windowStart: reservation.windowStart,
+        },
+      });
+      await reservation.release();
+      const stored = await Balance.findOne({ user }).select('+weekly +reservations').lean();
+      expect(stored?.weekly?.used.general).toBe(130);
+      expect(stored?.reservations).toEqual([]);
+      await expect(
+        checkBalance({ txData: { user, amount: 1 } }, realDeps(balanceConfig)),
+      ).rejects.toThrow(InsufficientBalanceError);
+    });
+
     const admitConcurrently = (user: string, count: number, deps: CheckBalanceDeps, amount = 400) =>
       Promise.allSettled(
         Array.from({ length: count }, () =>
@@ -546,4 +589,22 @@ describe('checkBalance', () => {
       expect(stored?.reservedCredits).toBe(800);
     });
   });
+});
+
+test('weekly billing context inherits identity and window without changing configuration', () => {
+  const config = Object.freeze({
+    enabled: true,
+    weekly: { enabled: true, general: 100, premium: 50 },
+  });
+  const windowStart = new Date('2026-11-21T03:00:00Z');
+  const context = weeklyChargeContext(config, {
+    reservationId: 'origin',
+    windowStart,
+    bar: 'premium',
+    release: async () => undefined,
+  });
+  expect(context).toMatchObject({ reservationId: 'origin', windowStart });
+  expect(context).not.toHaveProperty('bar');
+  expect(config).not.toHaveProperty('reservationId');
+  expect(config).not.toHaveProperty('weeklyWindowStart');
 });

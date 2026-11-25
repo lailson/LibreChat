@@ -2,6 +2,7 @@ const { createHash } = require('node:crypto');
 const { Constants: AgentConstants } = require('@librechat/agents');
 const {
   Tools,
+  ImageVisionTool,
   Constants,
   ResourceType,
   ErrorTypes,
@@ -264,6 +265,43 @@ describe('ToolService - Action Capability Gating', () => {
     mockPrimeSearchFiles.mockResolvedValue({});
     mockPrimeCodeFiles.mockResolvedValue({});
   });
+
+  test.each([undefined, { enabled: false }, { enabled: true, general: 100, premium: 50 }])(
+    'final review: vision preserves legacy ledger model unless weekly is enabled (%j)',
+    async (weekly) => {
+      const { recordUsage } = require('~/server/services/Threads');
+      const client = {
+        req: {
+          user: { id: 'user_123' },
+          body: { model: 'gpt-4o-mini', endpoint: 'openAI' },
+          config: { balance: { enabled: true, weekly } },
+        },
+        res: {},
+        responseMessage: { conversationId: 'vision-test' },
+        visionPromise: Promise.resolve({
+          model: 'gpt-4o',
+          usage: { prompt_tokens: 10, completion_tokens: 4 },
+          choices: [{ message: { content: 'description' } }],
+        }),
+      };
+      await processRequiredActions(client, [
+        {
+          tool: ImageVisionTool.function.name,
+          toolInput: {},
+          toolCallId: 'vision-call',
+          thread_id: 'thread',
+          run_id: 'run',
+        },
+      ]);
+      expect(recordUsage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          model: weekly?.enabled ? 'gpt-4o' : 'gpt-4o-mini',
+          prompt_tokens: 10,
+          completion_tokens: 4,
+        }),
+      );
+    },
+  );
 
   describe('processRequiredActions content protection', () => {
     afterEach(() => {

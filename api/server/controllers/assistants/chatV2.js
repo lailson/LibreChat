@@ -5,6 +5,8 @@ const {
   sendEvent,
   countTokens,
   checkBalance,
+  weeklyChargeContext,
+  weeklySettlementConfig,
   createBalanceReservations,
   getBalanceConfig,
   getTransactionsConfig,
@@ -63,6 +65,8 @@ const { getOpenAIClient } = require('./helpers');
  */
 const chatV2 = async (req, res) => {
   const appConfig = req.config;
+  const balanceConfig = getBalanceConfig(appConfig);
+  let weeklyCharge;
 
   /** @type {{files: MongoFile[]}} */
   const {
@@ -154,7 +158,6 @@ const chatV2 = async (req, res) => {
     }
 
     const checkBalanceBeforeRun = async () => {
-      const balanceConfig = getBalanceConfig(appConfig);
       if (!balanceConfig?.enabled) {
         return;
       }
@@ -177,7 +180,7 @@ const chatV2 = async (req, res) => {
       // Count tokens up to the current context window
       promptTokens = Math.min(promptTokens, getModelMaxTokens(model));
 
-      return await checkBalance(
+      const reservation = await checkBalance(
         {
           req,
           res,
@@ -197,6 +200,8 @@ const chatV2 = async (req, res) => {
           balanceConfig,
         },
       );
+      weeklyCharge = weeklyChargeContext(balanceConfig, reservation);
+      return reservation;
     };
 
     const { openai: _openai } = await getOpenAIClient({
@@ -469,6 +474,7 @@ const chatV2 = async (req, res) => {
       const allConfig = appConfig.endpoints?.all;
 
       const streamRunManager = new StreamRunManager({
+        weeklyCharge,
         req,
         res,
         openai,
@@ -582,6 +588,8 @@ const chatV2 = async (req, res) => {
           model: completedRun.model ?? model,
           conversationId,
           transactions: getTransactionsConfig(req.config),
+          balance: weeklySettlementConfig(balanceConfig),
+          weekly: weeklyCharge,
         });
       }
     } else {
@@ -591,6 +599,8 @@ const chatV2 = async (req, res) => {
         model: response.run.model ?? model,
         conversationId,
         transactions: getTransactionsConfig(req.config),
+        balance: weeklySettlementConfig(balanceConfig),
+        weekly: weeklyCharge,
       });
     }
   } catch (error) {

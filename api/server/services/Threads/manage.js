@@ -524,6 +524,8 @@ const recordUsage = async ({
   conversationId,
   context = 'message',
   transactions,
+  balance,
+  weekly,
 }) => {
   await spendTokens(
     {
@@ -532,6 +534,8 @@ const recordUsage = async ({
       context,
       conversationId,
       transactions,
+      balance,
+      weekly,
     },
     { promptTokens: prompt_tokens, completionTokens: completion_tokens },
   );

@@ -1,10 +1,19 @@
-import type { TWeeklyLimit, RefillIntervalUnit, WeeklyBar } from 'librechat-data-provider';
+import type {
+  TWeeklyBalanceConfig,
+  TWeeklyLimit,
+  RefillIntervalUnit,
+  WeeklyBar,
+} from 'librechat-data-provider';
 import type { Document, Types } from 'mongoose';
 import type { IAdminBalanceOpMarker } from './adminBalanceOperation';
 
 export type { WeeklyBar } from 'librechat-data-provider';
 
 export interface WeeklyReset {
+  applied?: boolean;
+  ledgerRecorded?: boolean;
+  operationId?: string;
+  transactionId?: Types.ObjectId;
   at: Date;
   actor: string;
   reason: string;
@@ -52,6 +61,7 @@ export interface IBalance extends Document {
   pendingRefill?: IBalancePendingRefill;
   adminOps?: IAdminBalanceOpMarker[];
   weekly?: WeeklyUsage;
+  pendingWeeklyResets?: WeeklyReset[];
   weeklyLimit?: TWeeklyLimit;
 }
 
@@ -69,6 +79,8 @@ export interface IBalanceUpdate {
 
 /** Holds credits against a user's balance for the lifetime of one in-flight request */
 export interface BalanceReservationRequest {
+  weekly?: TWeeklyBalanceConfig;
+  model?: string;
   user: string;
   /** Unique per request; the release addresses the reservation by this id */
   reservationId: string;
@@ -87,6 +99,7 @@ export interface BalanceReservationRenewal {
 }
 
 export interface BalanceReservationRelease {
+  bar?: WeeklyBar;
   user: string;
   reservationId: string;
   /** The amount that was reserved */
@@ -94,7 +107,43 @@ export interface BalanceReservationRelease {
 }
 
 export interface BalanceReservationResult {
+  bar?: WeeklyBar;
+  windowStart?: Date;
   reserved: boolean;
   /** Credits not held by other in-flight requests, after any auto-refill */
   balance: number;
 }
+
+export interface WeeklyCharge {
+  windowStart?: Date;
+  policy: TWeeklyBalanceConfig;
+  model?: string;
+  reservationId?: string;
+}
+
+export interface WeeklyDebit {
+  amount: number;
+  weekly: WeeklyCharge;
+}
+
+export interface WeeklyResetRequest {
+  user: string;
+  bar: WeeklyBar | 'both';
+  reason: string;
+  actor: string;
+  operationId: string;
+}
+
+export type WeeklyResetResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error: {
+        code:
+          | 'weekly_disabled'
+          | 'weekly_window_changed'
+          | 'weekly_reset_limit'
+          | 'USER_NOT_FOUND'
+          | 'OPERATION_CONFLICT';
+      };
+    };

@@ -252,7 +252,15 @@ function checkForSafetyBlock(response) {
  * @param {string} params.model - The model name
  * @param {string} [params.messageId] - The response message ID for transaction correlation
  */
-async function recordTokenUsage({ usageMetadata, req, userId, conversationId, model, messageId }) {
+async function recordTokenUsage({
+  usageMetadata,
+  req,
+  userId,
+  conversationId,
+  model,
+  messageId,
+  weekly,
+}) {
   if (!usageMetadata) {
     logger.debug('[GeminiImageGen] No usage metadata available for balance tracking');
     return;
@@ -292,6 +300,7 @@ async function recordTokenUsage({ usageMetadata, req, userId, conversationId, mo
         conversationId,
         context: 'image_generation',
         balance,
+        weekly,
         transactions,
       },
       {
@@ -385,6 +394,7 @@ function createGeminiImageTool(fields = {}) {
       try {
         apiResponse = await ai.models.generateContent({
           model: geminiModel,
+          weekly: runnableConfig?.configurable?.weeklyCharge,
           contents,
           config,
         });
@@ -456,6 +466,7 @@ function createGeminiImageTool(fields = {}) {
         messageId,
         conversationId,
         model: geminiModel,
+        weekly: runnableConfig?.configurable?.weeklyCharge,
       }).catch((error) => {
         logger.error('[GeminiImageGen] Failed to record token usage:', error);
       });

@@ -89,6 +89,7 @@ export interface OIDCTokens {
 }
 
 export interface BalanceConfig {
+  auditReconcile?: NonNullable<TCustomConfig['balance']>['auditReconcile'];
   weekly?: NonNullable<TCustomConfig['balance']>['weekly'];
   enabled?: boolean;
   startBalance?: number;

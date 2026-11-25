@@ -1,9 +1,9 @@
-import { Permissions, PermissionTypes } from 'librechat-data-provider';
+import { Permissions, PermissionTypes, resolveWeeklyPolicy } from 'librechat-data-provider';
 import {
   logger,
   runAsSystem,
   tenantStorage,
-  isAutoRefillDue,
+  balanceAdmission,
   isRuntimeDisabled,
 } from '@librechat/data-schemas';
 import type { ScheduleMethods, AppConfig, IBalance, IChatProject } from '@librechat/data-schemas';
@@ -451,7 +451,7 @@ export function createSchedulesService(
    * mirroring the chat balance check's auto-refill eligibility (record-based).
    */
   function isRefillEligible(record: IBalance | null | undefined): boolean {
-    return record != null && isAutoRefillDue(record);
+    return record != null && balanceAdmission(record).refillDue;
   }
 
   const engineDeps: ScheduleEngineDeps = {
@@ -480,6 +480,21 @@ export function createSchedulesService(
         return false;
       }
       let record = await deps.findBalance(user.id);
+      const weekly = resolveWeeklyPolicy(balanceConfig.weekly);
+      if (weekly) {
+        if (!record) {
+          return !(
+            (weekly.general ?? 0) > 0 ||
+            (weekly.premium ?? 0) > 0 ||
+            (balanceConfig.startBalance ?? 0) > 0
+          );
+        }
+        // The scheduler has no resolved billing model yet; admission checks its actual bar.
+        const currentRecord = record;
+        return !(['general', 'premium'] as const).some(
+          (bar) => balanceAdmission(currentRecord, { weekly, bar }).available > 0,
+        );
+      }
       // Credits in-flight requests hold are unavailable to this fire as well: the chat
       // balance check admits against the unreserved amount. Taken from this read because
       // the initialization/sync writes below return the record without the total.

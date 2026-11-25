@@ -131,11 +131,13 @@ describe('createAgentRunBilling', () => {
       db = {},
       controller = new AbortController(),
       events,
+      weekly,
     }: {
       enabled?: boolean;
       db?: Partial<AgentRunBillingDb>;
       controller?: AbortController;
       events?: ProviderEventEmitter;
+      weekly?: NonNullable<AppConfig['balance']>['weekly'];
     } = {},
   ) => {
     const writes: Promise<unknown>[] = [];
@@ -147,7 +149,7 @@ describe('createAgentRunBilling', () => {
     } as unknown as AgentRunBillingDb & { findBalanceByUser: jest.Mock; reserveBalance: jest.Mock };
     const billing = createAgentRunBilling({
       user,
-      appConfig: appConfig(enabled),
+      appConfig: { ...appConfig(enabled), balance: { enabled, weekly } },
       db: store,
       signal: controller.signal,
       events,
@@ -172,6 +174,23 @@ describe('createAgentRunBilling', () => {
   });
 
   describe('precheck', () => {
+    it('waits for model-specific admission when only the premium bar is available', async () => {
+      const user = newUser();
+      await Balance.create({ user, tokenCredits: 0 });
+      const { billing } = billingFor(user, { weekly: { enabled: true, general: 0, premium: 50 } });
+      await expect(billing.precheck()).resolves.toBeUndefined();
+      await billing.release();
+    });
+    it('admits a zero-extra PAT caller from weekly config without a limit snapshot', async () => {
+      const user = newUser();
+      await Balance.create({ user, tokenCredits: 0 });
+      const { billing } = billingFor(user, {
+        weekly: { enabled: true, general: 100000, premium: 50 },
+      });
+      await expect(billing.precheck(admission)).resolves.toBeUndefined();
+      await expect(billing.admit(admission)).resolves.toBeUndefined();
+      await billing.release();
+    });
     it.each([
       ['a negative balance', -500, 0],
       ['credits other runs hold beyond the balance', 1_000, 1_500],

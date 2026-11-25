@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { logger } from '@librechat/data-schemas';
 import {
   ViolationTypes,
+  resolveWeeklyPolicy,
   MIN_BALANCE_RESERVATION_TTL_MS,
   DEFAULT_BALANCE_RESERVATION_TTL_MS,
 } from 'librechat-data-provider';
@@ -12,6 +13,7 @@ import type {
   BalanceReservationResult,
   IBalanceUpdate,
   BalanceConfig,
+  WeeklyCharge,
 } from '@librechat/data-schemas';
 import type { Response } from 'express';
 import type { ServerRequest } from '~/types/http';
@@ -48,8 +50,38 @@ export interface CheckBalanceDeps {
  * renewed every half TTL until released, so only a reservation whose process stopped expires.
  */
 export interface BalanceReservation {
+  bar?: 'general' | 'premium';
+  reservationId?: string;
+  windowStart?: Date;
   /** Idempotent; stops renewal. A failed release is logged and left to expire. */
   release: () => Promise<void>;
+}
+
+/** Request identity travels as billing input, never as configuration or request mutation. */
+export function weeklyChargeContext(
+  config: BalanceConfig | null | undefined,
+  reservation?: BalanceReservation,
+): WeeklyCharge | undefined {
+  const policy = resolveWeeklyPolicy(config?.weekly);
+  return policy
+    ? { policy, reservationId: reservation?.reservationId, windowStart: reservation?.windowStart }
+    : undefined;
+}
+
+/** Legacy Assistants only record a ledger; enable their settlement for the opt-in policy. */
+export function weeklySettlementConfig(
+  config: BalanceConfig | null | undefined,
+): BalanceConfig | undefined {
+  return config?.weekly?.enabled ? config : undefined;
+}
+
+/** Preserve legacy Assistants attribution unless weekly bars need the producing model. */
+export function weeklySettlementModel(
+  config: BalanceConfig | null | undefined,
+  legacyModel: string | undefined,
+  actualModel: string | undefined,
+): string | undefined {
+  return config?.weekly?.enabled ? actualModel : legacyModel;
 }
 
 /** The balance reservations admitted during one turn. */
@@ -129,7 +161,15 @@ function holdReservation(
     amount,
     ttlMs,
     expiresAt,
-  }: { user: string; reservationId: string; amount: number; ttlMs: number; expiresAt: Date },
+    bar,
+  }: {
+    bar?: 'general' | 'premium';
+    user: string;
+    reservationId: string;
+    amount: number;
+    ttlMs: number;
+    expiresAt: Date;
+  },
   deps: Pick<CheckBalanceDeps, 'renewBalanceReservation' | 'releaseBalanceReservation'>,
 ): BalanceReservation {
   const retryEveryMs = Math.min(ttlMs / 20, 5_000);
@@ -165,7 +205,7 @@ function holdReservation(
     release: () => {
       clearTimeout(timer);
       released ??= deps
-        .releaseBalanceReservation({ user, reservationId, amount })
+        .releaseBalanceReservation({ user, reservationId, amount, ...(bar ? { bar } : {}) })
         .catch((error) => {
           logger.error('[Balance.check] Failed to release balance reservation', { user, error });
         });
@@ -257,10 +297,21 @@ export async function checkBalance(
     amount: tokenCost,
     expiresAt,
     initialBalance: buildInitialBalance(user, deps.balanceConfig),
+    ...(deps.balanceConfig?.weekly?.enabled
+      ? { weekly: resolveWeeklyPolicy(deps.balanceConfig.weekly), model }
+      : {}),
   });
 
   if (result?.reserved) {
-    return holdReservation({ user, reservationId, amount: tokenCost, ttlMs, expiresAt }, deps);
+    return {
+      ...holdReservation(
+        { user, reservationId, amount: tokenCost, ttlMs, expiresAt, bar: result.bar },
+        deps,
+      ),
+      reservationId,
+      windowStart: result.windowStart,
+      bar: result.bar,
+    };
   }
 
   if (!result) {

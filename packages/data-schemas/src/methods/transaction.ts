@@ -1,3 +1,4 @@
+import { resolveWeeklyPolicy } from 'librechat-data-provider';
 import type { FilterQuery, Model, Types } from 'mongoose';
 import type {
   BalanceReservationRequest,
@@ -5,14 +6,21 @@ import type {
   BalanceReservationRelease,
   BalanceReservationResult,
   IBalancePendingRefill,
-  IBalanceReservation,
   IBalanceUpdate,
   TransactionData,
   IBalance,
+  BalanceConfig,
+  WeeklyCharge,
+  WeeklyDebit,
+  WeeklyResetRequest,
+  WeeklyResetResult,
 } from '~/types';
 import type { ITransaction } from '~/schema/transaction';
+import type { WeeklyDependencies } from './weekly';
+import type { Held } from './reservations';
 import { removeReservations as removeHeldReservations } from './reservations';
-import { isAutoRefillDue } from '~/utils/refill';
+import { balanceAdmission, weeklyReservationTotals } from '~/utils/admission';
+import { createWeeklyMethods } from './weekly';
 import logger from '~/config/winston';
 
 const cancelRate = 1.15;
@@ -38,7 +46,7 @@ type CacheMultiplierParams = {
 /** Fields read/written by the internal token value calculators */
 interface InternalTxDoc {
   valueKey?: string;
-  tokenType?: 'prompt' | 'completion' | 'credits' | 'search';
+  tokenType?: 'prompt' | 'completion' | 'credits' | 'search' | 'weekly-reset';
   model?: string;
   endpointTokenConfig?: Record<string, Record<string, number>> | null;
   inputTokenCount?: number;
@@ -58,7 +66,7 @@ export interface TxData {
   conversationId?: string;
   model?: string;
   context?: string;
-  tokenType?: 'prompt' | 'completion' | 'credits' | 'search';
+  tokenType?: 'prompt' | 'completion' | 'credits' | 'search' | 'weekly-reset';
   rawAmount?: number;
   valueKey?: string;
   endpointTokenConfig?: Record<string, Record<string, number>> | null;
@@ -66,7 +74,9 @@ export interface TxData {
   inputTokens?: number;
   writeTokens?: number;
   readTokens?: number;
-  balance?: { enabled?: boolean };
+  balance?: BalanceConfig;
+  reservationId?: string;
+  weekly?: WeeklyCharge;
   transactions?: { enabled?: boolean };
 }
 
@@ -80,12 +90,32 @@ export interface TransactionResult {
   credits?: number;
 }
 
+function weeklyChargeForTransaction(
+  balance: BalanceConfig,
+  txData: TxData,
+  reservationId?: string,
+  weekly?: WeeklyCharge,
+): WeeklyCharge | undefined {
+  const policy = resolveWeeklyPolicy(balance.weekly);
+  if (!policy || txData.tokenType === 'credits' || txData.tokenType === 'weekly-reset') {
+    return undefined;
+  }
+  return {
+    policy,
+    model: txData.model,
+    reservationId: weekly?.reservationId ?? reservationId,
+    windowStart: weekly?.windowStart,
+  };
+}
+
 export function createTransactionMethods(
   mongoose: typeof import('mongoose'),
   txMethods: {
     getMultiplier: (params: MultiplierParams) => number;
     getCacheMultiplier: (params: CacheMultiplierParams) => number | null;
+    getValueKey?: (model: string) => string | undefined;
   },
+  weeklyDeps: WeeklyDependencies = {},
 ): {
   updateBalance: ({
     user,
@@ -95,6 +125,8 @@ export function createTransactionMethods(
     user: string;
     incrementValue: number;
     setValues?: IBalanceUpdate;
+    weekly?: WeeklyCharge;
+    weeklyCharges?: WeeklyDebit[];
   }) => Promise<IBalance>;
   bulkInsertTransactions: (docs: TransactionData[]) => Promise<void>;
   findBalanceByUser: (
@@ -116,7 +148,17 @@ export function createTransactionMethods(
   renewBalanceReservation: (params: BalanceReservationRenewal) => Promise<void>;
   releaseBalanceReservation: (params: BalanceReservationRelease) => Promise<void>;
   createStructuredTransaction: (_txData: TxData) => Promise<TransactionResult | undefined>;
+  resetWindow: (request: WeeklyResetRequest) => Promise<WeeklyResetResult>;
+  repairWeeklyResetTransactions: (request?: {
+    user?: string;
+    limit?: number;
+  }) => Promise<{ repaired: number; failed: number }>;
 } {
+  const weeklyMethods = createWeeklyMethods(
+    mongoose,
+    txMethods.getValueKey ?? ((model) => model.toLowerCase()),
+    weeklyDeps,
+  );
   /** Calculate and set the tokenValue for a transaction */
   function calculateTokenValue(txn: InternalTxDoc) {
     const { valueKey, tokenType, model, endpointTokenConfig, inputTokenCount } = txn;
@@ -228,11 +270,21 @@ export function createTransactionMethods(
     user,
     incrementValue,
     setValues,
+    weekly,
+    weeklyCharges,
   }: {
     user: string;
     incrementValue: number;
     setValues?: IBalanceUpdate;
+    weekly?: WeeklyCharge;
+    weeklyCharges?: WeeklyDebit[];
   }): Promise<IBalance> {
+    if (weeklyCharges?.length && weeklyCharges.every((debit) => debit.weekly.policy.enabled)) {
+      return weeklyMethods.chargeMany(user, weeklyCharges);
+    }
+    if (weekly?.policy.enabled && incrementValue < 0) {
+      return weeklyMethods.charge(user, -incrementValue, weekly);
+    }
     const Balance = mongoose.models.Balance as Model<IBalance>;
     const maxRetries = 10;
     let delay = 50;
@@ -385,7 +437,7 @@ export function createTransactionMethods(
    */
   async function removeReservations(
     filter: FilterQuery<IBalance>,
-    reservations: Array<Pick<IBalanceReservation, 'id' | 'amount'>>,
+    reservations: Held[],
     expiredBy?: Date,
   ): Promise<void> {
     const Balance = mongoose.models.Balance as Model<IBalance>;
@@ -453,6 +505,8 @@ export function createTransactionMethods(
     amount,
     expiresAt,
     initialBalance,
+    weekly,
+    model,
   }: BalanceReservationRequest): Promise<BalanceReservationResult | null> {
     const Balance = mongoose.models.Balance as Model<IBalance>;
     let delay = 10;
@@ -461,13 +515,17 @@ export function createTransactionMethods(
     for (let attempt = 1; attempt <= maxReservationAttempts; attempt++) {
       const record = await Balance.findOne({ user })
         .sort(oldestFirst)
-        .select('+reservations +reservedCredits +pendingRefill')
+        .select(
+          weekly?.enabled
+            ? '+reservations +reservedCredits +pendingRefill +weekly'
+            : '+reservations +reservedCredits +pendingRefill',
+        )
         .lean<IBalance>();
       if (!record) {
-        if (!initialBalance) {
+        if (!initialBalance && !weekly?.enabled) {
           return null;
         }
-        await upsertBalanceRecord(user, {}, initialBalance);
+        await upsertBalanceRecord(user, {}, initialBalance ?? { tokenCredits: 0 });
         continue;
       }
 
@@ -484,9 +542,31 @@ export function createTransactionMethods(
         continue;
       }
 
+      if (weekly?.enabled) {
+        try {
+          return await weeklyMethods.reserve(
+            { user, reservationId, amount, expiresAt, model },
+            weekly,
+            record,
+          );
+        } catch (error) {
+          await removeReservations({ user }, [
+            { id: reservationId, amount: 0, bar: 'general' },
+          ]).catch(() => {
+            logger.error('[Balance.reserve] Failed to remove an unacknowledged weekly reservation');
+          });
+          throw error;
+        }
+      }
+
       const credits = record.tokenCredits ?? 0;
       const balance = credits - (record.reservedCredits ?? 0);
-      if (refillSettled && !refilled && balance - amount <= 0 && isAutoRefillDue(record, now)) {
+      if (
+        refillSettled &&
+        !refilled &&
+        balance - amount <= 0 &&
+        balanceAdmission(record, { now }).refillDue
+      ) {
         refilled = await applyAutoRefill(record, now);
         continue;
       }
@@ -558,18 +638,19 @@ export function createTransactionMethods(
     user,
     reservationId,
     amount,
+    bar,
   }: BalanceReservationRelease): Promise<void> {
-    if (!(amount > 0)) {
+    if (!(amount > 0) && !bar) {
       return;
     }
-    await removeReservations({ user }, [{ id: reservationId, amount: Math.ceil(amount) }]);
+    await removeReservations({ user }, [{ id: reservationId, amount: Math.ceil(amount), bar }]);
   }
 
   /**
    * Creates a transaction and updates the balance.
    */
   async function createTransaction(_txData: TxData): Promise<TransactionResult | undefined> {
-    const { balance, transactions, ...txData } = _txData;
+    const { balance, transactions, reservationId, weekly, ...txData } = _txData;
     if (txData.rawAmount != null && isNaN(txData.rawAmount)) {
       return;
     }
@@ -593,6 +674,7 @@ export function createTransactionMethods(
     const balanceResponse = await updateBalance({
       user: transaction.user as string,
       incrementValue,
+      weekly: weeklyChargeForTransaction(balance, txData, reservationId, weekly),
     });
 
     return {
@@ -609,7 +691,7 @@ export function createTransactionMethods(
   async function createStructuredTransaction(
     _txData: TxData,
   ): Promise<TransactionResult | undefined> {
-    const { balance, transactions, ...txData } = _txData;
+    const { balance, transactions, reservationId, weekly, ...txData } = _txData;
     if (transactions?.enabled === false) {
       return;
     }
@@ -632,6 +714,7 @@ export function createTransactionMethods(
     const balanceResponse = await updateBalance({
       user: transaction.user as string,
       incrementValue,
+      weekly: weeklyChargeForTransaction(balance, txData, reservationId, weekly),
     });
 
     return {
@@ -669,17 +752,28 @@ export function createTransactionMethods(
     if (!options?.includeReservedCredits) {
       return query.lean<IBalance>();
     }
-    const record = await query.select('+reservations').lean<IBalance>();
+    const record = await query.select('+reservations +weekly').lean<IBalance>();
     if (!record) {
       return null;
     }
     const now = new Date();
-    const { reservations, ...balance } = record;
+    const { reservations, weekly, ...balance } = record;
     const reservedCredits = (reservations ?? []).reduce(
       (sum, reservation) => (reservation.expiresAt > now ? sum + reservation.amount : sum),
       0,
     );
-    return { ...balance, reservedCredits } as IBalance;
+    const weeklyUsage = weekly
+      ? {
+          ...weekly,
+          resets: [],
+          reserved: weeklyReservationTotals(reservations, weekly.windowStart, now),
+        }
+      : undefined;
+    return {
+      ...balance,
+      reservedCredits,
+      ...(weeklyUsage ? { weekly: weeklyUsage } : {}),
+    } as IBalance;
   }
 
   /** Upserts balance fields for a user; `insertOnly` fields apply only when the record is created. */
@@ -733,6 +827,8 @@ export function createTransactionMethods(
     renewBalanceReservation,
     releaseBalanceReservation,
     createStructuredTransaction,
+    resetWindow: weeklyMethods.resetWindow,
+    repairWeeklyResetTransactions: weeklyMethods.repairWeeklyResetTransactions,
   };
 }
 

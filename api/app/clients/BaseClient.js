@@ -4,6 +4,7 @@ const { logger } = require('@librechat/data-schemas');
 const {
   countTokens,
   checkBalance,
+  weeklyChargeContext,
   getBalanceConfig,
   buildMessageFiles,
   sanitizeFileForTransmit,
@@ -998,6 +999,7 @@ class BaseClient {
     }
 
     const balanceConfig = getBalanceConfig(appConfig);
+    this.weeklyCharge = undefined;
     const transactionsConfig = getTransactionsConfig(appConfig);
     let completionResult;
     try {
@@ -1027,7 +1029,10 @@ class BaseClient {
             balanceConfig,
           },
         );
-        await balanceReservations.track(balanceAdmission);
+        this.weeklyCharge = weeklyChargeContext(
+          balanceConfig,
+          await balanceReservations.track(balanceAdmission),
+        );
       }
 
       completionResult = await this.sendCompletion(payload, opts);
@@ -1173,6 +1178,7 @@ class BaseClient {
           promptTokens,
           completionTokens,
           balance: balanceConfig,
+          weekly: this.weeklyCharge,
           transactions: transactionsConfig,
           /** Note: When using agents, responseMessage.model is the agent ID, not the model */
           model: this.model,

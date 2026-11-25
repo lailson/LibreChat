@@ -32,6 +32,54 @@ let Transaction: mongoose.Model<unknown>;
 let Balance: mongoose.Model<unknown>;
 let dbMethods: ReturnType<typeof createMethods>;
 
+test('one run bills each model to its own bar while preserving the admission window', async () => {
+  const user = new mongoose.Types.ObjectId().toString();
+  const weekly = {
+    enabled: true,
+    general: 100,
+    premium: 50,
+    reset: { tz: 'America/Fortaleza', weekday: 6, hour: 0 },
+    premiumModels: ['claude-opus-4.6'],
+    groups: {},
+    maxResetsPerWeek: 1,
+  };
+  await Balance.create({ user, tokenCredits: 100 });
+  const admitted = await dbMethods.reserveBalance({
+    user,
+    reservationId: 'origin',
+    amount: 10,
+    weekly,
+    model: 'gpt-5.4-mini',
+    expiresAt: new Date(Date.now() + 60000),
+  });
+  const context = { policy: weekly, reservationId: 'origin', windowStart: admitted?.windowStart };
+  const docs = ['gpt-5.4-mini', 'claude-opus-4.6'].flatMap((model) =>
+    prepareTokenSpend(
+      {
+        user,
+        conversationId: 'conversation',
+        context: 'title',
+        model,
+        balance: { enabled: true, weekly },
+        weekly: context,
+      },
+      { promptTokens: 10, completionTokens: 20 },
+      { getMultiplier: () => 1, getCacheMultiplier: () => null },
+    ),
+  );
+  await bulkWriteTransactions(
+    { user, docs },
+    {
+      updateBalance: dbMethods.updateBalance,
+      insertMany: dbMethods.bulkInsertTransactions,
+    },
+  );
+  expect(
+    (await dbMethods.findBalanceByUser(user, { includeReservedCredits: true }))?.weekly?.used,
+  ).toEqual({ general: 30, premium: 30 });
+  expect(await Transaction.countDocuments({ user })).toBe(4);
+});
+
 beforeAll(async () => {
   mongoServer = await MongoMemoryServer.create();
   await mongoose.connect(mongoServer.getUri());
