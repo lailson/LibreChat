@@ -6,6 +6,7 @@ import {
   getSettingsKeys,
   normalizeEndpointName,
   resolveDropParamsUIKeys,
+  getModelParameterCapabilities,
 } from 'librechat-data-provider';
 import type {
   AgentModelParameters,
@@ -77,12 +78,16 @@ export function resolveAgentParameterSettings({
   const applyOverride = (param: SettingDefinition) =>
     (overriddenParamsMap[param.key] as SettingDefinition) ?? param;
   const parameters = endpointParams.map(applyOverride);
-  const visibleParameters = applyModelAwareDefaults(
-    parameters,
+  const hasCapabilities = getModelParameterCapabilities(model) != null;
+  const modelParameters = applyModelAwareDefaults(
+    hasCapabilities ? parameters : endpointParams,
     overriddenEndpointKey,
     model,
     resolvedEndpointsConfig[provider]?.responsesApiRouting,
     reasoningEffort,
+  );
+  const visibleParameters = (
+    hasCapabilities ? modelParameters : modelParameters.map(applyOverride)
   ).filter((param) => param.key !== 'web_search' || webSearchAllowed);
 
   return {

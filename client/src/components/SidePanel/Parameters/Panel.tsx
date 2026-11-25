@@ -12,6 +12,7 @@ import {
   applyModelAwareDefaults,
   normalizeEndpointName,
   resolveDropParamsUIKeys,
+  getModelParameterCapabilities,
 } from 'librechat-data-provider';
 import type { TPreset } from 'librechat-data-provider';
 import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
@@ -68,13 +69,19 @@ export default function Parameters() {
     const parameters = defaultParams.filter(
       (param) => param != null && !dropParamsSet.has(param.key),
     );
-    const visibleParameters = applyModelAwareDefaults(
-      parameters.map((param) => (overriddenParamsMap[param.key] as SettingDefinition) ?? param),
+    const applyOverride = (param: SettingDefinition) =>
+      (overriddenParamsMap[param.key] as SettingDefinition) ?? param;
+    const hasCapabilities = getModelParameterCapabilities(model) != null;
+    const modelParameters = applyModelAwareDefaults(
+      hasCapabilities ? parameters.map(applyOverride) : parameters,
       overriddenEndpointKey,
       model,
       endpointsConfig?.[provider ?? '']?.responsesApiRouting,
       conversation?.reasoning_effort,
     );
+    const visibleParameters = hasCapabilities
+      ? modelParameters
+      : modelParameters.map(applyOverride);
     return { parameters, visibleParameters };
   }, [
     endpointType,
