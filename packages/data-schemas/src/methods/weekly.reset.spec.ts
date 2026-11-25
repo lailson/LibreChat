@@ -596,12 +596,135 @@ describe('committee round 2', () => {
     await mongoose.models.Balance.create({ user, tokenCredits: 0 });
     await consume(10);
     await methods.resetWindow(request());
+    /** Only the ledger holds it now, as after a rollover. */
+    await mongoose.models.Balance.updateOne({ user }, { $set: { 'weekly.resets': [] } });
     const spy = jest.spyOn(Transaction(), 'findOne');
     try {
-      await methods.getWeeklyReset({ user, operationId: 'op-1' });
+      expect(await methods.getWeeklyReset({ user, operationId: 'op-1' })).toMatchObject({
+        operationId: 'op-1',
+      });
       expect(spy.mock.calls[0][0]).toMatchObject({ _id: expect.anything(), user });
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe('committee round 3 (controlled clock)', () => {
+  /** Only `Date` is faked: the Mongo driver keeps its real timers. */
+  const clock = (iso: string) => {
+    jest.useFakeTimers({
+      now: new Date(iso),
+      doNotFake: [
+        'nextTick',
+        'setImmediate',
+        'clearImmediate',
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'queueMicrotask',
+        'hrtime',
+        'performance',
+      ],
+    });
+  };
+  /** Wednesday of the week starting Saturday 2026-11-21 03:00Z, and of the next one. */
+  const THIS_WEEK = '2026-11-25T15:00:00.000Z';
+  const NEXT_WEEK = '2026-12-02T15:00:00.000Z';
+
+  afterEach(() => jest.useRealTimers());
+
+  it('Astra 1: a request paused before the policy, past a rollover, never resets the new week', async () => {
+    clock(THIS_WEEK);
+    await mongoose.models.Balance.create({ user, tokenCredits: 0 });
+    await consume(10);
+    const pause = pauseNextReset();
+    const late = methods.resetWindow(request());
+    await pause.paused;
+    const winner = await methods.resetWindow(request());
+    expect(winner).toMatchObject({ ok: true, replayed: false, value: { applied: true } });
+
+    jest.setSystemTime(new Date(NEXT_WEEK));
+    await consume(20);
+    expect((await read())?.weekly?.used.general).toBe(20);
+    pause.release();
+
+    expect(await late).toEqual({ ok: true, replayed: true, value: winner.ok && winner.value });
+    expect((await read())?.weekly?.used.general).toBe(20);
+  });
+
+  it('Astra 1b: the same pause with no earlier receipt answers WINDOW_MISMATCH', async () => {
+    clock(THIS_WEEK);
+    await mongoose.models.Balance.create({ user, tokenCredits: 0 });
+    await consume(10);
+    const pause = pauseNextReset();
+    const late = methods.resetWindow(request());
+    await pause.paused;
+    jest.setSystemTime(new Date(NEXT_WEEK));
+    await consume(20);
+    pause.release();
+
+    expect(await late).toEqual({ ok: false, error: { code: 'WINDOW_MISMATCH' } });
+    expect((await read())?.weekly?.used.general).toBe(20);
+  });
+
+  it('Astra 2: a retry reading the receipt while the repair moves it to the ledger replays', async () => {
+    clock(THIS_WEEK);
+    await mongoose.models.Balance.create({ user, tokenCredits: 0 });
+    await consume(10);
+    const first = await withLedgerDown(() => methods.resetWindow(request()));
+    expect(first).toMatchObject({ ok: true, replayed: false, value: { applied: true } });
+
+    jest.setSystemTime(new Date(NEXT_WEEK));
+    await withLedgerDown(() => consume(20));
+    expect((await read())?.pendingWeeklyResets).toHaveLength(1);
+
+    /**
+     * The retry's FIRST receipt read (ledger or balance, whichever the code reads first) returns,
+     * then waits while the repair writes the ledger row and removes the pending marker.
+     */
+    let reached: () => void = () => undefined;
+    const paused = new Promise<void>((resolve) => (reached = resolve));
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    const pauseFirst = (Model: (typeof mongoose.models)[string]) => {
+      const original = Model.findOne.bind(Model);
+      return jest.spyOn(Model, 'findOne').mockImplementation(((
+        ...args: Parameters<typeof original>
+      ) => {
+        const query = original(...args);
+        calls++;
+        if (calls === 1) {
+          const run = query.exec.bind(query);
+          query.exec = async () => {
+            const result = await run();
+            reached();
+            await gate;
+            return result;
+          };
+        }
+        return query;
+      }) as unknown as typeof Model.findOne);
+    };
+    const spies = [pauseFirst(Transaction()), pauseFirst(mongoose.models.Balance)];
+    try {
+      const retry = methods.resetWindow(request());
+      await paused;
+      for (const spy of spies) {
+        spy.mockRestore();
+      }
+      expect(await methods.repairWeeklyResetTransactions({ user })).toMatchObject({ failed: 0 });
+      expect((await read())?.pendingWeeklyResets).toHaveLength(0);
+      release();
+
+      expect(await retry).toEqual({ ok: true, replayed: true, value: first.ok && first.value });
+    } finally {
+      for (const spy of spies) {
+        spy.mockRestore();
+      }
+    }
+    expect((await read())?.weekly?.used.general).toBe(20);
   });
 });

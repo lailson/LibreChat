@@ -524,6 +524,22 @@ export function createWeeklyMethods(
     user: string;
     operationId: string;
   }): Promise<WeeklyResetReceipt | null> {
+    /**
+     * Balance first, ledger second. A marker leaves the balance (rollover, repair `$pull`) only
+     * after its ledger row is written, so a marker missing from this read is already in the ledger
+     * read next. The reverse order can miss both while the repair moves it.
+     */
+    const marker = markerIn(await read(user), operationId);
+    if (marker) {
+      return receiptOf(user, marker);
+    }
+    return ledgerReceipt(user, operationId);
+  }
+
+  async function ledgerReceipt(
+    user: string,
+    operationId: string,
+  ): Promise<WeeklyResetReceipt | null> {
     const row = await mongoose.models.Transaction.findOne({
       _id: resetId(user, operationId),
       user,
@@ -531,11 +547,9 @@ export function createWeeklyMethods(
     })
       .select('+weeklyReset')
       .lean<{ createdAt: Date; weeklyReset?: Omit<WeeklyReset, 'at'> & { at?: Date } }>();
-    if (row?.weeklyReset) {
-      return receiptOf(user, { ...row.weeklyReset, at: row.weeklyReset.at ?? row.createdAt });
-    }
-    const marker = markerIn(await read(user), operationId);
-    return marker ? receiptOf(user, marker) : null;
+    return row?.weeklyReset
+      ? receiptOf(user, { ...row.weeklyReset, at: row.weeklyReset.at ?? row.createdAt })
+      : null;
   }
 
   function resetId(user: string, operationId: string): Types.ObjectId {
@@ -571,6 +585,11 @@ export function createWeeklyMethods(
       if (marker) {
         await recordResetSafely(request.user, marker, record.tenantId);
         return replay(receiptOf(request.user, marker), request);
+      }
+      /** Read after the balance: a marker moved out of it before that read is in the ledger now. */
+      const recorded = await ledgerReceipt(request.user, request.operationId);
+      if (recorded) {
+        return replay(recorded, request);
       }
       if (!record.weekly || record.weekly.windowStart < current) {
         await rollover(record, current);
@@ -624,6 +643,8 @@ export function createWeeklyMethods(
   }
 
   async function resetWindow(request: WeeklyResetRequest): Promise<WeeklyResetResult> {
+    /** The request's instant, taken before any await: its window never drifts to a later week. */
+    const startedAt = new Date();
     if (!RESET_BARS.has(request.bar)) {
       return { ok: false, error: { code: 'INVALID_BAR' } };
     }
@@ -643,7 +664,7 @@ export function createWeeklyMethods(
       return { ok: false, error: { code: 'WEEKLY_DISABLED' } };
     }
     const { tz, weekday, hour } = policy.reset;
-    const current = weekWindow(new Date(), tz, weekday, hour).windowStart;
+    const current = weekWindow(startedAt, tz, weekday, hour).windowStart;
     if (
       request.expectedWindowStart != null &&
       request.expectedWindowStart.getTime() !== current.getTime()
