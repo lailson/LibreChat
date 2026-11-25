@@ -598,6 +598,78 @@ describe('checkBalance', () => {
       expect(JSON.parse(error.message)).toEqual(expected);
     });
 
+    it('a refusal against a window another instance already opened keeps the weekly contract', async () => {
+      const user = new mongoose.Types.ObjectId().toString();
+      /** A peer whose clock is ahead already rolled the bucket into the next window. */
+      const recordedStart = weekWindow(new Date(), 'America/Fortaleza', 6, 0).resetsAt;
+      await Balance.collection.insertOne({
+        user: new mongoose.Types.ObjectId(user),
+        tokenCredits: 0,
+        weekly: {
+          windowStart: recordedStart,
+          used: { general: 0, premium: 0 },
+          reserved: { general: 0, premium: 0 },
+          resets: [],
+        },
+      });
+
+      const error = await refusalOf(
+        checkBalance(
+          {
+            txData: {
+              user,
+              amount: 10,
+              model: 'gpt-5.4-mini',
+              generations: [{ model: 'gpt-5.4-mini', promptTokens: 10, completionTokens: 5 }],
+            },
+          },
+          realDeps(weeklyConfig(100, 50)),
+        ),
+      );
+
+      expect(JSON.parse(error.message)).toEqual({
+        type: ViolationTypes.TOKEN_BALANCE,
+        weekly: {
+          bar: 'general',
+          resetsAt: weekWindow(recordedStart, 'America/Fortaleza', 6, 0).resetsAt.toISOString(),
+          timezone: 'America/Fortaleza',
+        },
+      });
+    });
+
+    it('a weekly refusal without a bar still never discloses cost or tokens', async () => {
+      const deps = createMockDeps({
+        balanceConfig: weeklyConfig(100, 50),
+        reserveBalance: jest.fn().mockResolvedValue({ reserved: false, balance: 0 }),
+      });
+
+      const error = await refusalOf(
+        checkBalance(
+          {
+            req,
+            res,
+            txData: {
+              ...baseTxData,
+              generations: [{ model: 'gpt-4', promptTokens: 10, completionTokens: 5 }],
+            },
+          },
+          deps,
+        ),
+      );
+
+      expect(JSON.parse(error.message)).toEqual({ type: ViolationTypes.TOKEN_BALANCE, weekly: {} });
+      expect(deps.logViolation).toHaveBeenCalledWith(
+        req,
+        res,
+        ViolationTypes.TOKEN_BALANCE,
+        {
+          type: ViolationTypes.TOKEN_BALANCE,
+          weekly: {},
+        },
+        0,
+      );
+    });
+
     it('a weekly general refusal names the general bar once extra credits run out', async () => {
       const user = new mongoose.Types.ObjectId().toString();
       await Balance.create({ user, tokenCredits: 0 });

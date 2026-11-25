@@ -3441,5 +3441,6 @@
   "com_error_weekly_premium": "You have reached your weekly limit for premium models. It resets {{0}}; other models are still available.",
   "com_nav_balance_loading": "Loading balance…",
   "com_nav_balance_error": "Could not load your balance. Try again later.",
-  "com_nav_weekly_extra_in_use": "Weekly limit reached; using extra credits."
+  "com_nav_weekly_extra_in_use": "Weekly limit reached; using extra credits.",
+  "com_error_weekly_generic": "You have reached your weekly limit. Try again later."
 }

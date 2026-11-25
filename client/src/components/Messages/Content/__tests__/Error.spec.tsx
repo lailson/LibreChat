@@ -804,19 +804,19 @@ describe('Error — token balance and context budget', () => {
     expect(document.body.textContent).not.toContain(numberFormat.format(1250));
   });
 
-  it('falls back to the credit message when the weekly detail is malformed', () => {
+  it.each([
+    ['without a bar', {}],
+    ['with a malformed bar or instant', { bar: 'other', resetsAt: 'not a date' }],
+  ])('a weekly refusal %s shows generic weekly copy, never credits', (_case, weekly) => {
     renderError({
       type: ViolationTypes.TOKEN_BALANCE,
       balance: 1250,
       tokenCost: 8400,
-      weekly: { bar: 'other', resetsAt: 'not a date' },
+      weekly,
     });
 
-    expect(
-      screen.getByText(
-        localized('com_error_token_balance', numberFormat.format(8400), numberFormat.format(1250)),
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText(catalog.com_error_weekly_generic)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain(numberFormat.format(8400));
   });
 
   it('lists every generation charge rather than a truncated subset', () => {

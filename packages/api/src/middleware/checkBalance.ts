@@ -358,8 +358,12 @@ export async function checkBalance(
 
   const type = ViolationTypes.TOKEN_BALANCE;
   const errorMessage: Record<string, unknown> =
-    weekly && result?.bar
-      ? { type, weekly: weeklyRefusal(weekly, result.bar, result.windowStart) }
+    weekly != null
+      ? {
+          type,
+          /** Every weekly refusal keeps the safe contract; without a bar the UI shows generic copy. */
+          weekly: result?.bar ? weeklyRefusal(weekly, result.bar, result.windowStart) : {},
+        }
       : legacyRefusal(type, result?.balance, tokenCost, txData);
 
   await deps.logViolation(req, res, type, errorMessage, 0);

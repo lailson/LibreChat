@@ -205,7 +205,8 @@ export function createWeeklyMethods(
         continue;
       }
       if (record.weekly.windowStart > windowStart) {
-        return { reserved: false, balance: 0 };
+        /** A peer with a later clock opened the next window; refuse against that window. */
+        return { reserved: false, balance: 0, windowStart: record.weekly.windowStart, bar };
       }
       // Older images may remove a new-format reservation without maintaining weekly counters.
       const totals = weeklyReservationTotals(record.reservations, windowStart);

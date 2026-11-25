@@ -48,19 +48,22 @@ const weeklyCopy: Record<string, TranslationKeys> = {
   premium: 'com_error_weekly_premium',
 };
 
-/** `weekly: {bar, resetsAt, timezone}` names the exhausted bar; anything malformed is ignored. */
-function readWeekly(json: ErrorRendererProps['json']) {
+type WeeklyRefusal = { copy: TranslationKeys; resetsAt?: string; timezone?: string };
+
+/**
+ * Any `weekly` object marks a weekly refusal: `{bar, resetsAt, timezone}` names the exhausted
+ * bar, and anything else (no bar, malformed values) gets generic weekly copy, never credits.
+ */
+function readWeekly(json: ErrorRendererProps['json']): WeeklyRefusal | null {
   const weekly = json.weekly;
   if (typeof weekly !== 'object' || weekly === null || Array.isArray(weekly)) {
     return null;
   }
   const bar = readString(weekly, 'bar');
   const resetsAt = readString(weekly, 'resetsAt');
-  if (bar == null || !Object.prototype.hasOwnProperty.call(weeklyCopy, bar) || resetsAt == null) {
-    return null;
-  }
-  if (Number.isNaN(new Date(resetsAt).getTime())) {
-    return null;
+  const known = bar != null && Object.prototype.hasOwnProperty.call(weeklyCopy, bar);
+  if (!known || resetsAt == null || Number.isNaN(new Date(resetsAt).getTime())) {
+    return { copy: 'com_error_weekly_generic' };
   }
   return { copy: weeklyCopy[bar], resetsAt, timezone: readString(weekly, 'timezone') };
 }
@@ -77,10 +80,13 @@ export default function BalanceError({ json }: ErrorRendererProps) {
     : [];
 
   if (weekly) {
-    const resets = formatWeeklyReset(weekly.resetsAt, weekly.timezone ?? '', i18n?.language);
+    const resets =
+      weekly.resetsAt != null
+        ? formatWeeklyReset(weekly.resetsAt, weekly.timezone ?? '', i18n?.language)
+        : undefined;
     return (
       <ErrorBody>
-        <p>{localize(weekly.copy, { 0: resets })}</p>
+        <p>{resets != null ? localize(weekly.copy, { 0: resets }) : localize(weekly.copy)}</p>
       </ErrorBody>
     );
   }
