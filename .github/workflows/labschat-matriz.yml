@@ -1,0 +1,88 @@
+name: labschat-matriz
+run-name: matriz ao vivo (canário)
+
+on:
+  workflow_dispatch:
+    inputs:
+      specs:
+        description: 'Specs separadas por vírgula (vazio = todas)'
+        type: string
+        default: ''
+      casos:
+        description: 'Grupo de casos'
+        type: choice
+        options: [documentais, base, todos]
+        default: documentais
+      gravar:
+        description: 'Gravar respostas reais de GET /api/messages, redigidas'
+        type: boolean
+        default: false
+      teto_usd:
+        description: 'Teto estimado em USD (crédito real do tenant canário)'
+        required: true
+        default: '5'
+  # ligar depois da 1ª rodada aprovada pelo coordenador
+  # schedule:
+  #   - cron: '0 12 * * 1'
+
+permissions:
+  contents: read
+
+# Same queue as browser-smoke and sentinelas: never overlap on the smoke account.
+concurrency:
+  group: smoke-https://app.labschat.ai
+  cancel-in-progress: false
+
+env:
+  PLAYWRIGHT_VERSION: '1.63.0'
+
+jobs:
+  matriz:
+    runs-on: [self-hosted, labschat, trusted]
+    timeout-minutes: 30
+    environment: matriz-canario
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Início do job
+        run: echo "SENTINELAS_INICIO_JOB=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Prova sem rede
+        run: node scripts/matriz.selftest.cjs
+      - name: Instalar playwright fora da árvore
+        run: npm i --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" "playwright@${PLAYWRIGHT_VERSION}"
+      - name: Provar rota real sem navegador
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node scripts/matriz.route.selftest.cjs
+      - name: Chromium do smoke
+        run: |
+          set -euo pipefail
+          export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright-sentinelas"
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium
+          exe=$(node -e 'console.log(require(process.argv[1]).chromium.executablePath())' "$RUNNER_TEMP/pw/node_modules/playwright")
+          test -x "$exe"
+          echo "SMOKE_CHROMIUM=$exe" >> "$GITHUB_ENV"
+      - name: Matriz ao vivo
+        env:
+          SMOKE_USER: ${{ secrets.SMOKE_USER }}
+          SMOKE_PASS: ${{ secrets.SMOKE_PASS }}
+          SMOKE_CANARY_URL: 'https://app.labschat.ai'
+          MATRIZ_SPECS: ${{ inputs.specs }}
+          MATRIZ_CASOS: ${{ inputs.casos || 'documentais' }}
+          MATRIZ_GRAVAR: ${{ inputs.gravar && '1' || '0' }}
+          MATRIZ_TETO_USD: ${{ inputs.teto_usd || '5' }}
+          MATRIZ_ARTIFACT_DIR: matriz-artifacts
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node scripts/matriz.cjs
+      - name: Relatórios JSON e Markdown
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: matriz-ao-vivo
+          path: matriz-artifacts/
+          if-no-files-found: warn
+          retention-days: 30

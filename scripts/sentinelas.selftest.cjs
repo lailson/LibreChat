@@ -2349,6 +2349,11 @@ function provasDeSaida() {
   await provasDoTeto();
   await provasDoLibDoSmoke();
   provasDeSaida();
+  const matriz = spawnSync(process.execPath, [path.join(__dirname, 'matriz.selftest.cjs')], {
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+  caso('matriz ao vivo: prova offline', matriz.status === 0, matriz.stdout + matriz.stderr);
   if (falhas > 0) {
     console.error(`\nsentinelas.selftest: ${falhas} de ${casos} provas FALHARAM`);
     process.exitCode = 1;

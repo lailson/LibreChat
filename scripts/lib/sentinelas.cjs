@@ -884,7 +884,16 @@ async function provisionar({
 async function conversar(
   page,
   api,
-  { urlAlvo, consulta, pergunta, prazoMs, t = TEMPOS, proprios = new Set(), fim = Infinity },
+  {
+    urlAlvo,
+    consulta,
+    pergunta,
+    prazoMs,
+    preparar,
+    t = TEMPOS,
+    proprios = new Set(),
+    fim = Infinity,
+  },
 ) {
   return turnoComVez(page, api, {
     t,
@@ -905,6 +914,7 @@ async function conversar(
         timeout: limite(fim, t.ui),
       });
       await page.waitForTimeout(limite(fim, t.pausa));
+      if (preparar) await preparar();
       await page.fill('#prompt-textarea', pergunta, { timeout: limite(fim, t.ui) });
       await page.waitForSelector('[data-testid="send-button"]:not([disabled])', {
         timeout: limite(fim, t.ui),
