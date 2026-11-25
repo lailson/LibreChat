@@ -16,7 +16,12 @@ name: labschat-ci
 # thereza-wsl (the dono's personal machine, best-effort) carries the label
 # too, so two jobs may run at once, one per box. Jobs that hold secrets or
 # publish ask for [self-hosted, labschat, trusted], which only labschat-ci-1
-# has; every job here is a test job and stays on [self-hosted, labschat].
+# has; every job here is a test job and stays off that label.
+# Since 2026-11-25 these jobs ask for [self-hosted, labschat-node]: no docker,
+# no service containers, no browser. labschat-ci-kvm8 carries that label (it
+# has no docker, so it never got `labschat`) besides ci-1, ci-2 and
+# thereza-wsl. A job that needs docker, a service container or a browser stays
+# on [self-hosted, labschat].
 # The cost notes below were written for billed minutes. On self-hosted a
 # minute costs queue time, not money. With one runner sharding saved no
 # wall-clock either; with thereza-wsl it can, but only while that machine is
@@ -142,7 +147,7 @@ jobs:
   # this repo's whole test culture exists to prevent.
   changes:
     name: Changed paths, workflow guard & fork-audit
-    runs-on: [self-hosted, labschat]
+    runs-on: [self-hosted, labschat-node]
     timeout-minutes: 25
     outputs:
       full: ${{ steps.scope.outputs.full }}
@@ -390,7 +395,7 @@ jobs:
 
   setup:
     name: Install & build packages
-    runs-on: [self-hosted, labschat]
+    runs-on: [self-hosted, labschat-node]
     timeout-minutes: 15
     needs: changes
     # Quem consome as dists: o `build` (client) e as suítes (só com escopo
@@ -464,7 +469,7 @@ jobs:
 
   lint:
     name: Lint & format (oxlint/oxfmt)
-    runs-on: [self-hosted, labschat]
+    runs-on: [self-hosted, labschat-node]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -500,7 +505,7 @@ jobs:
 
   build:
     name: Build (client)
-    runs-on: [self-hosted, labschat]
+    runs-on: [self-hosted, labschat-node]
     timeout-minutes: 20
     needs: [changes, setup]
     # Leve: roda em draft e em todo push que toca o client. `!cancelled()` com
@@ -541,7 +546,7 @@ jobs:
   # sharded. The mongod cache is restore-only here; `setup` writes it on main.
   test-api:
     name: Tests (api)
-    runs-on: [self-hosted, labschat]
+    runs-on: [self-hosted, labschat-node]
     timeout-minutes: 30
     env:
       NODE_OPTIONS: '--max-old-space-size=2048'
@@ -615,7 +620,7 @@ jobs:
 
   test-packages:
     name: 'Tests (pkg: ${{ matrix.label }})'
-    runs-on: [self-hosted, labschat]
+    runs-on: [self-hosted, labschat-node]
     timeout-minutes: 25
     env:
       NODE_OPTIONS: '--max-old-space-size=2048'
@@ -649,7 +654,7 @@ jobs:
 
   test-frontend:
     name: Tests (client)
-    runs-on: [self-hosted, labschat]
+    runs-on: [self-hosted, labschat-node]
     # 30: the full client suite measured 20m08s and 20m23s on the shared
     # self-hosted runner (two cancellations at the 20m mark, TASK-444 #307);
     # 20 was the suite's own runtime, not a ceiling for it.
