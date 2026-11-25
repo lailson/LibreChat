@@ -1,6 +1,6 @@
 {
   "com_ui_agent_responses_required": "This model uses the Responses API when the agent has tools; the server applies this automatically.",
-  "com_error_responses_api_required": "This model needs the Use Responses API option to use tools. Whoever edits the agent can enable it in the Agent Builder or set reasoning to none; if you cannot edit the agent, notify its owner.",
+  "com_error_responses_api_required": "This model needs the Use Responses API option to use tools. Whoever edits the agent can enable it in the Agent Builder; if you cannot edit the agent, notify its owner.",
   "com_auth_remember_me": "Keep me signed in",
   "chat_direction_left_to_right": "Left to Right",
   "chat_direction_right_to_left": "Right to Left",

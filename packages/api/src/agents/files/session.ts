@@ -39,6 +39,17 @@ export function getAuthorizedRunFileSnapshot({
     : undefined;
 }
 
+/** Run-file tools are bound later, including when the authorized snapshot is empty. */
+export function getRunFileInitialization(
+  params: Parameters<typeof getAuthorizedRunFileSnapshot>[0],
+): {
+  authorizedRunFiles: readonly TFile[] | undefined;
+  implicitTools: boolean;
+} {
+  const authorizedRunFiles = getAuthorizedRunFileSnapshot(params);
+  return { authorizedRunFiles, implicitTools: authorizedRunFiles !== undefined };
+}
+
 export interface RunFilePreparation {
   executionContext: SubagentExecutionContext;
   memberAgentIds: readonly string[];

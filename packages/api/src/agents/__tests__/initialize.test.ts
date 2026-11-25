@@ -32,6 +32,7 @@ jest.mock('@librechat/agents', () => ({
     enableToolOutputReferences === true ? 'bash {{tool<idx>turn<turn>}}' : 'bash',
 }));
 
+import { getRunFileInitialization } from '../files/session';
 import { Providers } from '@librechat/agents';
 import { createHash } from 'node:crypto';
 import { createRepositoryInstructionLoader } from '../../code/instructions';
@@ -4886,7 +4887,19 @@ describe('early Responses tool topology', () => {
           agent,
           loadTools,
           implicitTools: topology === 'memory',
-          ...(topology === 'run files' ? { authorizedRunFiles: [] } : {}),
+          ...(topology === 'run files'
+            ? getRunFileInitialization({
+                policy: {
+                  enabled: true,
+                  maxFiles: 100,
+                  maxPrivateBytes: 268435456,
+                  ttlMs: 60000,
+                  allowSiblingSharing: false,
+                },
+                agent: { subagents: { enabled: true, shareFiles: true } },
+                files: [],
+              })
+            : {}),
           allowedProviders: new Set(['openAI']),
         },
         db,

@@ -118,7 +118,8 @@ type ModelSpecEndpointSource = {
   preset?: Pick<TModelSpecPreset, 'endpoint' | 'agent_id'> | null;
 };
 
-/** First-party GPT-5.6/6 tool requests reject Chat Completions, including effort none.
+/** First-party GPT-5.6/6 tool requests use Responses. Chat Completions omits the
+ * flat reasoning_effort field, so selecting none cannot disable default reasoning.
  * Catalog presets express preference, not this provider compatibility requirement.
  * Keep this model family rule shared by execution, builder and read-only audit. */
 export function modelRequiresResponsesApi(

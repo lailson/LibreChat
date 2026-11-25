@@ -58,11 +58,6 @@ function isResponsesRequiredError(error: unknown): boolean {
     if (typeof current !== 'object') return false;
     const message = readErrorProperty(current, 'message');
     const status = readErrorProperty(current, 'status') ?? readErrorProperty(current, 'statusCode');
-    const body = readErrorProperty(current, 'error');
-    const param =
-      readErrorProperty(current, 'param') ??
-      (body != null && typeof body === 'object' ? readErrorProperty(body, 'param') : undefined);
-    if (status === 400 && param === 'reasoning_effort') return true;
     if (
       (status === 400 || status == null) &&
       typeof message === 'string' &&
