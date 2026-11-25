@@ -8,6 +8,7 @@ import type {
   IUser,
 } from '@librechat/data-schemas';
 import type { NextFunction, Request as ServerRequest, Response as ServerResponse } from 'express';
+import type { BalanceLocals } from '~/balance/view';
 import type { BalanceUpdateFields } from '~/types';
 import { resolveWeeklyLimit } from '~/balance/weekly';
 import { getBalanceConfig } from '~/app/config';
@@ -20,18 +21,16 @@ export interface BalanceMiddlewareOptions {
     tenantId?: string;
     refresh?: boolean;
   }) => Promise<AppConfig>;
-  findBalanceByUser: (userId: string) => Promise<IBalance | null>;
+  findBalanceByUser: (
+    userId: string,
+    options?: { includeReservedCredits?: boolean },
+  ) => Promise<IBalance | null>;
   upsertBalanceFields: (
     userId: string,
     fields: IBalanceUpdate,
     insertOnly?: IBalanceUpdate,
   ) => Promise<IBalance | null>;
 }
-
-type BalanceLocals = {
-  balanceData?: IBalance | null;
-  balanceConfigEnabled?: boolean;
-};
 
 const balanceUpdateLocks = new Map<string, Promise<void>>();
 
@@ -152,6 +151,7 @@ export function createSetBalanceConfig({
       });
       const balanceConfig = getBalanceConfig(appConfig);
       balanceLocals.balanceConfigEnabled = balanceConfig?.enabled === true;
+      balanceLocals.balanceConfig = balanceConfig;
       if (!balanceConfig?.enabled) {
         return next();
       }
@@ -167,8 +167,12 @@ export function createSetBalanceConfig({
         const needsGroups =
           balanceConfig.weekly?.enabled &&
           Object.keys(balanceConfig.weekly.groups ?? {}).length > 0;
+        const weeklyEnabled = balanceConfig.weekly?.enabled === true;
         const [userBalanceRecord, groups] = await Promise.all([
-          findBalanceByUser(userId),
+          /** Weekly views need live holds; reading them here saves the controller a second read. */
+          weeklyEnabled
+            ? findBalanceByUser(userId, { includeReservedCredits: true })
+            : findBalanceByUser(userId),
           needsGroups
             ? findBalanceGroupNames(user.idOnTheSource || userId, user.tenantId)
             : Promise.resolve([]),
@@ -182,6 +186,7 @@ export function createSetBalanceConfig({
 
         if (Object.keys(updateFields).length === 0) {
           balanceLocals.balanceData = userBalanceRecord;
+          balanceLocals.balanceDataHasReservations = weeklyEnabled;
           return;
         }
 

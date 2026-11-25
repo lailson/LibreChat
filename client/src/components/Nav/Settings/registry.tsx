@@ -732,6 +732,7 @@ export const registry: SettingEntry[] = [
     tab: ACCOUNT,
     section: 'billing',
     labelKey: 'com_ui_settings_label_credits',
+    keywords: ['weekly', 'limit', 'semanal', 'limite'],
     show: (ctx) => ctx.balanceEnabled,
     Component: TokenCredits,
   },
@@ -740,7 +741,7 @@ export const registry: SettingEntry[] = [
     tab: ACCOUNT,
     section: 'billing',
     labelKey: 'com_ui_settings_label_auto_refill',
-    show: (ctx) => ctx.balanceEnabled,
+    show: (ctx) => ctx.balanceEnabled && !ctx.weeklyEnabled,
     Component: AutoRefill,
   },
   // Account · Danger zone

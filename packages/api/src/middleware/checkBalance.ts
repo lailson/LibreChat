@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { logger } from '@librechat/data-schemas';
 import {
+  weekWindow,
   ViolationTypes,
   resolveWeeklyPolicy,
   MIN_BALANCE_RESERVATION_TTL_MS,
@@ -15,6 +16,7 @@ import type {
   BalanceConfig,
   WeeklyCharge,
 } from '@librechat/data-schemas';
+import type { TWeeklyBalanceConfig, WeeklyBar } from 'librechat-data-provider';
 import type { Response } from 'express';
 import type { ServerRequest } from '~/types/http';
 
@@ -256,6 +258,43 @@ function buildInitialBalance(user: string, config?: BalanceConfig): IBalanceUpda
   return fields;
 }
 
+function legacyRefusal(
+  type: ViolationTypes,
+  balance: number | undefined,
+  tokenCost: number,
+  txData: TxData,
+): Record<string, unknown> {
+  const errorMessage: Record<string, unknown> = {
+    type,
+    balance: Math.max(0, balance ?? 0),
+    tokenCost,
+    promptTokens: txData.amount,
+  };
+  if (txData.generations && txData.generations.length > 0) {
+    errorMessage.generations = txData.generations;
+  }
+  return errorMessage;
+}
+
+/**
+ * A weekly refusal reaches the user verbatim, so it names only the exhausted bar and when it
+ * returns: no limits, usage, costs or token counts. The reset is the end of the window that
+ * refused, so a refusal that finishes after the boundary still reports that window's reset.
+ */
+function weeklyRefusal(
+  policy: TWeeklyBalanceConfig,
+  bar: WeeklyBar,
+  windowStart: Date | undefined,
+): { bar: WeeklyBar; resetsAt: string; timezone: string } {
+  const { tz, weekday, hour } = policy.reset;
+  const judgedAt = windowStart ?? new Date();
+  return {
+    bar,
+    resetsAt: weekWindow(judgedAt, tz, weekday, hour).resetsAt.toISOString(),
+    timezone: tz,
+  };
+}
+
 /**
  * Admits a request against the user's balance and holds its token cost until the returned
  * reservation is released, so concurrent requests are admitted only against credits that no
@@ -291,15 +330,14 @@ export async function checkBalance(
   });
 
   const expiresAt = new Date(Date.now() + ttlMs);
+  const weekly = resolveWeeklyPolicy(deps.balanceConfig?.weekly);
   const result = await deps.reserveBalance({
     user,
     reservationId,
     amount: tokenCost,
     expiresAt,
     initialBalance: buildInitialBalance(user, deps.balanceConfig),
-    ...(deps.balanceConfig?.weekly?.enabled
-      ? { weekly: resolveWeeklyPolicy(deps.balanceConfig.weekly), model }
-      : {}),
+    ...(weekly ? { weekly, model } : {}),
   });
 
   if (result?.reserved) {
@@ -319,16 +357,14 @@ export async function checkBalance(
   }
 
   const type = ViolationTypes.TOKEN_BALANCE;
-  const errorMessage: Record<string, unknown> = {
-    type,
-    balance: Math.max(0, result?.balance ?? 0),
-    tokenCost,
-    promptTokens: txData.amount,
-  };
-
-  if (txData.generations && txData.generations.length > 0) {
-    errorMessage.generations = txData.generations;
-  }
+  const errorMessage: Record<string, unknown> =
+    weekly != null
+      ? {
+          type,
+          /** Every weekly refusal keeps the safe contract; without a bar the UI shows generic copy. */
+          weekly: result?.bar ? weeklyRefusal(weekly, result.bar, result.windowStart) : {},
+        }
+      : legacyRefusal(type, result?.balance, tokenCost, txData);
 
   await deps.logViolation(req, res, type, errorMessage, 0);
   throw new InsufficientBalanceError(errorMessage);

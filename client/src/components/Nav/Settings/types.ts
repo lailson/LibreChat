@@ -39,6 +39,8 @@ export type SectionId =
 
 export interface SettingsContextValue {
   balanceEnabled: boolean;
+  /** The balance response carries weekly bars, which replace credits and auto-refill. */
+  weeklyEnabled: boolean;
   hasAnyPersonalizationFeature: boolean;
   hasMemoryOptOut: boolean;
   hasStatefulCodeSessions: boolean;

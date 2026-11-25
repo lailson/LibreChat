@@ -11,14 +11,14 @@ test('review: public usage view clamps percentages and uses snapshot or config',
     weekly: {
       windowStart,
       used: { general: 150, premium: 10 },
-      reserved: { general: 0, premium: 0 },
+      reserved: { general: 7, premium: 3 },
       resets: [],
     },
     weeklyLimit: { general: 100, premium: 20 },
   };
   expect(admission.weeklyUsageView(record, policy, now)).toEqual({
-    general: { used: 150, limit: 100, pct: 100, resetsAt },
-    premium: { used: 10, limit: 20, pct: 50, resetsAt },
+    general: { used: 150, reserved: 7, limit: 100, pct: 100, resetsAt },
+    premium: { used: 10, reserved: 3, limit: 20, pct: 50, resetsAt },
   });
   expect(
     admission.weeklyUsageView(
@@ -31,7 +31,8 @@ test('review: public usage view clamps percentages and uses snapshot or config',
       now,
     ),
   ).toEqual({
-    general: { used: 0, limit: 100, pct: 0, resetsAt },
-    premium: { used: 0, limit: 50, pct: 0, resetsAt },
+    /** A previous window's holds no longer count, exactly like its usage. */
+    general: { used: 0, reserved: 0, limit: 100, pct: 0, resetsAt },
+    premium: { used: 0, reserved: 0, limit: 50, pct: 0, resetsAt },
   });
 });

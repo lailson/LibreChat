@@ -2,7 +2,9 @@ import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { logger, createMethods, createModels } from '@librechat/data-schemas';
 import {
+  weekWindow,
   ViolationTypes,
+  resolveWeeklyPolicy,
   MIN_BALANCE_RESERVATION_TTL_MS,
   DEFAULT_BALANCE_RESERVATION_TTL_MS,
 } from 'librechat-data-provider';
@@ -50,6 +52,39 @@ describe('checkBalance', () => {
 
   const reserveRequest = (deps: CheckBalanceDeps) =>
     (deps.reserveBalance as jest.Mock).mock.calls[0][0];
+
+  describe('weekly refusal reset instant', () => {
+    afterEach(() => jest.useRealTimers());
+
+    const weeklyDeps = () =>
+      createMockDeps({
+        balanceConfig: { enabled: true, weekly: { enabled: true, general: 100, premium: 50 } },
+        /** Admission judged the request in the window that opened on Saturday 21/11 03:00Z. */
+        reserveBalance: jest.fn().mockResolvedValue({
+          reserved: false,
+          balance: 0,
+          bar: 'general',
+          windowStart: new Date('2026-11-21T03:00:00.000Z'),
+        }),
+      });
+
+    it.each(['2026-11-28T02:59:59.999Z', '2026-11-28T03:00:00.001Z'])(
+      'reports the reset of the window that refused, even when the clock reads %s',
+      async (clock) => {
+        jest.useFakeTimers({ now: new Date(clock), doNotFake: ['nextTick', 'setImmediate'] });
+
+        const error = (await checkBalance({ req, res, txData: baseTxData }, weeklyDeps()).catch(
+          (caught: unknown) => caught,
+        )) as InsufficientBalanceError;
+
+        expect(error.details.weekly).toEqual({
+          bar: 'general',
+          resetsAt: '2026-11-28T03:00:00.000Z',
+          timezone: 'America/Fortaleza',
+        });
+      },
+    );
+  });
 
   it('reserves the token cost and releases that reservation exactly once', async () => {
     const deps = createMockDeps({ getMultiplier: jest.fn().mockReturnValue(2) });
@@ -520,6 +555,164 @@ describe('checkBalance', () => {
       await expect(
         checkBalance({ txData: { user, amount: 1 } }, realDeps(balanceConfig)),
       ).rejects.toThrow(InsufficientBalanceError);
+    });
+
+    const weeklyConfig = (general: number, premium: number): BalanceConfig => ({
+      enabled: true,
+      weekly: { enabled: true, general, premium, premiumModels: ['claude-opus-4.6'] },
+    });
+
+    const refusalOf = async (promise: Promise<unknown>) => {
+      const error = await promise.catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(InsufficientBalanceError);
+      return error as InsufficientBalanceError;
+    };
+
+    const nextReset = () =>
+      weekWindow(new Date(), 'America/Fortaleza', 6, 0).resetsAt.toISOString();
+
+    it('a weekly premium refusal carries only its type and the exhausted bar', async () => {
+      const user = new mongoose.Types.ObjectId().toString();
+      await Balance.create({ user, tokenCredits: 0 });
+
+      const error = await refusalOf(
+        checkBalance(
+          {
+            txData: {
+              user,
+              amount: 10,
+              model: 'claude-opus-4.6',
+              generations: [{ model: 'claude-opus-4.6', promptTokens: 10, completionTokens: 5 }],
+            },
+          },
+          realDeps(weeklyConfig(100, 0)),
+        ),
+      );
+
+      const expected = {
+        type: ViolationTypes.TOKEN_BALANCE,
+        weekly: { bar: 'premium', resetsAt: nextReset(), timezone: 'America/Fortaleza' },
+      };
+      expect(error.details).toEqual(expected);
+      /** agents/errors.js forwards error.message to the client verbatim. */
+      expect(JSON.parse(error.message)).toEqual(expected);
+    });
+
+    it('a refusal against a window another instance already opened keeps the weekly contract', async () => {
+      const user = new mongoose.Types.ObjectId().toString();
+      /** A peer whose clock is ahead already rolled the bucket into the next window. */
+      const recordedStart = weekWindow(new Date(), 'America/Fortaleza', 6, 0).resetsAt;
+      await Balance.collection.insertOne({
+        user: new mongoose.Types.ObjectId(user),
+        tokenCredits: 0,
+        weekly: {
+          windowStart: recordedStart,
+          used: { general: 0, premium: 0 },
+          reserved: { general: 0, premium: 0 },
+          resets: [],
+        },
+      });
+
+      const error = await refusalOf(
+        checkBalance(
+          {
+            txData: {
+              user,
+              amount: 10,
+              model: 'gpt-5.4-mini',
+              generations: [{ model: 'gpt-5.4-mini', promptTokens: 10, completionTokens: 5 }],
+            },
+          },
+          realDeps(weeklyConfig(100, 50)),
+        ),
+      );
+
+      expect(JSON.parse(error.message)).toEqual({
+        type: ViolationTypes.TOKEN_BALANCE,
+        weekly: {
+          bar: 'general',
+          resetsAt: weekWindow(recordedStart, 'America/Fortaleza', 6, 0).resetsAt.toISOString(),
+          timezone: 'America/Fortaleza',
+        },
+      });
+    });
+
+    it('a weekly refusal without a bar still never discloses cost or tokens', async () => {
+      const deps = createMockDeps({
+        balanceConfig: weeklyConfig(100, 50),
+        reserveBalance: jest.fn().mockResolvedValue({ reserved: false, balance: 0 }),
+      });
+
+      const error = await refusalOf(
+        checkBalance(
+          {
+            req,
+            res,
+            txData: {
+              ...baseTxData,
+              generations: [{ model: 'gpt-4', promptTokens: 10, completionTokens: 5 }],
+            },
+          },
+          deps,
+        ),
+      );
+
+      expect(JSON.parse(error.message)).toEqual({ type: ViolationTypes.TOKEN_BALANCE, weekly: {} });
+      expect(deps.logViolation).toHaveBeenCalledWith(
+        req,
+        res,
+        ViolationTypes.TOKEN_BALANCE,
+        {
+          type: ViolationTypes.TOKEN_BALANCE,
+          weekly: {},
+        },
+        0,
+      );
+    });
+
+    it('a weekly general refusal names the general bar once extra credits run out', async () => {
+      const user = new mongoose.Types.ObjectId().toString();
+      await Balance.create({ user, tokenCredits: 0 });
+      const deps = realDeps(weeklyConfig(10, 50));
+      const admitted = await checkBalance(
+        { txData: { user, amount: 10, model: 'gpt-5.4-mini' } },
+        deps,
+      );
+      await methods.updateBalance({
+        user,
+        incrementValue: -10,
+        weekly: {
+          policy: resolveWeeklyPolicy(weeklyConfig(10, 50).weekly)!,
+          reservationId: admitted.reservationId,
+          windowStart: admitted.windowStart,
+        },
+      });
+      await admitted.release();
+
+      const error = await refusalOf(
+        checkBalance({ txData: { user, amount: 10, model: 'gpt-5.4-mini' } }, deps),
+      );
+
+      expect(JSON.parse(error.message)).toEqual({
+        type: ViolationTypes.TOKEN_BALANCE,
+        weekly: { bar: 'general', resetsAt: nextReset(), timezone: 'America/Fortaleza' },
+      });
+    });
+
+    it('keeps the legacy refusal payload unchanged', async () => {
+      const user = new mongoose.Types.ObjectId().toString();
+      await Balance.create({ user, tokenCredits: 0 });
+
+      const error = await refusalOf(
+        checkBalance({ txData: { user, amount: 10 } }, realDeps({ enabled: true })),
+      );
+
+      expect(error.details).toEqual({
+        type: ViolationTypes.TOKEN_BALANCE,
+        balance: 0,
+        tokenCost: 10,
+        promptTokens: 10,
+      });
     });
 
     const admitConcurrently = (user: string, count: number, deps: CheckBalanceDeps, amount = 400) =>

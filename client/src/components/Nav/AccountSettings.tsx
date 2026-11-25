@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useGetUserBalance, useGetStartupConfig, useShareOfferInboxQuery } from '~/data-provider';
 import { ArchivedChatsModal } from '~/components/Nav/SettingsTabs/General/ArchivedChatsModal';
+import WeeklyUsage from '~/components/Nav/SettingsTabs/Balance/WeeklyUsage';
 import { ShareOfferInbox } from '~/components/Sharing/Offers';
 import { useAuthContext } from '~/hooks/AuthContext';
 import ChangelogDialog from './ChangelogDialog';
@@ -197,10 +198,16 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
         <DropdownMenuSeparator />
         {startupConfig?.balance?.enabled === true && balanceQuery.data != null && (
           <>
-            <div className="text-token-text-secondary ml-3 mr-2 py-2 text-sm" role="note">
-              {localize('com_nav_balance')}:{' '}
-              {new Intl.NumberFormat().format(Math.round(balanceQuery.data.tokenCredits))}
-            </div>
+            {balanceQuery.data.weekly ? (
+              <div className="ml-3 mr-2 py-2">
+                <WeeklyUsage weekly={balanceQuery.data.weekly} />
+              </div>
+            ) : (
+              <div className="text-token-text-secondary ml-3 mr-2 py-2 text-sm" role="note">
+                {localize('com_nav_balance')}:{' '}
+                {new Intl.NumberFormat().format(Math.round(balanceQuery.data.tokenCredits))}
+              </div>
+            )}
             <DropdownMenuSeparator />
           </>
         )}

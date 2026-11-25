@@ -787,6 +787,38 @@ describe('Error — token balance and context budget', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ['general', /^You have reached your weekly general limit\. It resets .+ 00:00\.$/],
+    ['premium', /^You have reached your weekly limit for premium models\. It resets .+ 00:00; /],
+  ])('names the exhausted %s weekly bar and its reset without credit amounts', (bar, copy) => {
+    renderError({
+      type: ViolationTypes.TOKEN_BALANCE,
+      balance: 1250,
+      tokenCost: 8400,
+      promptTokens: 6300,
+      weekly: { bar, resetsAt: '2026-11-28T03:00:00.000Z', timezone: 'America/Fortaleza' },
+    });
+
+    expect(screen.getByText(copy)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain(numberFormat.format(8400));
+    expect(document.body.textContent).not.toContain(numberFormat.format(1250));
+  });
+
+  it.each([
+    ['without a bar', {}],
+    ['with a malformed bar or instant', { bar: 'other', resetsAt: 'not a date' }],
+  ])('a weekly refusal %s shows generic weekly copy, never credits', (_case, weekly) => {
+    renderError({
+      type: ViolationTypes.TOKEN_BALANCE,
+      balance: 1250,
+      tokenCost: 8400,
+      weekly,
+    });
+
+    expect(screen.getByText(catalog.com_error_weekly_generic)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain(numberFormat.format(8400));
+  });
+
   it('lists every generation charge rather than a truncated subset', () => {
     const generations = Array.from({ length: 25 }, (_, index) => ({
       model: `model-${index + 1}`,

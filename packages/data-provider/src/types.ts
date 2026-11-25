@@ -1012,6 +1012,26 @@ export type TBalanceResponse = {
   refillIntervalUnit?: RefillIntervalUnit;
   lastRefill?: Date | string;
   refillAmount?: number;
+  /** Present only when the tenant enables weekly bars; the user sees percentages, never limits. */
+  weekly?: TWeeklyBalanceView;
+};
+
+export type TWeeklyBarView = {
+  /** Integer 0–100, floored so a warning never shows before its threshold. */
+  pct: number;
+  /** The bar's limit is zero: the user cannot use it this week. */
+  unavailable: boolean;
+};
+
+export type TWeeklyBalanceView = {
+  /** ISO instant of the next weekly reset. */
+  resetsAt: string;
+  /** IANA zone the reset is configured in, for displaying the local reset time. */
+  timezone: string;
+  general: TWeeklyBarView;
+  premium: TWeeklyBarView;
+  /** Extra credits not held by in-flight requests (tokenCredits − reservedCredits). */
+  extra: number;
 };
 
 /* -------------------------------------------------------------------------- */

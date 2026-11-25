@@ -2,22 +2,45 @@ import type { TBalanceResponse } from 'librechat-data-provider';
 import AutoRefillSettings from '../SettingsTabs/Balance/AutoRefillSettings';
 import { useGetStartupConfig, useGetUserBalance } from '~/data-provider';
 import TokenCreditsItem from '../SettingsTabs/Balance/TokenCreditsItem';
+import WeeklyUsage from '../SettingsTabs/Balance/WeeklyUsage';
 import { useAuthContext, useLocalize } from '~/hooks';
 
-function useBalance(): Partial<TBalanceResponse> {
+function useBalanceQuery() {
   const { isAuthenticated } = useAuthContext();
   const { data: startupConfig } = useGetStartupConfig();
 
-  const balanceQuery = useGetUserBalance({
+  return useGetUserBalance({
     enabled: !!isAuthenticated && !!startupConfig?.balance?.enabled,
   });
-
-  return balanceQuery.data ?? {};
 }
 
+function useBalance(): Partial<TBalanceResponse> {
+  return useBalanceQuery().data ?? {};
+}
+
+/** Weekly tenants see their bars (percentages only); others keep the credit balance row. */
 export function TokenCredits() {
-  const { tokenCredits = 0 } = useBalance();
-  return <TokenCreditsItem tokenCredits={tokenCredits} />;
+  const localize = useLocalize();
+  const { data, isLoading, isError } = useBalanceQuery();
+
+  if (isLoading) {
+    return (
+      <p role="status" className="text-sm text-text-secondary">
+        {localize('com_nav_balance_loading')}
+      </p>
+    );
+  }
+  if (isError) {
+    return (
+      <p role="alert" className="text-sm text-text-destructive">
+        {localize('com_nav_balance_error')}
+      </p>
+    );
+  }
+  if (data?.weekly) {
+    return <WeeklyUsage weekly={data.weekly} heading />;
+  }
+  return <TokenCreditsItem tokenCredits={data?.tokenCredits ?? 0} />;
 }
 
 export function AutoRefill() {

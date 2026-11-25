@@ -88,18 +88,23 @@ export function weeklyUsageView(
   record: Pick<AdmissionRecord, 'weekly' | 'weeklyLimit'>,
   policy: TWeeklyBalanceConfig,
   now: Date = new Date(),
-): Record<WeeklyBar, { used: number; limit: number; pct: number; resetsAt: Date }> {
+): Record<
+  WeeklyBar,
+  { used: number; reserved: number; limit: number; pct: number; resetsAt: Date }
+> {
   const { tz, weekday, hour } = policy.reset;
   const { windowStart, resetsAt } = weekWindow(now, tz, weekday, hour);
   const current = record.weekly?.windowStart.getTime() === windowStart.getTime();
   const view = (bar: WeeklyBar) => {
     const used = current ? (record.weekly?.used[bar] ?? 0) : 0;
+    /** Holds of in-flight requests in this window, as admission counts them. */
+    const reserved = current ? (record.weekly?.reserved?.[bar] ?? 0) : 0;
     const limit = record.weeklyLimit?.[bar] ?? policy[bar] ?? 0;
     let pct = 0;
     if (used > 0) {
       pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 100;
     }
-    return { used, limit, pct, resetsAt };
+    return { used, reserved, limit, pct, resetsAt };
   };
   return { general: view('general'), premium: view('premium') };
 }
