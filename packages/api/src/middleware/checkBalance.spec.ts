@@ -4,6 +4,7 @@ import { logger, createMethods, createModels } from '@librechat/data-schemas';
 import {
   weekWindow,
   ViolationTypes,
+  resolveWeeklyPolicy,
   MIN_BALANCE_RESERVATION_TTL_MS,
   DEFAULT_BALANCE_RESERVATION_TTL_MS,
 } from 'librechat-data-provider';
@@ -51,6 +52,39 @@ describe('checkBalance', () => {
 
   const reserveRequest = (deps: CheckBalanceDeps) =>
     (deps.reserveBalance as jest.Mock).mock.calls[0][0];
+
+  describe('weekly refusal reset instant', () => {
+    afterEach(() => jest.useRealTimers());
+
+    const weeklyDeps = () =>
+      createMockDeps({
+        balanceConfig: { enabled: true, weekly: { enabled: true, general: 100, premium: 50 } },
+        /** Admission judged the request in the window that opened on Saturday 21/11 03:00Z. */
+        reserveBalance: jest.fn().mockResolvedValue({
+          reserved: false,
+          balance: 0,
+          bar: 'general',
+          windowStart: new Date('2026-11-21T03:00:00.000Z'),
+        }),
+      });
+
+    it.each(['2026-11-28T02:59:59.999Z', '2026-11-28T03:00:00.001Z'])(
+      'reports the reset of the window that refused, even when the clock reads %s',
+      async (clock) => {
+        jest.useFakeTimers({ now: new Date(clock), doNotFake: ['nextTick', 'setImmediate'] });
+
+        const error = (await checkBalance({ req, res, txData: baseTxData }, weeklyDeps()).catch(
+          (caught: unknown) => caught,
+        )) as InsufficientBalanceError;
+
+        expect(error.details.weekly).toEqual({
+          bar: 'general',
+          resetsAt: '2026-11-28T03:00:00.000Z',
+          timezone: 'America/Fortaleza',
+        });
+      },
+    );
+  });
 
   it('reserves the token cost and releases that reservation exactly once', async () => {
     const deps = createMockDeps({ getMultiplier: jest.fn().mockReturnValue(2) });
@@ -523,44 +557,90 @@ describe('checkBalance', () => {
       ).rejects.toThrow(InsufficientBalanceError);
     });
 
-    it('names the exhausted weekly bar and when it resets, without limits or usage', async () => {
-      const user = new mongoose.Types.ObjectId().toString();
-      const balanceConfig: BalanceConfig = {
-        enabled: true,
-        weekly: {
-          enabled: true,
-          general: 100,
-          premium: 0,
-          premiumModels: ['claude-opus-4.6'],
-        },
-      };
-      await Balance.create({ user, tokenCredits: 0 });
-
-      const error = await checkBalance(
-        { txData: { user, amount: 10, model: 'claude-opus-4.6' } },
-        realDeps(balanceConfig),
-      ).catch((caught: unknown) => caught);
-
-      expect(error).toBeInstanceOf(InsufficientBalanceError);
-      const { details } = error as InsufficientBalanceError;
-      expect(details.weekly).toEqual({
-        bar: 'premium',
-        resetsAt: weekWindow(new Date(), 'America/Fortaleza', 6, 0).resetsAt.toISOString(),
-        timezone: 'America/Fortaleza',
-      });
-      expect(JSON.stringify(details.weekly)).not.toMatch(/limit|used/);
+    const weeklyConfig = (general: number, premium: number): BalanceConfig => ({
+      enabled: true,
+      weekly: { enabled: true, general, premium, premiumModels: ['claude-opus-4.6'] },
     });
 
-    it('omits weekly details from legacy refusals', async () => {
+    const refusalOf = async (promise: Promise<unknown>) => {
+      const error = await promise.catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(InsufficientBalanceError);
+      return error as InsufficientBalanceError;
+    };
+
+    const nextReset = () =>
+      weekWindow(new Date(), 'America/Fortaleza', 6, 0).resetsAt.toISOString();
+
+    it('a weekly premium refusal carries only its type and the exhausted bar', async () => {
       const user = new mongoose.Types.ObjectId().toString();
       await Balance.create({ user, tokenCredits: 0 });
 
-      const error = await checkBalance(
-        { txData: { user, amount: 10 } },
-        realDeps({ enabled: true }),
-      ).catch((caught: unknown) => caught);
+      const error = await refusalOf(
+        checkBalance(
+          {
+            txData: {
+              user,
+              amount: 10,
+              model: 'claude-opus-4.6',
+              generations: [{ model: 'claude-opus-4.6', promptTokens: 10, completionTokens: 5 }],
+            },
+          },
+          realDeps(weeklyConfig(100, 0)),
+        ),
+      );
 
-      expect((error as InsufficientBalanceError).details).not.toHaveProperty('weekly');
+      const expected = {
+        type: ViolationTypes.TOKEN_BALANCE,
+        weekly: { bar: 'premium', resetsAt: nextReset(), timezone: 'America/Fortaleza' },
+      };
+      expect(error.details).toEqual(expected);
+      /** agents/errors.js forwards error.message to the client verbatim. */
+      expect(JSON.parse(error.message)).toEqual(expected);
+    });
+
+    it('a weekly general refusal names the general bar once extra credits run out', async () => {
+      const user = new mongoose.Types.ObjectId().toString();
+      await Balance.create({ user, tokenCredits: 0 });
+      const deps = realDeps(weeklyConfig(10, 50));
+      const admitted = await checkBalance(
+        { txData: { user, amount: 10, model: 'gpt-5.4-mini' } },
+        deps,
+      );
+      await methods.updateBalance({
+        user,
+        incrementValue: -10,
+        weekly: {
+          policy: resolveWeeklyPolicy(weeklyConfig(10, 50).weekly)!,
+          reservationId: admitted.reservationId,
+          windowStart: admitted.windowStart,
+        },
+      });
+      await admitted.release();
+
+      const error = await refusalOf(
+        checkBalance({ txData: { user, amount: 10, model: 'gpt-5.4-mini' } }, deps),
+      );
+
+      expect(JSON.parse(error.message)).toEqual({
+        type: ViolationTypes.TOKEN_BALANCE,
+        weekly: { bar: 'general', resetsAt: nextReset(), timezone: 'America/Fortaleza' },
+      });
+    });
+
+    it('keeps the legacy refusal payload unchanged', async () => {
+      const user = new mongoose.Types.ObjectId().toString();
+      await Balance.create({ user, tokenCredits: 0 });
+
+      const error = await refusalOf(
+        checkBalance({ txData: { user, amount: 10 } }, realDeps({ enabled: true })),
+      );
+
+      expect(error.details).toEqual({
+        type: ViolationTypes.TOKEN_BALANCE,
+        balance: 0,
+        tokenCost: 10,
+        promptTokens: 10,
+      });
     });
 
     const admitConcurrently = (user: string, count: number, deps: CheckBalanceDeps, amount = 400) =>

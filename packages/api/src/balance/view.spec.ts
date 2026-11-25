@@ -1,6 +1,7 @@
-import type { IBalance, BalanceConfig } from '@librechat/data-schemas';
+import type { IBalance, BalanceConfig, AppConfig } from '@librechat/data-schemas';
 import type { Request, Response } from 'express';
 import { createBalanceController, projectBalance } from './view';
+import { createSetBalanceConfig } from '~/middleware/balance';
 
 const now = new Date('2026-11-25T15:00:00.000Z');
 /** Saturday 00:00 in America/Fortaleza (UTC−3, no DST). */
@@ -40,7 +41,7 @@ describe('projectBalance', () => {
     expect(body.weekly).toEqual({
       resetsAt,
       timezone: 'America/Fortaleza',
-      general: { pct: 80, unavailable: false },
+      general: { pct: 81, unavailable: false },
       premium: { pct: 99, unavailable: false },
       extra: 380,
     });
@@ -52,6 +53,45 @@ describe('projectBalance', () => {
     expect(body).not.toHaveProperty('user');
     expect(body).not.toHaveProperty('tenantId');
     expect(body).not.toHaveProperty('reservedCredits');
+  });
+
+  const usage = (
+    general: number,
+    reservedGeneral = 0,
+    weeklyLimit = { general: 1000000, premium: 400 },
+  ) =>
+    weeklyRecord({
+      weeklyLimit,
+      weekly: {
+        windowStart,
+        used: { general, premium: 0 },
+        reserved: { general: reservedGeneral, premium: 0 },
+        resets: [],
+      },
+    } as Partial<IBalance>);
+
+  test.each([
+    [290000, 29],
+    [570000, 57],
+    [580000, 58],
+  ])('floors %i of 1,000,000 to %i%% without float drift', (used, pct) => {
+    expect(projectBalance(usage(used), weekly as never, now).weekly?.general.pct).toBe(pct);
+  });
+
+  test('live reservations count like admission does, so in-flight holds fill the bar', () => {
+    const body = projectBalance(usage(850000, 150000), weekly as never, now);
+
+    expect(body.weekly?.general).toEqual({ pct: 100, unavailable: false });
+  });
+
+  test('the stored limit snapshot wins over the policy limit', () => {
+    const body = projectBalance(
+      usage(1000, 0, { general: 2000, premium: 400 }),
+      weekly as never,
+      now,
+    );
+
+    expect(body.weekly?.general.pct).toBe(50);
   });
 
   test('a bar with limit 0 is unavailable and a previous window counts as unused', () => {
@@ -127,6 +167,37 @@ describe('projectBalance', () => {
   });
 });
 
+describe('GET /api/balance read budget', () => {
+  test('a weekly request reads the balance once, with reservations, across middleware and controller', async () => {
+    const findBalanceByUser = jest.fn().mockResolvedValue(weeklyRecord());
+    const upsertBalanceFields = jest.fn();
+    const setBalanceConfig = createSetBalanceConfig({
+      getAppConfig: jest.fn().mockResolvedValue({
+        balance: { enabled: true, startBalance: 0, weekly },
+      } as unknown as AppConfig),
+      findBalanceByUser,
+      upsertBalanceFields,
+      findBalanceGroupNames: jest.fn().mockResolvedValue([]),
+    });
+    const controller = createBalanceController({ findBalanceByUser, now: () => now });
+    const req = { user: { _id: 'user-id', id: 'user-id' } } as unknown as Request;
+    const res = {
+      locals: {},
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+      sendStatus: jest.fn().mockReturnThis(),
+    };
+
+    await setBalanceConfig(req, res as unknown as Response, jest.fn());
+    await controller(req, res as unknown as Response);
+
+    expect(findBalanceByUser).toHaveBeenCalledTimes(1);
+    expect(findBalanceByUser).toHaveBeenCalledWith('user-id', { includeReservedCredits: true });
+    expect(upsertBalanceFields).not.toHaveBeenCalled();
+    expect(res.json.mock.calls[0][0].weekly.general.pct).toBe(81);
+  });
+});
+
 describe('createBalanceController', () => {
   function respond(locals: Record<string, unknown>) {
     const res = {
@@ -151,7 +222,7 @@ describe('createBalanceController', () => {
 
     expect(findBalanceByUser).toHaveBeenCalledWith('user-id', { includeReservedCredits: true });
     expect(res.status).toHaveBeenCalledWith(200);
-    expect(res.json.mock.calls[0][0].weekly.general.pct).toBe(80);
+    expect(res.json.mock.calls[0][0].weekly.general.pct).toBe(81);
   });
 
   test('tenants without weekly reuse the middleware read', async () => {

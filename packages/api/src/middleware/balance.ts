@@ -21,7 +21,10 @@ export interface BalanceMiddlewareOptions {
     tenantId?: string;
     refresh?: boolean;
   }) => Promise<AppConfig>;
-  findBalanceByUser: (userId: string) => Promise<IBalance | null>;
+  findBalanceByUser: (
+    userId: string,
+    options?: { includeReservedCredits?: boolean },
+  ) => Promise<IBalance | null>;
   upsertBalanceFields: (
     userId: string,
     fields: IBalanceUpdate,
@@ -164,8 +167,12 @@ export function createSetBalanceConfig({
         const needsGroups =
           balanceConfig.weekly?.enabled &&
           Object.keys(balanceConfig.weekly.groups ?? {}).length > 0;
+        const weeklyEnabled = balanceConfig.weekly?.enabled === true;
         const [userBalanceRecord, groups] = await Promise.all([
-          findBalanceByUser(userId),
+          /** Weekly views need live holds; reading them here saves the controller a second read. */
+          weeklyEnabled
+            ? findBalanceByUser(userId, { includeReservedCredits: true })
+            : findBalanceByUser(userId),
           needsGroups
             ? findBalanceGroupNames(user.idOnTheSource || userId, user.tenantId)
             : Promise.resolve([]),
@@ -179,6 +186,7 @@ export function createSetBalanceConfig({
 
         if (Object.keys(updateFields).length === 0) {
           balanceLocals.balanceData = userBalanceRecord;
+          balanceLocals.balanceDataHasReservations = weeklyEnabled;
           return;
         }
 

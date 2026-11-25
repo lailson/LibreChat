@@ -28,14 +28,17 @@ export type BalanceLocals = {
   balanceData?: IBalance | null;
   balanceConfigEnabled?: boolean;
   balanceConfig?: BalanceConfig | null;
+  /** `balanceData` came from a read with live reservations, so the weekly view can reuse it. */
+  balanceDataHasReservations?: boolean;
 };
 
-function barView(usage: { used: number; limit: number; pct: number }): TWeeklyBarView {
-  const unavailable = usage.limit <= 0;
-  if (unavailable) {
-    return { pct: 0, unavailable };
+/** Percent of the limit taken by usage plus live holds, the same total admission compares. */
+function barView(usage: { used: number; reserved: number; limit: number }): TWeeklyBarView {
+  if (usage.limit <= 0) {
+    return { pct: 0, unavailable: true };
   }
-  return { pct: usage.used >= usage.limit ? 100 : Math.floor(usage.pct), unavailable };
+  const taken = Math.max(0, usage.used) + Math.max(0, usage.reserved);
+  return { pct: Math.min(100, Math.floor((taken * 100) / usage.limit)), unavailable: false };
 }
 
 function weeklyView(
@@ -99,9 +102,12 @@ export function createBalanceController({
     }
     const userId = (req.user as { id: string }).id;
     const policy = resolveWeeklyPolicy(locals.balanceConfig?.weekly);
-    const record = policy
-      ? await findBalanceByUser(userId, { includeReservedCredits: true })
-      : (locals.balanceData ?? (await findBalanceByUser(userId)));
+    const loaded = policy && !locals.balanceDataHasReservations ? undefined : locals.balanceData;
+    const record =
+      loaded ??
+      (await (policy
+        ? findBalanceByUser(userId, { includeReservedCredits: true })
+        : findBalanceByUser(userId)));
     if (!record) {
       res.status(404).json({ error: 'Balance not found' });
       return;
