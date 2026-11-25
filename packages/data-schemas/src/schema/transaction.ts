@@ -23,6 +23,7 @@ export interface ITransaction extends Document {
     bar: string;
     windowStart: Date;
     operationId: string;
+    resetsThisWeek?: number;
   };
   model?: string;
   context?: string;
@@ -91,6 +92,7 @@ const transactionSchema: Schema<ITransaction> = new Schema(
           bar: String,
           windowStart: Date,
           operationId: String,
+          resetsThisWeek: Number,
         },
         { _id: false },
       ),

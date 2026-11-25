@@ -6,7 +6,14 @@ const getLogStores = require('~/cache/getLogStores');
 /** Set by the share offer service once it loads; until then share grants confer nothing. */
 const shareGrantsGate = { isEnabled: async () => false };
 
+/**
+ * Set at startup (`setWeeklyPolicyResolver`): the config service requires these models, so it
+ * cannot be required here. Until then a weekly reset answers WEEKLY_DISABLED.
+ */
+const weeklyPolicyGate = { resolve: async () => undefined };
+
 const methods = createMethods(mongoose, {
+  weekly: { resolvePolicy: (user) => weeklyPolicyGate.resolve(user) },
   matchModelName,
   findMatchingPattern,
   isExternalSkillId: isDeploymentSkillId,
@@ -26,5 +33,8 @@ module.exports = {
   seedDatabase,
   setShareGrantsCheck: (isEnabled) => {
     shareGrantsGate.isEnabled = isEnabled;
+  },
+  setWeeklyPolicyResolver: (resolve) => {
+    weeklyPolicyGate.resolve = resolve;
   },
 };

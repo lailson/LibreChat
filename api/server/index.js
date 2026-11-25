@@ -63,6 +63,8 @@ const {
   createCodeApiUploadRegistry,
   startAdminBalanceSweep,
   startBalanceAuditSchedule,
+  startWeeklyResetRepair,
+  createWeeklyPolicyResolver,
   startShareOfferRecovery,
   isLeader,
 } = require('@librechat/api');
@@ -73,6 +75,9 @@ const {
   sweepOrphanedPreviews,
   seedDatabase,
   sweepAdminBalanceOperations,
+  repairWeeklyResetTransactions,
+  setWeeklyPolicyResolver,
+  findUser,
   listAdminBalanceAuditRequesters,
   listAppliedAdminBalanceAdjustments,
   findAuditEntryByKey,
@@ -276,6 +281,20 @@ const startServer = async () => {
   startExpiredFileSweep({ appConfig, loadAppConfig: getAppConfig });
   /** Fork: converges admin balance adjustments without depending on the client. */
   startAdminBalanceSweep({ sweepAdminBalanceOperations, runAsSystem, logger });
+  /** Fork: the server-owned weekly policy that `resetWindow` resolves for its target user. */
+  setWeeklyPolicyResolver(
+    createWeeklyPolicyResolver({
+      getAppConfig,
+      findUserScope: (id) => findUser({ _id: id }, 'role tenantId'),
+    }),
+  );
+  /** Fork: replays weekly-reset ledger rows a reset or rollover could not write. */
+  startWeeklyResetRepair(appConfig?.balance, {
+    repairWeeklyResetTransactions,
+    runAsSystem,
+    isLeader,
+    logger,
+  });
   /** Fork: scheduled audit reconcile, off unless `balance.auditReconcile.enabled`. */
   startBalanceAuditSchedule(appConfig?.balance?.auditReconcile, {
     listAdminBalanceAuditRequesters,
@@ -441,6 +460,7 @@ const startServer = async () => {
   app.use('/api/admin/audit-log', routes.adminAuditLog);
   app.use('/api/admin/balance-adjustments', routes.adminBalanceAdjustments);
   app.use('/api/admin/balance-audit', routes.adminBalanceAudit);
+  app.use('/api/admin/weekly-resets', routes.adminWeeklyResets);
   app.use('/api/actions', routes.actions);
   app.use('/api/keys', routes.keys);
   app.use('/api/api-keys', routes.apiKeys);

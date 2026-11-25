@@ -17,6 +17,7 @@ const weeklyResetSchema = new Schema<t.WeeklyReset>(
     ledgerRecorded: Boolean,
     operationId: String,
     transactionId: Schema.Types.ObjectId,
+    resetsThisWeek: Number,
     at: { type: Date, required: true },
     actor: { type: String, required: true },
     reason: { type: String, required: true },

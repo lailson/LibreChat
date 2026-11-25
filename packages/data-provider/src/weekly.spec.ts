@@ -25,6 +25,8 @@ describe('weekly balance configuration', () => {
     { reset: { hour: 24 } },
     { reset: { tz: 'invalid/zone' } },
     { maxResetsPerWeek: -1 },
+    { repairIntervalMinutes: -1 },
+    { repairIntervalMinutes: 1.5 },
   ])('rejects invalid weekly values %j', (invalid) => {
     expect(
       balanceSchema.safeParse({ weekly: { general: 100, premium: 50, ...invalid } }).success,
@@ -72,4 +74,13 @@ test('final review: resolves each configuration identity only once', () => {
   expect(parse).toHaveBeenCalledTimes(1);
   expect(resolveWeeklyPolicy({ ...input })).not.toBe(first);
   expect(parse).toHaveBeenCalledTimes(2);
+});
+
+test('accepts the reset-ledger repair interval, including 0 to turn it off', () => {
+  for (const repairIntervalMinutes of [0, 5]) {
+    expect(
+      balanceSchema.parse({ weekly: { general: 1, premium: 1, repairIntervalMinutes } }).weekly
+        ?.repairIntervalMinutes,
+    ).toBe(repairIntervalMinutes);
+  }
 });

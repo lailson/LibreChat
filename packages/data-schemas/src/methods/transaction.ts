@@ -14,6 +14,7 @@ import type {
   WeeklyDebit,
   WeeklyResetRequest,
   WeeklyResetResult,
+  WeeklyResetReceipt,
 } from '~/types';
 import type { ITransaction } from '~/schema/transaction';
 import type { WeeklyDependencies } from './weekly';
@@ -149,6 +150,10 @@ export function createTransactionMethods(
   releaseBalanceReservation: (params: BalanceReservationRelease) => Promise<void>;
   createStructuredTransaction: (_txData: TxData) => Promise<TransactionResult | undefined>;
   resetWindow: (request: WeeklyResetRequest) => Promise<WeeklyResetResult>;
+  getWeeklyReset: (query: {
+    user: string;
+    operationId: string;
+  }) => Promise<WeeklyResetReceipt | null>;
   repairWeeklyResetTransactions: (request?: {
     user?: string;
     limit?: number;
@@ -828,6 +833,7 @@ export function createTransactionMethods(
     releaseBalanceReservation,
     createStructuredTransaction,
     resetWindow: weeklyMethods.resetWindow,
+    getWeeklyReset: weeklyMethods.getWeeklyReset,
     repairWeeklyResetTransactions: weeklyMethods.repairWeeklyResetTransactions,
   };
 }
