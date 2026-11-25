@@ -75,6 +75,15 @@ export function weeklySettlementConfig(
   return config?.weekly?.enabled ? config : undefined;
 }
 
+/** Preserve legacy Assistants attribution unless weekly bars need the producing model. */
+export function weeklySettlementModel(
+  config: BalanceConfig | null | undefined,
+  legacyModel: string | undefined,
+  actualModel: string | undefined,
+): string | undefined {
+  return config?.weekly?.enabled ? actualModel : legacyModel;
+}
+
 /** The balance reservations admitted during one turn. */
 export interface BalanceReservations {
   /** Tracks an admission that may still be pending; returns the same promise. */

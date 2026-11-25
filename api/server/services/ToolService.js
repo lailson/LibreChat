@@ -65,6 +65,7 @@ const {
   SEARCH_WORKSPACE_TOOL_NAME,
   getTransactionsConfig,
   weeklySettlementConfig,
+  weeklySettlementModel,
   getBalanceConfig,
   checkToolRolePermission,
   resolveToolRolePermissions,
@@ -394,13 +395,14 @@ const processVisionRequest = async (client, currentAction) => {
   /** @type {ChatCompletion | undefined} */
   const completion = await client.visionPromise;
   if (completion && completion.usage) {
+    const balance = getBalanceConfig(client.req.config);
     recordUsage({
       user: client.req.user.id,
-      model: completion.model,
+      model: weeklySettlementModel(balance, client.req.body.model, completion.model),
       conversationId: (client.responseMessage ?? client.finalMessage).conversationId,
       ...completion.usage,
       transactions: getTransactionsConfig(client.req.config),
-      balance: weeklySettlementConfig(getBalanceConfig(client.req.config)),
+      balance: weeklySettlementConfig(balance),
       weekly: client.weeklyCharge,
     });
   }

@@ -640,7 +640,7 @@ export function createTransactionMethods(
     amount,
     bar,
   }: BalanceReservationRelease): Promise<void> {
-    if (amount <= 0 && !bar) {
+    if (!(amount > 0) && !bar) {
       return;
     }
     await removeReservations({ user }, [{ id: reservationId, amount: Math.ceil(amount), bar }]);

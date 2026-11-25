@@ -2,6 +2,8 @@ import { Cron } from 'croner';
 import type { TCustomConfig, TWeeklyBalanceConfig } from './config';
 import { weeklyBalanceSchema } from './config';
 
+const policies = new WeakMap<object, TWeeklyBalanceConfig>();
+
 /** Server config is already validated; fill optional input defaults for non-HTTP callers. */
 export function resolveWeeklyPolicy(
   weekly: NonNullable<TCustomConfig['balance']>['weekly'],
@@ -9,7 +11,13 @@ export function resolveWeeklyPolicy(
   if (!weekly?.enabled) {
     return undefined;
   }
-  return weeklyBalanceSchema.parse(weekly);
+  const cached = policies.get(weekly);
+  if (cached) {
+    return cached;
+  }
+  const policy = weeklyBalanceSchema.parse(weekly);
+  policies.set(weekly, policy);
+  return policy;
 }
 
 export type WeeklyBar = 'general' | 'premium';

@@ -63,3 +63,13 @@ test('review: runtime policy uses schema defaults and preserves configured group
   };
   expect(resolveWeeklyPolicy(input)).toEqual(weeklyBalanceSchema.parse(input));
 });
+
+test('final review: resolves each configuration identity only once', () => {
+  const input = { enabled: true, general: 100, premium: 50 };
+  const parse = jest.spyOn(weeklyBalanceSchema, 'parse');
+  const first = resolveWeeklyPolicy(input);
+  expect(resolveWeeklyPolicy(input)).toBe(first);
+  expect(parse).toHaveBeenCalledTimes(1);
+  expect(resolveWeeklyPolicy({ ...input })).not.toBe(first);
+  expect(parse).toHaveBeenCalledTimes(2);
+});

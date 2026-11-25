@@ -756,3 +756,27 @@ test('an exhausted multi-model settlement leaves neither bar partially charged',
   expect((await read()).reservations).toEqual(before.reservations);
   expect((await read()).tokenCredits).toBe(before.tokenCredits);
 });
+
+test('final review: weekly-only admission tolerates an existing extra-credit hold', async () => {
+  await mongoose.models.Balance.updateOne({ user }, { reservedCredits: 5 });
+  expect(await reserve('weekly-only', 25)).toMatchObject({ reserved: true });
+  const stored = await read();
+  expect(stored.tokenCredits).toBe(0);
+  expect(stored.reservedCredits).toBe(5);
+  expect(stored.weekly.reserved.general).toBe(25);
+});
+
+test('final review: legacy NaN release performs no database work', async () => {
+  const readSpy = jest.spyOn(mongoose.models.Balance, 'findOne');
+  const writeSpy = jest.spyOn(mongoose.models.Balance, 'bulkWrite');
+  try {
+    await expect(
+      methods.releaseBalanceReservation({ user, reservationId: 'invalid', amount: NaN }),
+    ).resolves.toBeUndefined();
+    expect(readSpy).not.toHaveBeenCalled();
+    expect(writeSpy).not.toHaveBeenCalled();
+  } finally {
+    readSpy.mockRestore();
+    writeSpy.mockRestore();
+  }
+});

@@ -245,10 +245,18 @@ export function createWeeklyMethods(
           tokenCredits: { $gte: record.tokenCredits },
           weeklyLimit: record.weeklyLimit ?? null,
           'reservations.id': { $ne: request.reservationId },
-          $or: [
-            { reservedCredits: { $lte: Math.max(0, record.tokenCredits) - reservation.amount } },
-            { reservedCredits: { $exists: false } },
-          ],
+          ...(reservation.amount > 0
+            ? {
+                $or: [
+                  {
+                    reservedCredits: {
+                      $lte: Math.max(0, record.tokenCredits) - reservation.amount,
+                    },
+                  },
+                  { reservedCredits: { $exists: false } },
+                ],
+              }
+            : {}),
         },
         {
           $push: { reservations: reservation },
