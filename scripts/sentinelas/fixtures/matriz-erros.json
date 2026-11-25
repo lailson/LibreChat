@@ -1,0 +1,7 @@
+[
+  { "nome": "luna function without Responses: upstream 400", "turno": { "erro": "The model provider could not complete this request.\n{\"type\":\"upstream_model_error\",\"status\":400,\"message\":\"Tools require the Responses API\"}" }, "veredito": "recusado_provedor", "status": 400 },
+  { "nome": "deepseek native web search: upstream 422", "turno": { "erro": "{\"type\":\"upstream_model_error\",\"status\":422,\"message\":\"unknown variant web_search\"}" }, "veredito": "recusado_provedor", "status": 422 },
+  { "nome": "local 429 is not a provider rejection", "turno": { "erro": "{\"status\":429}" }, "veredito": "nao_verificado" },
+  { "nome": "provider 503 is not an unsupported combination", "turno": { "erro": "{\"type\":\"upstream_model_error\",\"status\":503}" }, "veredito": "nao_verificado", "status": 503 },
+  { "nome": "timeout is not green", "turno": { "aberto": true }, "veredito": "nao_verificado" }
+]
