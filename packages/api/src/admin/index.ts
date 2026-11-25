@@ -10,6 +10,8 @@ export { createAdminBalanceAdjustmentsHandlers } from './balanceAdjustments';
 export { createBalanceAuditHandlers, reconcileBalanceAuditEntries } from './balanceAudit';
 export { startAdminBalanceSweep, getAdminBalanceSweepInterval } from './balanceAdjustmentsSweep';
 export { startBalanceAuditSchedule, runBalanceAuditReconcile } from './balanceAuditSchedule';
+export { createAdminWeeklyResetsHandlers } from './weeklyResets';
+export { startWeeklyResetRepair, getWeeklyResetRepairInterval } from './weeklyResetRepair';
 export { createAdminCodeEnvironmentHandlers } from './code';
 export { buildAuditContext } from './context';
 export { finishInvite } from './invites';
@@ -25,6 +27,8 @@ export type { AdminAuditLogDeps } from './auditLog';
 export type { AdminBalanceAdjustmentsDeps } from './balanceAdjustments';
 export type { BalanceAuditReconcileDeps, BalanceAuditReconcileResult } from './balanceAudit';
 export type { BalanceAuditScheduleDeps, BalanceAuditRunReport } from './balanceAuditSchedule';
+export type { AdminWeeklyResetsDeps } from './weeklyResets';
+export type { WeeklyResetRepairDeps, WeeklyResetRepairConfig } from './weeklyResetRepair';
 export type { AdminCodeEnvironmentDeps } from './code';
 export type { FinishInviteDeps, FinishInviteInput, FinishInviteResult } from './invites';
 

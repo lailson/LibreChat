@@ -77,6 +77,8 @@ export const AUDIT_ACTIONS = [
   /** Fork: an admin granted agent or prompt access without the recipient's consent. */
   'permission.share_admin_direct',
   'balance.adjusted',
+  /** Fork: an admin zeroed a user's weekly usage (no credit is created). */
+  'balance.weekly_reset',
   'file.deleted',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -89,6 +91,7 @@ export const AUDIT_ACTION_CATEGORY: Record<AuditAction, AuditCategory> = {
   'permission.insights_removed': 'permission',
   'permission.share_admin_direct': 'permission',
   'balance.adjusted': 'balance',
+  'balance.weekly_reset': 'balance',
   'file.deleted': 'file',
 };
 

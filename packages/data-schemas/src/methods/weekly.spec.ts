@@ -127,7 +127,7 @@ test('reset is audited, bounded and never creates credits', async () => {
   await methods.updateBalance({ user, incrementValue: -1, weekly: { policy } });
   expect(await methods.resetWindow({ ...request, operationId: 'reset-two' })).toMatchObject({
     ok: false,
-    error: { code: 'weekly_reset_limit' },
+    error: { code: 'RESET_LIMIT_REACHED' },
   });
   const stored = await read();
   expect(stored.weekly.used.general).toBe(1);
@@ -153,7 +153,7 @@ test('reset refuses to overwrite a document whose window advanced after its look
       actor: 'admin',
       operationId: 'late',
     }),
-  ).toMatchObject({ ok: false, error: { code: 'weekly_window_changed' } });
+  ).toMatchObject({ ok: false, error: { code: 'WINDOW_MISMATCH' } });
   expect((await read()).weekly.used.general).toBe(17);
 });
 
@@ -257,7 +257,7 @@ test('reset between the settlement read and write cannot lose the new charge', a
               reason: 'race',
               operationId: 'race',
             }),
-          ).toEqual({ ok: true });
+          ).toMatchObject({ ok: true });
         }
       });
       return query;
@@ -699,19 +699,19 @@ test('reset receipts distinguish no-op replay and preserve configured allowances
     reason: 'approved',
     operationId: 'noop',
   };
-  expect(await resetter.resetWindow(request)).toEqual({ ok: true });
+  expect(await resetter.resetWindow(request)).toMatchObject({ ok: true });
   expect(await resetter.resetWindow({ ...request, bar: 'both' })).toMatchObject({
     ok: false,
     error: { code: 'OPERATION_CONFLICT' },
   });
   for (const operationId of ['one', 'two']) {
     await resetter.updateBalance({ user, incrementValue: -1, weekly: { policy } });
-    expect(await resetter.resetWindow({ ...request, operationId })).toEqual({ ok: true });
+    expect(await resetter.resetWindow({ ...request, operationId })).toMatchObject({ ok: true });
   }
   await resetter.updateBalance({ user, incrementValue: -1, weekly: { policy } });
   expect(await resetter.resetWindow({ ...request, operationId: 'three' })).toMatchObject({
     ok: false,
-    error: { code: 'weekly_reset_limit' },
+    error: { code: 'RESET_LIMIT_REACHED' },
   });
 });
 

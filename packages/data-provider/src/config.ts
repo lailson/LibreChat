@@ -2943,6 +2943,8 @@ export const weeklyBalanceSchema = weeklyLimitSchema
     premiumModels: z.array(z.string().min(1)).default([]),
     groups: z.record(weeklyLimitSchema).default({}),
     maxResetsPerWeek: z.number().int().nonnegative().default(1),
+    /** Fork: minutes between passes of the reset-ledger repair job (default 10); 0 turns it off. */
+    repairIntervalMinutes: z.number().int().nonnegative().optional(),
   })
   .superRefine((weekly, ctx) => {
     if (!weekly.enabled) {

@@ -23,6 +23,8 @@ export interface ITransaction extends Document {
     bar: string;
     windowStart: Date;
     operationId: string;
+    resetsThisWeek?: number;
+    at?: Date;
   };
   model?: string;
   context?: string;
@@ -91,6 +93,9 @@ const transactionSchema: Schema<ITransaction> = new Schema(
           bar: String,
           windowStart: Date,
           operationId: String,
+          resetsThisWeek: Number,
+          /** When the reset happened (the marker's `at`). */
+          at: Date,
         },
         { _id: false },
       ),

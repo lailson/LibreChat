@@ -14,6 +14,8 @@ export interface WeeklyReset {
   ledgerRecorded?: boolean;
   operationId?: string;
   transactionId?: Types.ObjectId;
+  /** Applied resets of `windowStart` counting this one, frozen so a replay answers the same. */
+  resetsThisWeek?: number;
   at: Date;
   actor: string;
   reason: string;
@@ -131,19 +133,34 @@ export interface WeeklyResetRequest {
   bar: WeeklyBar | 'both';
   reason: string;
   actor: string;
+  /** Scoped to `user`: one batch may reuse the same id across many users. */
   operationId: string;
+  /** The window the operator saw; a reset of a window that has since turned is refused. */
+  expectedWindowStart?: Date;
 }
 
+/** What a reset did, rebuilt identically from its marker or its ledger row on every replay. */
+export interface WeeklyResetReceipt {
+  operationId: string;
+  userId: string;
+  bar: WeeklyBar | 'both';
+  /** False when the bar was already empty: recorded, but no allowance consumed. */
+  applied: boolean;
+  actor: string;
+  reason: string;
+  windowStart: Date;
+  resetAt: Date;
+  resetsThisWeek: number;
+}
+
+export type WeeklyResetErrorCode =
+  | 'WEEKLY_DISABLED'
+  | 'USER_NOT_FOUND'
+  | 'OPERATION_CONFLICT'
+  | 'RESET_LIMIT_REACHED'
+  | 'WINDOW_MISMATCH'
+  | 'INVALID_BAR';
+
 export type WeeklyResetResult =
-  | { ok: true }
-  | {
-      ok: false;
-      error: {
-        code:
-          | 'weekly_disabled'
-          | 'weekly_window_changed'
-          | 'weekly_reset_limit'
-          | 'USER_NOT_FOUND'
-          | 'OPERATION_CONFLICT';
-      };
-    };
+  | { ok: true; value: WeeklyResetReceipt; replayed: boolean }
+  | { ok: false; error: { code: WeeklyResetErrorCode } };
