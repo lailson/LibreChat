@@ -17,10 +17,37 @@ const hasSetting = (params: SettingDefinition[], key: string) =>
   params.some((param) => param.key === key);
 
 describe('OpenAI canary capabilities #575', () => {
-  it.each(['gpt-6-sol', 'gpt-6.1-sol', 'azure/gpt-6.1-sol@swedencentral'])(
-    'does not offer disabled reasoning on %s', (model) => {
+  it.each(['', 'none', 'low', 'high'])('resolves GPT-5.4 sampling for effort %s', (effort) => {
+    const settings = applyModelAwareDefaults(
+      paramSettings[EModelEndpoint.openAI] as SettingDefinition[],
+      EModelEndpoint.openAI,
+      'gpt-5.4',
+      undefined,
+      effort,
+    );
+    expect(hasSetting(settings, 'temperature')).toBe(effort === '' || effort === 'none');
+    expect(hasSetting(settings, 'top_p')).toBe(effort === '' || effort === 'none');
+  });
+
+  it.each(['gpt-5.4-nano', 'gpt-6.1-terra', 'gpt-6-astra', 'gpt-5.6-other', 'constructor'])(
+    'preserves unknown sampling capabilities for %s',
+    (model) => {
       const settings = applyModelAwareDefaults(
-        paramSettings[EModelEndpoint.openAI] as SettingDefinition[], EModelEndpoint.openAI, model,
+        paramSettings[EModelEndpoint.openAI] as SettingDefinition[],
+        EModelEndpoint.openAI,
+        model,
+      );
+      expect(hasSetting(settings, 'temperature')).toBe(true);
+      expect(hasSetting(settings, 'top_p')).toBe(true);
+    },
+  );
+  it.each(['gpt-6-sol', 'gpt-6.1-sol', 'azure/gpt-6.1-sol@swedencentral'])(
+    'does not offer disabled reasoning on %s',
+    (model) => {
+      const settings = applyModelAwareDefaults(
+        paramSettings[EModelEndpoint.openAI] as SettingDefinition[],
+        EModelEndpoint.openAI,
+        model,
       );
       const efforts = settings.find((setting) => setting.key === 'reasoning_effort')?.options;
       expect(efforts).not.toContain('none');
@@ -30,7 +57,9 @@ describe('OpenAI canary capabilities #575', () => {
   );
   it.each(['gpt-5.4-mini', 'gpt-5.6-luna'])('filters rejected controls for %s', (model) => {
     const settings = applyModelAwareDefaults(
-      paramSettings[EModelEndpoint.openAI] as SettingDefinition[], EModelEndpoint.openAI, model,
+      paramSettings[EModelEndpoint.openAI] as SettingDefinition[],
+      EModelEndpoint.openAI,
+      model,
     );
     const efforts = settings.find((setting) => setting.key === 'reasoning_effort')?.options;
     expect(efforts).not.toContain('minimal');

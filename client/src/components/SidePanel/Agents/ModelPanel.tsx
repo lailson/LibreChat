@@ -48,6 +48,12 @@ export default function ModelPanel({
   const model = useWatch({ control, name: 'model' });
   const providerOption = useWatch({ control, name: 'provider' });
   const modelParameters = useWatch({ control, name: 'model_parameters' });
+  const reasoningEffort =
+    modelParameters &&
+    'reasoning_effort' in modelParameters &&
+    typeof modelParameters.reasoning_effort === 'string'
+      ? modelParameters.reasoning_effort
+      : undefined;
 
   const provider = useMemo(() => {
     const value =
@@ -87,11 +93,12 @@ export default function ModelPanel({
       resolveAgentParameterSettings({
         endpointsConfig,
         model: model ?? '',
+        reasoningEffort,
         provider,
         startupConfig,
         webSearchAllowed,
       }),
-    [endpointsConfig, model, provider, startupConfig, webSearchAllowed],
+    [endpointsConfig, model, reasoningEffort, provider, startupConfig, webSearchAllowed],
   );
   /** The rendered set omits role-gated controls; `parameterSettings.parameters`
    *  stays complete so the pruning effect below still recognises them. */

@@ -69,13 +69,21 @@ export default function Parameters() {
       (param) => param != null && !dropParamsSet.has(param.key),
     );
     const visibleParameters = applyModelAwareDefaults(
-      parameters,
+      parameters.map((param) => (overriddenParamsMap[param.key] as SettingDefinition) ?? param),
       overriddenEndpointKey,
       model,
       endpointsConfig?.[provider ?? '']?.responsesApiRouting,
-    ).map((param) => (overriddenParamsMap[param.key] as SettingDefinition) ?? param);
+      conversation?.reasoning_effort,
+    );
     return { parameters, visibleParameters };
-  }, [endpointType, endpointsConfig, model, provider, startupConfig]);
+  }, [
+    endpointType,
+    endpointsConfig,
+    model,
+    provider,
+    startupConfig,
+    conversation?.reasoning_effort,
+  ]);
 
   useEffect(() => {
     if (!parameters) {

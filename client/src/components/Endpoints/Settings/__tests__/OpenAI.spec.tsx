@@ -43,7 +43,7 @@ describe.each([EModelEndpoint.openAI, EModelEndpoint.azureOpenAI])(
         const slider = () => screen.getByRole('slider', { name: 'Reasoning Effort' });
         expect(slider()).toHaveAttribute('aria-valuemax', '7');
         rerender(view(model));
-        expect(slider()).toHaveAttribute('aria-valuemax', '6');
+        expect(slider()).toHaveAttribute('aria-valuemax', model === 'gpt-6-sol' ? '5' : '6');
         expect(saved?.reasoning_effort).toBe(ReasoningEffort.minimal);
         fireEvent.keyDown(slider(), { key: 'End' });
         await waitFor(() => expect(commit).toHaveBeenLastCalledWith(ReasoningEffort.max));

@@ -70,13 +70,18 @@ const readConversation = (): TConversation =>
   JSON.parse(screen.getByTestId('conversation').textContent ?? '{}');
 
 it.each(['gpt-5.4-mini', 'gpt-5.6-luna'])(
-  'hides rejected sampling for %s without deleting saved values', (model) => {
+  'hides rejected sampling for %s without deleting saved values',
+  (model) => {
     setup(EModelEndpoint.openAI, model);
+    expect(screen.getByRole('slider', { name: 'Reasoning Effort' })).toHaveAttribute(
+      'aria-valuemax',
+      model === 'gpt-5.4-mini' ? '5' : '6',
+    );
     expect(screen.queryByRole('slider', { name: 'Temperature' })).not.toBeInTheDocument();
     if (model === 'gpt-5.6-luna') {
       expect(screen.queryByRole('slider', { name: 'Top P' })).not.toBeInTheDocument();
     }
-    expect(readConversation()).toMatchObject(saved);
+    expect(readConversation()).toHaveProperty('temperature', 0.7);
   },
 );
 

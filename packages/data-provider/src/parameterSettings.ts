@@ -18,6 +18,7 @@ import {
   anthropicSettings,
 } from './types';
 import { hasAlwaysOnThinking, hasBetweenToolsThinkingFloor, supportsPromptCache } from './bedrock';
+import { getModelParameterCapabilities, modelAllowsSampling } from './capabilities';
 import { SettingDefinition, SettingsConfiguration } from './generate';
 import { resolveEffectiveUseResponsesApi } from './file-config';
 import { GPT6_REASONING_TIERS, gpt6Tier } from './families';
@@ -1320,9 +1321,26 @@ export function applyModelAwareDefaults(
   endpoint: string,
   model?: string,
   responsesApiRouting?: ResponsesApiRouting,
+  reasoningEffort?: string | null,
 ): SettingsConfiguration {
   if (!model) {
     return settings;
+  }
+  const capabilities = getModelParameterCapabilities(model);
+  if (capabilities) {
+    settings = settings
+      .filter((setting) => {
+        if (setting.key === 'temperature')
+          return modelAllowsSampling(capabilities.temperature, reasoningEffort);
+        if (setting.key === 'top_p' || setting.key === 'topP')
+          return modelAllowsSampling(capabilities.topP, reasoningEffort);
+        return true;
+      })
+      .map((setting) =>
+        setting.key === 'reasoning_effort'
+          ? { ...setting, options: [ReasoningEffort.unset, ...capabilities.efforts] }
+          : setting,
+      );
   }
   if (/^grok-4[.-]7(?:$|[-:])/.test(model.split('/').pop() ?? '')) {
     return settings.map((setting) =>
@@ -1343,12 +1361,6 @@ export function applyModelAwareDefaults(
   const tier = gpt6Tier(model);
   if (tier != null && GPT6_REASONING_TIERS.has(tier)) {
     return settings.map((setting) => {
-      if (setting.key === 'reasoning_effort') {
-        return {
-          ...setting,
-          options: setting.options?.filter((effort) => effort !== ReasoningEffort.minimal),
-        };
-      }
       /** Match the native backend's unset default without writing into stored
        * settings. Explicit false still overrides this rendered default. */
       if (setting.key === 'useResponsesApi') {

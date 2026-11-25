@@ -2,14 +2,69 @@ import { agentParamSettings, EModelEndpoint } from 'librechat-data-provider';
 import type { AgentModelParameters } from 'librechat-data-provider';
 import { pruneAgentModelParameters, resolveAgentParameterSettings } from '../parameters';
 
+it('does not let custom parameter definitions reintroduce rejected effort options', () => {
+  const settings = resolveAgentParameterSettings({
+    model: 'gpt-5.4-mini',
+    provider: 'custom-openai',
+    webSearchAllowed: true,
+    endpointsConfig: {
+      'custom-openai': {
+        order: 0,
+        type: EModelEndpoint.custom,
+        customParams: {
+          paramDefinitions: [
+            { key: 'reasoning_effort', type: 'enum', options: ['', 'minimal', 'max'] },
+          ],
+        },
+      },
+    },
+  });
+  expect(
+    settings.visibleParameters.find((param) => param.key === 'reasoning_effort')?.options,
+  ).toEqual(['', 'none', 'low', 'medium', 'high', 'xhigh']);
+});
+
+it.each(['none', 'high'])(
+  'applies conditional sampling to builder effort %s',
+  (reasoningEffort) => {
+    const settings = resolveAgentParameterSettings({
+      model: 'gpt-5.4',
+      provider: 'openAI',
+      reasoningEffort,
+      webSearchAllowed: true,
+    });
+    expect(settings.visibleParameters.some((param) => param.key === 'temperature')).toBe(
+      reasoningEffort === 'none',
+    );
+  },
+);
+
 it.each(['gpt-5.4-mini', 'gpt-5.6-luna'])('filters builder capabilities for %s', (model) => {
-  const settings = resolveAgentParameterSettings({ model, provider: 'openAI', webSearchAllowed: true });
-  const efforts = settings.visibleParameters.find((param) => param.key === 'reasoning_effort')?.options;
+  const settings = resolveAgentParameterSettings({
+    model,
+    provider: 'openAI',
+    webSearchAllowed: true,
+  });
+  const efforts = settings.visibleParameters.find(
+    (param) => param.key === 'reasoning_effort',
+  )?.options;
   expect(efforts).not.toContain('minimal');
   if (model === 'gpt-5.4-mini') expect(efforts).not.toContain('max');
   expect(settings.visibleParameters.some((param) => param.key === 'temperature')).toBe(false);
-  expect(settings.visibleParameters.some((param) => param.key === 'top_p')).toBe(model === 'gpt-5.4-mini');
-  const stored = { model, temperature: 0.7, reasoning_effort: 'minimal' } as AgentModelParameters;
+  expect(settings.visibleParameters.some((param) => param.key === 'top_p')).toBe(
+    model === 'gpt-5.4-mini',
+  );
+  const stored = {
+    model,
+    temperature: 0.7,
+    reasoning_effort: 'minimal',
+    maxContextTokens: null,
+    max_context_tokens: null,
+    max_output_tokens: null,
+    top_p: null,
+    frequency_penalty: null,
+    presence_penalty: null,
+  };
   expect(pruneAgentModelParameters(stored, settings)).toEqual(stored);
 });
 
