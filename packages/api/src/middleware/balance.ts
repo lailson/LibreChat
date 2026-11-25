@@ -10,7 +10,7 @@ import type {
 import type { NextFunction, Request as ServerRequest, Response as ServerResponse } from 'express';
 import type { BalanceUpdateFields } from '~/types';
 import { resolveWeeklyLimit } from '~/balance/weekly';
-import { getServerBalanceConfig } from '~/app/config';
+import { getBalanceConfig } from '~/app/config';
 
 export interface BalanceMiddlewareOptions {
   findBalanceGroupNames: (memberId: string, tenantId?: string) => Promise<string[]>;
@@ -150,7 +150,7 @@ export function createSetBalanceConfig({
         userId: user?.id,
         tenantId: user?.tenantId,
       });
-      const balanceConfig = getServerBalanceConfig(appConfig);
+      const balanceConfig = getBalanceConfig(appConfig);
       balanceLocals.balanceConfigEnabled = balanceConfig?.enabled === true;
       if (!balanceConfig?.enabled) {
         return next();

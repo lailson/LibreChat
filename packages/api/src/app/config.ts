@@ -17,9 +17,7 @@ import { isEnabled } from '~/utils';
 /**
  * Retrieves the full server balance configuration, including weekly policy.
  * */
-export function getServerBalanceConfig(
-  appConfig?: AppConfig,
-): Partial<TCustomConfig['balance']> | null {
+export function getBalanceConfig(appConfig?: AppConfig): Partial<TCustomConfig['balance']> | null {
   const isLegacyEnabled = isEnabled(process.env.CHECK_BALANCE);
   const startBalance = process.env.START_BALANCE;
   /** @type {} */
@@ -34,14 +32,14 @@ export function getServerBalanceConfig(
 }
 
 /** Public balance settings used by the startup response; policy and audit settings stay server-only. */
-export function getBalanceConfig(
+export function getPublicBalanceConfig(
   appConfig?: AppConfig,
 ): Omit<NonNullable<TCustomConfig['balance']>, 'weekly' | 'auditReconcile'> {
   const {
     weekly: _weekly,
     auditReconcile: _auditReconcile,
     ...balance
-  } = getServerBalanceConfig(appConfig) ?? {};
+  } = getBalanceConfig(appConfig) ?? {};
   return balance;
 }
 
