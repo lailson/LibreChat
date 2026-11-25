@@ -25,6 +25,15 @@ import { createTerminalRunErrorObserver } from './failures/terminal';
 import { OboTokenResolutionError } from '~/mcp/oauth/obo';
 import { OpenIDReauthRequiredError } from '~/utils/oidc';
 
+describe('Responses-required provider failure', () => {
+  it.each([true, false])('never discloses provider text with protection %s', (protectedContent) => {
+    const error = Object.assign(new Error('400 Function tools with reasoning_effort are not supported for gpt-new in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to none'), { status: 400 });
+    expect(getUserFacingProviderError(error, protectedContent)).toBe(
+      JSON.stringify({ type: 'responses_api_required' }),
+    );
+  });
+});
+
 describe('isFatalAgentInitializationError', () => {
   it.each([
     new OpenIDReauthRequiredError('Please sign in again'),

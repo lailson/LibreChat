@@ -4786,6 +4786,41 @@ describe('initializeAgent — provider-native web search role gate', () => {
   });
 });
 
+describe('initializeAgent Responses requirement', () => {
+  it.each([
+    ['gpt-5.6-luna', ['function_tool'], 'medium', true],
+    ['gpt-6-astra', ['function_tool'], undefined, true],
+    ['gpt-5.4-mini', ['function_tool'], 'medium', false],
+    ['gpt-5.6-luna', [], 'medium', false],
+    ['gpt-5.6-luna', ['function_tool'], 'none', false],
+  ] as const)('routes %s with tools %j and reasoning %s', async (model, tools, reasoning, expected) => {
+    const { agent, req, res, loadTools, db } = createMocks({ model });
+    agent.tools = [...tools];
+    agent.model_parameters = { model, useResponsesApi: false, reasoning_effort: reasoning };
+    req.config = {
+      modelSpecs: {
+        list: ['gpt-5.6-luna', 'gpt-6-astra'].map((name) => ({
+          name,
+          label: name,
+          preset: { endpoint: 'openAI', model: name, useResponsesApi: true },
+        })),
+      },
+    } as ServerRequest['config'];
+    mockExtractLibreChatParams.mockReturnValue({ modelOptions: agent.model_parameters });
+    mockGetProviderConfig.mockReturnValue({
+      overrideProvider: Providers.OPENAI,
+      getOptions: jest.fn(async ({ model_parameters }) => ({ llmConfig: { ...model_parameters } })),
+    });
+    const result = await initializeAgent({
+      req, res, agent, loadTools,
+      allowedProviders: new Set([agent.provider]),
+      isInitialAgent: true,
+    }, db);
+    expect(result.model_parameters?.useResponsesApi).toBe(expected);
+    expect(result.deliveryRouting.useResponsesApi).toBe(expected);
+  });
+});
+
 describe('initializeAgent tool-routed text fallback', () => {
   beforeEach(() => {
     jest.clearAllMocks();
