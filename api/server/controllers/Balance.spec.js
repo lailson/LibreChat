@@ -48,8 +48,8 @@ describe('balanceController', () => {
 
     expect(findBalanceByUser).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(200);
+    /** The response is an explicit projection (task #525 F3): ids and stored fields stay server-side. */
     expect(res.json).toHaveBeenCalledWith({
-      user: 'user-1',
       tokenCredits: 100,
       autoRefillEnabled: false,
     });
