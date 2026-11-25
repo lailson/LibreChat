@@ -10,6 +10,8 @@ import type { IAdminBalanceOpMarker } from './adminBalanceOperation';
 export type { WeeklyBar } from 'librechat-data-provider';
 
 export interface WeeklyReset {
+  applied?: boolean;
+  ledgerRecorded?: boolean;
   operationId?: string;
   transactionId?: Types.ObjectId;
   at: Date;
@@ -59,6 +61,7 @@ export interface IBalance extends Document {
   pendingRefill?: IBalancePendingRefill;
   adminOps?: IAdminBalanceOpMarker[];
   weekly?: WeeklyUsage;
+  pendingWeeklyResets?: WeeklyReset[];
   weeklyLimit?: TWeeklyLimit;
 }
 
@@ -96,6 +99,7 @@ export interface BalanceReservationRenewal {
 }
 
 export interface BalanceReservationRelease {
+  bar?: WeeklyBar;
   user: string;
   reservationId: string;
   /** The amount that was reserved */
@@ -111,11 +115,15 @@ export interface BalanceReservationResult {
 }
 
 export interface WeeklyCharge {
-  bar?: WeeklyBar;
   windowStart?: Date;
   policy: TWeeklyBalanceConfig;
   model?: string;
   reservationId?: string;
+}
+
+export interface WeeklyDebit {
+  amount: number;
+  weekly: WeeklyCharge;
 }
 
 export interface WeeklyResetRequest {
@@ -123,8 +131,6 @@ export interface WeeklyResetRequest {
   bar: WeeklyBar | 'both';
   reason: string;
   actor: string;
-  weekly: TWeeklyBalanceConfig;
-  windowStart: Date;
   operationId: string;
 }
 
@@ -132,5 +138,12 @@ export type WeeklyResetResult =
   | { ok: true }
   | {
       ok: false;
-      error: { code: 'weekly_disabled' | 'weekly_window_changed' | 'weekly_reset_limit' };
+      error: {
+        code:
+          | 'weekly_disabled'
+          | 'weekly_window_changed'
+          | 'weekly_reset_limit'
+          | 'USER_NOT_FOUND'
+          | 'OPERATION_CONFLICT';
+      };
     };

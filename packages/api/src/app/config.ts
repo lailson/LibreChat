@@ -17,10 +17,7 @@ import { isEnabled } from '~/utils';
 /**
  * Retrieves the full server balance configuration, including weekly policy.
  * */
-export function getBalanceConfig(
-  appConfig?: AppConfig,
-  billing?: BalanceConfig | null,
-): BalanceConfig | null {
+export function getBalanceConfig(appConfig?: AppConfig): BalanceConfig | null {
   const isLegacyEnabled = isEnabled(process.env.CHECK_BALANCE);
   const startBalance = process.env.START_BALANCE;
   /** @type {} */
@@ -34,13 +31,6 @@ export function getBalanceConfig(
   return {
     ...config,
     ...appConfig.balance,
-    ...(billing?.weekly?.enabled
-      ? {
-          reservationId: billing.reservationId,
-          weeklyWindowStart: billing.weeklyWindowStart,
-          weeklyBar: billing.weeklyBar,
-        }
-      : {}),
   };
 }
 

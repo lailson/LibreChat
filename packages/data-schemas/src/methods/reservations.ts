@@ -3,7 +3,9 @@ import type { IBalanceReservation, IBalance } from '~/types';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
 import logger from '~/config/winston';
 
-export type Held = Pick<IBalanceReservation, 'id' | 'amount' | 'weekly'>;
+export type Held = Pick<IBalanceReservation, 'id' | 'amount' | 'weekly'> & {
+  bar?: 'general' | 'premium';
+};
 
 /**
  * Where `reservedCredits` cannot cover `amount`: missing, or a number below it (the counter
@@ -54,7 +56,7 @@ export async function removeReservations(
   expiredBy?: Date,
 ): Promise<void> {
   for (const requested of reservations) {
-    if (expiredBy && !requested.weekly) {
+    if (!requested.weekly && !requested.bar) {
       continue;
     }
     for (let attempt = 0; attempt < 20; attempt++) {
@@ -76,8 +78,20 @@ export async function removeReservations(
       const result = await Balance.updateOne(
         {
           _id: record._id,
-          reservations: record.reservations,
-          weekly: record.weekly ?? null,
+          reservations: {
+            $elemMatch: {
+              id: held.id,
+              amount: held.amount,
+              'weekly.amount': held.weekly.amount,
+              'weekly.bar': held.weekly.bar,
+              'weekly.windowStart': held.weekly.windowStart,
+              ...(expiredBy ? { expiresAt: { $lte: expiredBy } } : {}),
+            },
+          },
+          'weekly.windowStart': record.weekly?.windowStart ?? null,
+          ...(current
+            ? { [`weekly.reserved.${held.weekly.bar}`]: record.weekly?.reserved[held.weekly.bar] }
+            : {}),
           reservedCredits: record.reservedCredits ?? null,
         },
         {
@@ -104,6 +118,10 @@ export async function removeReservations(
       const delay = Math.min(10 * 2 ** attempt, 500);
       await new Promise((resolve) => setTimeout(resolve, delay + Math.random() * delay));
     }
+  }
+  reservations = reservations.filter((held) => !held.weekly && !held.bar);
+  if (!reservations.length) {
+    return;
   }
   const expiry = expiredBy ? { expiresAt: { $lte: expiredBy } } : {};
   const holding = ({ id, amount }: Held) => ({

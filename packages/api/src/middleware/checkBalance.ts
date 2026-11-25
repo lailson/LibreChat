@@ -13,6 +13,7 @@ import type {
   BalanceReservationResult,
   IBalanceUpdate,
   BalanceConfig,
+  WeeklyCharge,
 } from '@librechat/data-schemas';
 import type { Response } from 'express';
 import type { ServerRequest } from '~/types/http';
@@ -56,25 +57,15 @@ export interface BalanceReservation {
   release: () => Promise<void>;
 }
 
-/** Carries the admitted window through deferred usage without changing shared application config. */
-export function reservedBalanceConfig(
+/** Request identity travels as billing input, never as configuration or request mutation. */
+export function weeklyChargeContext(
   config: BalanceConfig | null | undefined,
   reservation?: BalanceReservation,
-  host?: { billingBalanceConfig?: BalanceConfig },
-): BalanceConfig | null | undefined {
-  if (!config?.weekly?.enabled || !reservation) {
-    return config;
-  }
-  const scoped = {
-    ...config,
-    reservationId: reservation.reservationId,
-    weeklyWindowStart: reservation.windowStart,
-    weeklyBar: reservation.bar,
-  };
-  if (host) {
-    host.billingBalanceConfig = scoped;
-  }
-  return scoped;
+): WeeklyCharge | undefined {
+  const policy = resolveWeeklyPolicy(config?.weekly);
+  return policy
+    ? { policy, reservationId: reservation?.reservationId, windowStart: reservation?.windowStart }
+    : undefined;
 }
 
 /** Legacy Assistants only record a ledger; enable their settlement for the opt-in policy. */
@@ -161,7 +152,15 @@ function holdReservation(
     amount,
     ttlMs,
     expiresAt,
-  }: { user: string; reservationId: string; amount: number; ttlMs: number; expiresAt: Date },
+    bar,
+  }: {
+    bar?: 'general' | 'premium';
+    user: string;
+    reservationId: string;
+    amount: number;
+    ttlMs: number;
+    expiresAt: Date;
+  },
   deps: Pick<CheckBalanceDeps, 'renewBalanceReservation' | 'releaseBalanceReservation'>,
 ): BalanceReservation {
   const retryEveryMs = Math.min(ttlMs / 20, 5_000);
@@ -197,7 +196,7 @@ function holdReservation(
     release: () => {
       clearTimeout(timer);
       released ??= deps
-        .releaseBalanceReservation({ user, reservationId, amount })
+        .releaseBalanceReservation({ user, reservationId, amount, ...(bar ? { bar } : {}) })
         .catch((error) => {
           logger.error('[Balance.check] Failed to release balance reservation', { user, error });
         });
@@ -296,7 +295,10 @@ export async function checkBalance(
 
   if (result?.reserved) {
     return {
-      ...holdReservation({ user, reservationId, amount: tokenCost, ttlMs, expiresAt }, deps),
+      ...holdReservation(
+        { user, reservationId, amount: tokenCost, ttlMs, expiresAt, bar: result.bar },
+        deps,
+      ),
       reservationId,
       windowStart: result.windowStart,
       bar: result.bar,

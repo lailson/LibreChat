@@ -11,24 +11,28 @@ const weeklyLimitSchema = new Schema(
   { _id: false },
 );
 
+const weeklyResetSchema = new Schema<t.WeeklyReset>(
+  {
+    applied: Boolean,
+    ledgerRecorded: Boolean,
+    operationId: String,
+    transactionId: Schema.Types.ObjectId,
+    at: { type: Date, required: true },
+    actor: { type: String, required: true },
+    reason: { type: String, required: true },
+    bar: { type: String, enum: ['general', 'premium', 'both'], required: true },
+    windowStart: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
 const weeklySchema = new Schema<t.WeeklyUsage>(
   {
     windowStart: { type: Date, required: true },
     used: { type: weeklyLimitSchema, required: true },
     reserved: { type: weeklyLimitSchema, required: true },
     resets: {
-      type: [
-        {
-          _id: false,
-          operationId: String,
-          transactionId: Schema.Types.ObjectId,
-          at: { type: Date, required: true },
-          actor: { type: String, required: true },
-          reason: { type: String, required: true },
-          bar: { type: String, enum: ['general', 'premium', 'both'], required: true },
-          windowStart: { type: Date, required: true },
-        },
-      ],
+      type: [weeklyResetSchema],
       default: [],
     },
   },
@@ -47,6 +51,7 @@ const balanceSchema: Schema<t.IBalance> = new Schema<t.IBalance>({
     type: Number,
     default: 0,
   },
+  pendingWeeklyResets: { type: [weeklyResetSchema], default: undefined, select: false },
   weeklyLimit: { type: weeklyLimitSchema, default: undefined },
   // Includes admin audit details; future balance responses must explicitly project public usage.
   weekly: { type: weeklySchema, default: undefined, select: false },

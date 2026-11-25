@@ -12,6 +12,7 @@ import type { BalanceReservation, CheckBalanceDeps } from './checkBalance';
 import type { ServerRequest } from '~/types/http';
 import {
   checkBalance,
+  weeklyChargeContext,
   InsufficientBalanceError,
   createBalanceReservations,
   withBalanceReservations,
@@ -588,4 +589,22 @@ describe('checkBalance', () => {
       expect(stored?.reservedCredits).toBe(800);
     });
   });
+});
+
+test('weekly billing context inherits identity and window without changing configuration', () => {
+  const config = Object.freeze({
+    enabled: true,
+    weekly: { enabled: true, general: 100, premium: 50 },
+  });
+  const windowStart = new Date('2026-11-21T03:00:00Z');
+  const context = weeklyChargeContext(config, {
+    reservationId: 'origin',
+    windowStart,
+    bar: 'premium',
+    release: async () => undefined,
+  });
+  expect(context).toMatchObject({ reservationId: 'origin', windowStart });
+  expect(context).not.toHaveProperty('bar');
+  expect(config).not.toHaveProperty('reservationId');
+  expect(config).not.toHaveProperty('weeklyWindowStart');
 });

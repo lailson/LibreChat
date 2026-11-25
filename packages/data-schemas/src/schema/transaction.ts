@@ -17,6 +17,7 @@ export interface ITransaction extends Document {
    */
   tokenType: 'prompt' | 'completion' | 'credits' | 'search' | 'weekly-reset';
   weeklyReset?: {
+    applied?: boolean;
     actor: string;
     reason: string;
     bar: string;
@@ -83,7 +84,14 @@ const transactionSchema: Schema<ITransaction> = new Schema(
     tokenValue: Number,
     weeklyReset: {
       type: new Schema(
-        { actor: String, reason: String, bar: String, windowStart: Date, operationId: String },
+        {
+          applied: Boolean,
+          actor: String,
+          reason: String,
+          bar: String,
+          windowStart: Date,
+          operationId: String,
+        },
         { _id: false },
       ),
       default: undefined,

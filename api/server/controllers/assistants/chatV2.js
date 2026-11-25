@@ -5,7 +5,7 @@ const {
   sendEvent,
   countTokens,
   checkBalance,
-  reservedBalanceConfig,
+  weeklyChargeContext,
   weeklySettlementConfig,
   createBalanceReservations,
   getBalanceConfig,
@@ -65,7 +65,8 @@ const { getOpenAIClient } = require('./helpers');
  */
 const chatV2 = async (req, res) => {
   const appConfig = req.config;
-  let balanceConfig = getBalanceConfig(appConfig);
+  const balanceConfig = getBalanceConfig(appConfig);
+  let weeklyCharge;
 
   /** @type {{files: MongoFile[]}} */
   const {
@@ -199,7 +200,7 @@ const chatV2 = async (req, res) => {
           balanceConfig,
         },
       );
-      balanceConfig = reservedBalanceConfig(balanceConfig, reservation, req);
+      weeklyCharge = weeklyChargeContext(balanceConfig, reservation);
       return reservation;
     };
 
@@ -473,6 +474,7 @@ const chatV2 = async (req, res) => {
       const allConfig = appConfig.endpoints?.all;
 
       const streamRunManager = new StreamRunManager({
+        weeklyCharge,
         req,
         res,
         openai,
@@ -587,6 +589,7 @@ const chatV2 = async (req, res) => {
           conversationId,
           transactions: getTransactionsConfig(req.config),
           balance: weeklySettlementConfig(balanceConfig),
+          weekly: weeklyCharge,
         });
       }
     } else {
@@ -597,6 +600,7 @@ const chatV2 = async (req, res) => {
         conversationId,
         transactions: getTransactionsConfig(req.config),
         balance: weeklySettlementConfig(balanceConfig),
+        weekly: weeklyCharge,
       });
     }
   } catch (error) {

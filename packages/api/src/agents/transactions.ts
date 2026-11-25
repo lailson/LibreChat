@@ -1,6 +1,11 @@
 import { CANCEL_RATE } from '@librechat/data-schemas';
 import { resolveWeeklyPolicy } from 'librechat-data-provider';
-import type { TransactionData, BalanceConfig, WeeklyCharge } from '@librechat/data-schemas';
+import type {
+  TransactionData,
+  BalanceConfig,
+  WeeklyCharge,
+  WeeklyDebit,
+} from '@librechat/data-schemas';
 import type { TTransactionsConfig } from 'librechat-data-provider';
 import type { EndpointTokenConfig } from '~/types/tokens';
 
@@ -38,6 +43,7 @@ interface BaseTxData {
   conversationId: string;
   endpointTokenConfig?: EndpointTokenConfig;
   balance?: BalanceConfig | null;
+  weekly?: WeeklyCharge;
   transactions?: Partial<TTransactionsConfig>;
 }
 
@@ -61,6 +67,7 @@ export interface PreparedEntry {
   doc: TransactionData;
   tokenValue: number;
   balance?: BalanceConfig | null;
+  weekly?: WeeklyCharge;
 }
 
 export interface TokenUsage {
@@ -86,6 +93,7 @@ export interface TxMetadata {
   messageId?: string;
   conversationId: string;
   balance?: BalanceConfig | null;
+  weekly?: WeeklyCharge;
   transactions?: Partial<TTransactionsConfig>;
   endpointTokenConfig?: EndpointTokenConfig;
 }
@@ -96,6 +104,7 @@ export interface BulkWriteDeps {
     user: string;
     incrementValue: number;
     weekly?: WeeklyCharge;
+    weeklyCharges?: WeeklyDebit[];
   }) => Promise<unknown>;
 }
 
@@ -196,11 +205,12 @@ function calculateStructuredTokenValue(
 function prepareStandardTx(
   _txData: StandardTxData & {
     balance?: BalanceConfig | null;
+    weekly?: WeeklyCharge;
     transactions?: Partial<TTransactionsConfig>;
   },
   pricing: PricingFns,
 ): PreparedEntry | null {
-  const { balance, transactions, ...txData } = _txData;
+  const { balance, transactions, weekly, ...txData } = _txData;
   if (txData.rawAmount != null && isNaN(txData.rawAmount)) {
     return null;
   }
@@ -213,17 +223,19 @@ function prepareStandardTx(
     doc: { ...txData, tokenValue, rate },
     tokenValue,
     balance,
+    weekly,
   };
 }
 
 function prepareStructuredTx(
   _txData: StructuredTxData & {
     balance?: BalanceConfig | null;
+    weekly?: WeeklyCharge;
     transactions?: Partial<TTransactionsConfig>;
   },
   pricing: PricingFns,
 ): PreparedEntry | null {
-  const { balance, transactions, ...txData } = _txData;
+  const { balance, transactions, weekly, ...txData } = _txData;
   if (transactions?.enabled === false) {
     return null;
   }
@@ -242,6 +254,7 @@ function prepareStructuredTx(
     },
     tokenValue,
     balance,
+    weekly,
   };
 }
 
@@ -350,15 +363,10 @@ export async function bulkWriteTransactions(
   let totalTokenValue = 0;
   let balanceEnabled = false;
   const weeklyCharges = new Map<string, { incrementValue: number; weekly: WeeklyCharge }>();
-  const plainDocs = docs.map(({ doc, tokenValue, balance }) => {
+  const plainDocs = docs.map(({ doc, tokenValue, balance, weekly }) => {
     const policy = resolveWeeklyPolicy(balance?.weekly);
     if (balance?.enabled && policy) {
-      const key = JSON.stringify([
-        balance.weeklyBar ?? doc.model,
-        balance.reservationId,
-        balance.weeklyWindowStart,
-        balance.weeklyBar,
-      ]);
+      const key = JSON.stringify([doc.model, weekly?.reservationId, weekly?.windowStart]);
       const prior = weeklyCharges.get(key);
       if (prior) {
         prior.incrementValue += tokenValue;
@@ -368,9 +376,8 @@ export async function bulkWriteTransactions(
           weekly: {
             policy,
             model: doc.model,
-            reservationId: balance.reservationId,
-            windowStart: balance.weeklyWindowStart,
-            bar: balance.weeklyBar,
+            reservationId: weekly?.reservationId,
+            windowStart: weekly?.windowStart,
           },
         });
       }
@@ -384,9 +391,16 @@ export async function bulkWriteTransactions(
   if (balanceEnabled) {
     await dbOps.updateBalance({ user, incrementValue: totalTokenValue });
   }
-  await Promise.all(
-    Array.from(weeklyCharges.values(), (charge) => dbOps.updateBalance({ user, ...charge })),
-  );
+  if (weeklyCharges.size) {
+    await dbOps.updateBalance({
+      user,
+      incrementValue: 0,
+      weeklyCharges: Array.from(weeklyCharges.values(), ({ incrementValue, weekly }) => ({
+        amount: -incrementValue,
+        weekly,
+      })),
+    });
+  }
 
   await dbOps.insertMany(plainDocs);
 }
@@ -416,7 +430,7 @@ export function prepareFixedSpend(
   txData: TxMetadata,
   { amount }: FixedSpend,
 ): PreparedEntry | null {
-  const { balance, transactions, ...base } = txData;
+  const { balance, transactions, weekly, ...base } = txData;
   if (transactions?.enabled === false) {
     return null;
   }
@@ -432,5 +446,5 @@ export function prepareFixedSpend(
     rate: 1,
     tokenValue: rawAmount,
   };
-  return { doc, tokenValue: rawAmount, balance };
+  return { doc, tokenValue: rawAmount, balance, weekly };
 }

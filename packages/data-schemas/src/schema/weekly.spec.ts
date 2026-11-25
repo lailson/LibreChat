@@ -99,6 +99,7 @@ test('retains legacy reservation amounts independently of weekly reservations', 
     user: user.toString(),
     reservationId: 'request',
     amount: 3,
+    bar: 'premium',
   });
   const released = await Balance.findOne({ user }).select('+reservedCredits +reservations').lean();
   expect(released?.reservedCredits).toBe(0);

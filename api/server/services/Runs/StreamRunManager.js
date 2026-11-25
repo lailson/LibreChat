@@ -68,6 +68,7 @@ class StreamRunManager {
     this.attachedFileIds = fields.attachedFileIds;
     /** @type {undefined | Promise<ChatCompletion>} */
     this.visionPromise = fields.visionPromise;
+    this.weeklyCharge = fields.weeklyCharge;
     /** @type {number} */
     this.streamRate = fields.streamRate ?? Constants.DEFAULT_STREAM_RATE;
 

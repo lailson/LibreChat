@@ -5,7 +5,7 @@ const {
   sendEvent,
   countTokens,
   checkBalance,
-  reservedBalanceConfig,
+  weeklyChargeContext,
   weeklySettlementConfig,
   createBalanceReservations,
   getBalanceConfig,
@@ -72,7 +72,8 @@ const { getOpenAIClient } = require('./helpers');
  */
 const chatV1 = async (req, res) => {
   const appConfig = req.config;
-  let balanceConfig = getBalanceConfig(appConfig);
+  const balanceConfig = getBalanceConfig(appConfig);
+  let weeklyCharge;
 
   const {
     text,
@@ -204,6 +205,7 @@ const chatV1 = async (req, res) => {
         conversationId,
         transactions: getTransactionsConfig(req.config),
         balance: weeklySettlementConfig(balanceConfig),
+        weekly: weeklyCharge,
       });
     } catch (error) {
       logger.error('[/assistants/chat/] Error fetching or processing run', error);
@@ -329,7 +331,7 @@ const chatV1 = async (req, res) => {
           balanceConfig,
         },
       );
-      balanceConfig = reservedBalanceConfig(balanceConfig, reservation, req);
+      weeklyCharge = weeklyChargeContext(balanceConfig, reservation);
       return reservation;
     };
 
@@ -600,6 +602,7 @@ const chatV1 = async (req, res) => {
         body.model = openai._options.model;
         openai.attachedFileIds = attachedFileIds;
         openai.visionPromise = visionPromise;
+        openai.weeklyCharge = weeklyCharge;
         if (retry) {
           response = await runAssistant({
             openai,
@@ -639,6 +642,7 @@ const chatV1 = async (req, res) => {
       };
 
       const streamRunManager = new StreamRunManager({
+        weeklyCharge,
         req,
         res,
         openai,
@@ -750,6 +754,7 @@ const chatV1 = async (req, res) => {
           conversationId,
           transactions: getTransactionsConfig(req.config),
           balance: weeklySettlementConfig(balanceConfig),
+          weekly: weeklyCharge,
         });
       }
     } else {
@@ -760,6 +765,7 @@ const chatV1 = async (req, res) => {
         conversationId,
         transactions: getTransactionsConfig(req.config),
         balance: weeklySettlementConfig(balanceConfig),
+        weekly: weeklyCharge,
       });
     }
   } catch (error) {

@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import { balanceSchema, configSchema, weeklyBalanceSchema } from './config';
+import { resolveWeeklyPolicy } from './weekly';
 
 describe('weekly balance configuration', () => {
   test('leaves legacy configuration unchanged without the weekly key', () => {
@@ -51,4 +52,14 @@ test.each([{ enabled: true }, { enabled: true, general: 100 }, { enabled: true, 
 test('types disabled policy without forcing limit values', () => {
   const disabled: z.input<typeof weeklyBalanceSchema> = { enabled: false };
   expect(weeklyBalanceSchema.parse(disabled).enabled).toBe(false);
+});
+
+test('review: runtime policy uses schema defaults and preserves configured groups', () => {
+  const input = {
+    enabled: true,
+    general: 100,
+    premium: 50,
+    groups: { team: { general: 200, premium: 100 } },
+  };
+  expect(resolveWeeklyPolicy(input)).toEqual(weeklyBalanceSchema.parse(input));
 });

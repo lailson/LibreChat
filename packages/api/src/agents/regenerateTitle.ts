@@ -10,7 +10,7 @@ import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
 import type { RecordUsageDeps } from '~/agents/usage';
 import {
   checkBalance,
-  reservedBalanceConfig,
+  weeklyChargeContext,
   InsufficientBalanceError,
 } from '~/middleware/checkBalance';
 import { sanitizeTitle, DEFAULT_TITLE_FALLBACK } from '~/utils/sanitizeTitle';
@@ -241,7 +241,8 @@ export async function generateConversationTitle(
             context: 'title',
             model: cfg.model,
             endpointTokenConfig: cfg.endpointTokenConfig,
-            balance: reservedBalanceConfig(balanceConfig, reservation),
+            balance: balanceConfig,
+            weekly: weeklyChargeContext(balanceConfig, reservation),
             transactions: getTransactionsConfig(appConfig),
           },
         );

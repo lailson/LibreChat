@@ -1,5 +1,6 @@
 import { Cron } from 'croner';
 import type { TCustomConfig, TWeeklyBalanceConfig } from './config';
+import { weeklyBalanceSchema } from './config';
 
 /** Server config is already validated; fill optional input defaults for non-HTTP callers. */
 export function resolveWeeklyPolicy(
@@ -8,19 +9,7 @@ export function resolveWeeklyPolicy(
   if (!weekly?.enabled) {
     return undefined;
   }
-  return {
-    enabled: true,
-    general: weekly.general ?? 0,
-    premium: weekly.premium ?? 0,
-    reset: {
-      tz: weekly.reset?.tz ?? 'America/Fortaleza',
-      weekday: weekly.reset?.weekday ?? 6,
-      hour: weekly.reset?.hour ?? 0,
-    },
-    premiumModels: weekly.premiumModels ?? [],
-    groups: {},
-    maxResetsPerWeek: weekly.maxResetsPerWeek ?? 1,
-  };
+  return weeklyBalanceSchema.parse(weekly);
 }
 
 export type WeeklyBar = 'general' | 'premium';

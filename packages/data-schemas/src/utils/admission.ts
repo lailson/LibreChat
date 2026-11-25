@@ -69,21 +69,37 @@ export function balanceAdmission(
   const { tz, weekday, hour } = weekly.reset;
   const { windowStart } = weekWindow(now, tz, weekday, hour);
   const current = record.weekly?.windowStart.getTime() === windowStart.getTime();
-  const limit = record.weeklyLimit?.[bar] ?? weekly[bar] ?? 0;
-  const remaining = Math.max(
-    0,
-    limit -
-      (current ? (record.weekly?.used[bar] ?? 0) : 0) -
-      (current ? (record.weekly?.reserved[bar] ?? 0) : 0),
-  );
+  const { used, limit } = weeklyUsageView(record, weekly, now)[bar];
+  const remaining = Math.max(0, limit - used - (current ? (record.weekly?.reserved[bar] ?? 0) : 0));
   const available = remaining + (bar === 'general' ? extra : 0);
   const weeklyAmount = Math.min(Math.max(0, amount), remaining);
   return {
     available,
-    admitted: available > 0 && available >= amount,
+    admitted: available > 0,
     refillDue: false,
     weeklyAmount,
-    extraAmount: Math.max(0, amount - weeklyAmount),
+    extraAmount: bar === 'general' ? Math.min(extra, Math.max(0, amount - weeklyAmount)) : 0,
     windowStart,
   };
+}
+
+/** Public projection shared by admission and the balance UI; excludes reservation and reset audit data. */
+export function weeklyUsageView(
+  record: Pick<AdmissionRecord, 'weekly' | 'weeklyLimit'>,
+  policy: TWeeklyBalanceConfig,
+  now: Date = new Date(),
+): Record<WeeklyBar, { used: number; limit: number; pct: number; resetsAt: Date }> {
+  const { tz, weekday, hour } = policy.reset;
+  const { windowStart, resetsAt } = weekWindow(now, tz, weekday, hour);
+  const current = record.weekly?.windowStart.getTime() === windowStart.getTime();
+  const view = (bar: WeeklyBar) => {
+    const used = current ? (record.weekly?.used[bar] ?? 0) : 0;
+    const limit = record.weeklyLimit?.[bar] ?? policy[bar] ?? 0;
+    let pct = 0;
+    if (used > 0) {
+      pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 100;
+    }
+    return { used, limit, pct, resetsAt };
+  };
+  return { general: view('general'), premium: view('premium') };
 }

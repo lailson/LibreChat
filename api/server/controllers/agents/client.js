@@ -1248,7 +1248,7 @@ class AgentClient extends BaseClient {
       endpointTokenConfig: labelTokenConfig,
       /** The label ran elsewhere, so its config governs even when undefined. */
       crossEndpoint: sameEndpoint === false,
-      balance: getBalanceConfig(appConfig, this.billingBalanceConfig),
+      balance: getBalanceConfig(appConfig),
       transactions: getTransactionsConfig(appConfig),
       messageId: this.responseMessageId,
       /** Billed, but NOT the response's stream usage — see the parameter. */
@@ -1392,6 +1392,7 @@ class AgentClient extends BaseClient {
           signal,
           callbacks: [{ handleLLMEnd, ...capturePrompt }],
           configurable: {
+            weeklyCharge: this.weeklyCharge,
             thread_id: this.conversationId,
             user_id: this.user ?? this.options.req?.user?.id,
           },
@@ -1472,6 +1473,7 @@ class AgentClient extends BaseClient {
           signal,
           callbacks: [{ handleLLMEnd, ...capturePrompt }],
           configurable: {
+            weeklyCharge: this.weeklyCharge,
             thread_id: this.conversationId,
             user_id: this.user ?? this.options.req?.user?.id,
             requestBody: { parentMessageId: this.parentMessageId },
@@ -3796,6 +3798,7 @@ class AgentClient extends BaseClient {
         context,
         messageId: this.responseMessageId,
         balance,
+        weekly: this.weeklyCharge,
         transactions,
         endpointTokenConfig: overrideTokenConfig
           ? endpointTokenConfig
@@ -3957,7 +3960,7 @@ class AgentClient extends BaseClient {
           logger,
         }),
       },
-      { ...billing, balance, transactions },
+      { ...billing, balance, weekly: this.weeklyCharge, transactions },
     );
   }
 
@@ -4467,7 +4470,7 @@ class AgentClient extends BaseClient {
       ),
       onUpstreamModelError: createChatRateLimitReporter(appConfig, this.options),
     });
-    const balanceConfig = getBalanceConfig(appConfig, this.billingBalanceConfig);
+    const balanceConfig = getBalanceConfig(appConfig);
     const transactionsConfig = getTransactionsConfig(appConfig);
     try {
       if (!abortController) {
@@ -4559,6 +4562,7 @@ class AgentClient extends BaseClient {
       config = {
         runName: 'AgentRun',
         configurable: {
+          weeklyCharge: this.weeklyCharge,
           thread_id: this.conversationId,
           ...buildToolApprovalExecutionConfig(this.responseMessageId, this.jobCreatedAt),
           // LangGraph owns `checkpoint_ns` and resets it to '' at every root
@@ -5358,7 +5362,7 @@ class AgentClient extends BaseClient {
       ),
       onUpstreamModelError: createChatRateLimitReporter(appConfig, this.options),
     });
-    const balanceConfig = getBalanceConfig(appConfig, this.billingBalanceConfig);
+    const balanceConfig = getBalanceConfig(appConfig);
     const transactionsConfig = getTransactionsConfig(appConfig);
     try {
       if (!abortController) {
@@ -5384,6 +5388,7 @@ class AgentClient extends BaseClient {
       config = {
         runName: 'AgentRun',
         configurable: {
+          weeklyCharge: this.weeklyCharge,
           thread_id: this.conversationId,
           ...buildToolApprovalExecutionConfig(this.responseMessageId, this.jobCreatedAt),
           checkpoint_ns: '',
@@ -6062,6 +6067,7 @@ class AgentClient extends BaseClient {
             },
           ],
           configurable: {
+            weeklyCharge: this.weeklyCharge,
             thread_id: this.conversationId,
             user_id: this.user ?? req?.user?.id,
           },
@@ -6075,7 +6081,7 @@ class AgentClient extends BaseClient {
         titleConfig.provider ? { ...usage, provider: titleConfig.provider } : usage,
       );
 
-      const balanceConfig = getBalanceConfig(appConfig, this.billingBalanceConfig);
+      const balanceConfig = getBalanceConfig(appConfig);
       const transactionsConfig = getTransactionsConfig(appConfig);
       await this.recordCollectedUsage({
         collectedUsage,
@@ -6123,6 +6129,7 @@ class AgentClient extends BaseClient {
     model,
     usage,
     balance,
+    weekly,
     transactions,
     promptTokens,
     completionTokens,
@@ -6140,6 +6147,7 @@ class AgentClient extends BaseClient {
         txMetadata: {
           model,
           balance,
+          weekly,
           transactions,
           messageId: this.responseMessageId,
           conversationId: this.conversationId,

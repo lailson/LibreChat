@@ -65,6 +65,7 @@ const {
   SEARCH_WORKSPACE_TOOL_NAME,
   getTransactionsConfig,
   weeklySettlementConfig,
+  getBalanceConfig,
   checkToolRolePermission,
   resolveToolRolePermissions,
   applyChatFileSearchPolicy,
@@ -395,11 +396,12 @@ const processVisionRequest = async (client, currentAction) => {
   if (completion && completion.usage) {
     recordUsage({
       user: client.req.user.id,
-      model: client.req.body.model,
+      model: completion.model,
       conversationId: (client.responseMessage ?? client.finalMessage).conversationId,
       ...completion.usage,
       transactions: getTransactionsConfig(client.req.config),
-      balance: weeklySettlementConfig(client.req.billingBalanceConfig),
+      balance: weeklySettlementConfig(getBalanceConfig(client.req.config)),
+      weekly: client.weeklyCharge,
     });
   }
   const output = completion?.choices?.[0]?.message?.content ?? 'No image details found.';

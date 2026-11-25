@@ -1,5 +1,5 @@
 import type { TxData, TransactionResult } from './transaction';
-import type { BalanceConfig } from '~/types';
+import type { BalanceConfig, WeeklyCharge } from '~/types';
 import logger from '~/config/winston';
 
 /** Base transaction context passed by callers — does not include fields added internally */
@@ -10,6 +10,7 @@ export interface SpendTxData {
   context?: string;
   endpointTokenConfig?: Record<string, Record<string, number>> | null;
   balance?: BalanceConfig;
+  weekly?: WeeklyCharge;
   reservationId?: string;
   transactions?: { enabled?: boolean };
   valueKey?: string;

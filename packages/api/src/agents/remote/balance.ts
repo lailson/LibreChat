@@ -8,7 +8,7 @@ import type { EndpointTokenConfig } from '~/types/tokens';
 import type { RecordUsageDeps } from '~/agents/usage';
 import {
   checkBalance,
-  reservedBalanceConfig,
+  weeklyChargeContext,
   InsufficientBalanceError,
   createBalanceReservations,
 } from '~/middleware/checkBalance';
@@ -271,7 +271,8 @@ export function createAgentRunBilling({
   /** Registers a trailing write the execution's settlement waits for. */
   track: <T>(write: Promise<T>) => Promise<T>;
 }): AgentRunBilling {
-  let balance = getBalanceConfig(appConfig);
+  const balance = getBalanceConfig(appConfig);
+  let weekly = weeklyChargeContext(balance);
   const transactions = getTransactionsConfig(appConfig);
   const enabled = balance?.enabled === true;
   const reservations = createBalanceReservations();
@@ -322,6 +323,7 @@ export function createAgentRunBilling({
         context: resolveRunUsageContext(aborted),
         messageId: usage.messageId,
         balance,
+        weekly,
         transactions,
         model: usage.model,
         endpointTokenConfig: usage.endpointTokenConfig,
@@ -353,6 +355,7 @@ export function createAgentRunBilling({
           conversationId: usage.conversationId,
           messageId: usage.messageId,
           balance,
+          weekly,
           transactions,
           endpointTokenConfig: usage.endpointTokenConfig,
         },
@@ -435,7 +438,7 @@ export function createAgentRunBilling({
             },
           ),
         );
-        balance = reservedBalanceConfig(balance, reservation) ?? null;
+        weekly = weeklyChargeContext(balance, reservation);
       } catch (error) {
         if (error instanceof InsufficientBalanceError) {
           throw new AgentRunBalanceRefusal();
