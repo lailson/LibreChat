@@ -62,6 +62,111 @@ describe('createSetBalanceConfig', () => {
   });
 
   const mockNext: NextFunction = jest.fn();
+  describe('Weekly configuration', () => {
+    test.each([undefined, { enabled: false, general: 100, premium: 50 }])(
+      'does not change legacy balances or read groups when weekly is %j',
+      async (weekly) => {
+        const userId = new mongoose.Types.ObjectId();
+        await Balance.create({ user: userId, tokenCredits: 827000000 });
+        const before = await Balance.findOne({ user: userId }).lean();
+        const findBalanceGroupNames = jest.fn();
+        const upsert = jest.fn(upsertBalanceFields);
+        const middleware = createSetBalanceConfig({
+          getAppConfig: async () => ({
+            balance: { enabled: true, startBalance: 1000, ...(weekly ? { weekly } : {}) },
+          }),
+          findBalanceByUser,
+          upsertBalanceFields: upsert,
+          findBalanceGroupNames,
+        });
+        await middleware(
+          createMockRequest(userId) as ServerRequest,
+          createMockResponse() as ServerResponse,
+          mockNext,
+        );
+        expect(mockNext).toHaveBeenCalledWith();
+        expect(findBalanceGroupNames).not.toHaveBeenCalled();
+        expect(upsert).not.toHaveBeenCalled();
+        expect(await Balance.findOne({ user: userId }).lean()).toEqual(before);
+        expect(before).not.toHaveProperty('weekly');
+        expect(before).not.toHaveProperty('weeklyLimit');
+      },
+    );
+    test('persists only the resolved limits and does not reset or charge the balance', async () => {
+      const userId = new mongoose.Types.ObjectId();
+      await Balance.create({ user: userId, tokenCredits: 1000 });
+      const findBalanceGroupNames = jest.fn().mockResolvedValue(['engineering', 'research']);
+      const middleware = createSetBalanceConfig({
+        getAppConfig: async () => ({
+          balance: {
+            enabled: true,
+            startBalance: 1000,
+            weekly: {
+              enabled: true,
+              general: 100,
+              premium: 50,
+              groups: {
+                engineering: { general: 200, premium: 20 },
+                research: { general: 80, premium: 300 },
+              },
+            },
+          },
+        }),
+        findBalanceByUser,
+        upsertBalanceFields,
+        findBalanceGroupNames,
+      });
+      const req = createMockRequest(userId);
+      req.user = {
+        ...req.user,
+        idOnTheSource: 'external-member',
+        tenantId: 'tenant-a',
+      } as typeof req.user;
+      await middleware(req as ServerRequest, createMockResponse() as ServerResponse, mockNext);
+      expect(mockNext).toHaveBeenCalledWith();
+      expect(findBalanceGroupNames).toHaveBeenCalledWith('external-member', 'tenant-a');
+      const result = await Balance.findOne({ user: userId }).lean();
+      expect(result?.weeklyLimit).toEqual({ general: 200, premium: 300 });
+      expect(result?.tokenCredits).toBe(1000);
+      expect(result).not.toHaveProperty('weekly');
+    });
+  });
+  test.each(['USER', 'ADMIN'])(
+    'applies base weekly limits to %s without reading groups',
+    async (role) => {
+      const userId = new mongoose.Types.ObjectId();
+      const findBalanceGroupNames = jest.fn();
+      const upsert = jest.fn(upsertBalanceFields);
+      const getAppConfig = jest
+        .fn()
+        .mockResolvedValue({
+          balance: {
+            enabled: true,
+            startBalance: 1000,
+            weekly: { enabled: true, general: 100, premium: 50, groups: {} },
+          },
+        });
+      const middleware = createSetBalanceConfig({
+        getAppConfig,
+        findBalanceByUser,
+        upsertBalanceFields: upsert,
+        findBalanceGroupNames,
+      });
+      const req = createMockRequest(userId);
+      req.user = { ...req.user, role } as typeof req.user;
+      await middleware(req as ServerRequest, createMockResponse() as ServerResponse, mockNext);
+      expect(mockNext).toHaveBeenCalledWith();
+      expect((await Balance.findOne({ user: userId }).lean())?.weeklyLimit).toEqual({
+        general: 100,
+        premium: 50,
+      });
+      upsert.mockClear();
+      await middleware(req as ServerRequest, createMockResponse() as ServerResponse, mockNext);
+      expect(upsert).not.toHaveBeenCalled();
+      expect(findBalanceGroupNames).not.toHaveBeenCalled();
+    },
+  );
+
   describe('Basic Functionality', () => {
     test('does not overwrite credits another writer set after the balance was read', async () => {
       const userId = new mongoose.Types.ObjectId();

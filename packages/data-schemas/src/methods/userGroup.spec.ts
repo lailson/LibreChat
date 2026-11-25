@@ -1740,3 +1740,19 @@ describe('userGroup methods', () => {
     });
   });
 });
+
+describe('balance group names', () => {
+  it('uses loaded member identity and tenant without another user read', async () => {
+    await Group.create([
+      { name: 'same', memberIds: ['external'], tenantId: 'a' },
+      { name: 'other tenant', memberIds: ['external'], tenantId: 'b' },
+      { name: 'legacy', memberIds: ['external'] },
+      { name: 'other member', memberIds: ['different'], tenantId: 'a' },
+    ]);
+    const userRead = jest.spyOn(User, 'findById');
+    expect(await methods.findBalanceGroupNames('external', 'a')).toEqual(['same']);
+    expect(await methods.findBalanceGroupNames('external')).toEqual(['legacy']);
+    expect(await methods.findBalanceGroupNames('absent', 'a')).toEqual([]);
+    expect(userRead).not.toHaveBeenCalled();
+  });
+});
