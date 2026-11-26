@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, DotsIcon, TrashIcon } from '@librechat/client';
-import { TVectorStore } from '~/common';
+import type { TVectorStore } from '~/common';
 import { useLocalize } from '~/hooks';
 
 type VectorStoreListItemProps = {
@@ -36,10 +36,14 @@ export default function VectorStoreListItem({
         <p className="text-sm">{vectorStore.created_at.toString()}</p>
       </div>
       <div className="flex w-1/6 flex-col justify-around sm:flex-row">
-        <Button className="m-0 w-full content-center bg-transparent p-0 text-text-tertiary hover:bg-surface-hover sm:w-min">
+        <Button
+          aria-label={localize('com_ui_more_options')}
+          className="m-0 w-full content-center bg-transparent p-0 text-text-tertiary hover:bg-surface-hover sm:w-min"
+        >
           <DotsIcon className="m-0 p-0 text-text-tertiary" />
         </Button>
         <Button
+          aria-label={localize('com_ui_delete')}
           className="m-0 w-full bg-transparent p-0 text-text-destructive hover:bg-surface-hover sm:w-fit"
           onClick={() => deleteVectorStore(vectorStore._id)}
         >

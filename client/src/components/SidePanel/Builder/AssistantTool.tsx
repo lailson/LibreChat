@@ -23,6 +23,7 @@ export default function AssistantTool({
   assistant_id?: string;
 }) {
   const [isHovering, setIsHovering] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
   const localize = useLocalize();
   const { showToast } = useToastContext();
   const updateUserPlugins = useUpdateUserPluginsMutation();
@@ -60,6 +61,12 @@ export default function AssistantTool({
         )}
         onMouseEnter={() => setIsHovering(true)}
         onMouseLeave={() => setIsHovering(false)}
+        onFocus={() => setIsFocused(true)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            setIsFocused(false);
+          }
+        }}
       >
         <div className="flex grow items-center">
           {currentTool.icon && (
@@ -78,16 +85,16 @@ export default function AssistantTool({
           </div>
         </div>
 
-        {isHovering && (
-          <OGDialogTrigger asChild>
-            <button
-              type="button"
-              className="flex h-9 w-9 min-w-9 items-center justify-center rounded-lg transition-colors duration-200 hover:bg-surface-hover"
-            >
-              <TrashIcon />
-            </button>
-          </OGDialogTrigger>
-        )}
+        <OGDialogTrigger asChild>
+          <button
+            type="button"
+            aria-label={localize('com_ui_delete_tool')}
+            onFocus={() => setIsFocused(true)}
+            className={`flex h-9 w-9 min-w-9 items-center justify-center rounded-lg transition-colors duration-200 hover:bg-surface-hover focus-visible:opacity-100 ${isHovering || isFocused ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+          >
+            <TrashIcon />
+          </button>
+        </OGDialogTrigger>
       </div>
       <OGDialogTemplate
         showCloseButton={false}

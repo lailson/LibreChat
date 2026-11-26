@@ -1,5 +1,5 @@
-import { JSX } from 'react/jsx-runtime';
-import { CircleHelp } from 'lucide-react';
+import { CircleQuestionMark } from 'lucide-react';
+import type { JSX } from 'react/jsx-runtime';
 import { cn } from '~/utils/';
 
 export default function CircleHelpIcon({
@@ -9,5 +9,5 @@ export default function CircleHelpIcon({
   className?: string | undefined;
   size?: string | undefined;
 }): JSX.Element {
-  return <CircleHelp aria-hidden="true" size={size} className={cn(className)} />;
+  return <CircleQuestionMark aria-hidden="true" size={size} className={cn(className)} />;
 }

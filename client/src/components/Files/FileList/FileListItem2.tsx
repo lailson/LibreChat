@@ -61,10 +61,14 @@ export default function FileListItem2({
         </div>
       </div>
       <div className="mr-0 flex w-2/12 flex-col items-center justify-evenly sm:mr-4 md:flex-row">
-        <Button className="w-min content-center bg-transparent text-gray-500 hover:bg-slate-200">
+        <Button
+          aria-label={localize('com_ui_more_options')}
+          className="w-min content-center bg-transparent text-gray-500 hover:bg-slate-200"
+        >
           <DotsIcon className="text-text-tertiary" />
         </Button>
         <Button
+          aria-label={localize('com_ui_delete')}
           className="w-min bg-transparent text-[#666666] hover:bg-slate-200"
           onClick={() => deleteFile(file._id)}
         >

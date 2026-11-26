@@ -117,9 +117,13 @@ export const fileTableColumns: ColumnDef<TFileWithVectors>[] = [
       return 'Actions';
     },
     cell: () => {
+      const localize = useLocalize();
       return (
         <>
-          <Button className="w-min content-center bg-transparent text-text-tertiary hover:bg-surface-hover">
+          <Button
+            aria-label={localize('com_ui_more_options')}
+            className="w-min content-center bg-transparent text-text-tertiary hover:bg-surface-hover"
+          >
             <DotsIcon className="m-0 size-5 p-0 text-text-tertiary" />
           </Button>
         </>
