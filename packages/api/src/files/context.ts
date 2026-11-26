@@ -68,18 +68,49 @@ export function getTruncationNotice({
 }
 
 /**
+ * Token budget for one attachment's extracted text.
+ *
+ * An explicit `fileTokenLimit` (request body, preset, or `fileConfig`) wins. Otherwise the budget
+ * is `fileTokenContextRatio` of the model's context window, never below the default
+ * `fileTokenLimit`, so a 1M-token model reads a long paste whole instead of its first 100k tokens.
+ * The per-turn `fileContextCharLimit` still caps the aggregate.
+ */
+export function resolveFileTokenLimit({
+  req,
+  maxContextTokens,
+}: {
+  req?: ServerRequest;
+  maxContextTokens?: number;
+}): number | undefined {
+  const explicitLimit = req?.body?.fileTokenLimit ?? req?.config?.fileConfig?.fileTokenLimit;
+  if (explicitLimit != null) {
+    return explicitLimit;
+  }
+
+  const fileConfig = mergeFileConfig(req?.config?.fileConfig);
+  const floor = fileConfig.fileTokenLimit;
+  const ratio = fileConfig.fileTokenContextRatio ?? 0;
+  if (!floor || !maxContextTokens || maxContextTokens <= 0 || ratio <= 0) {
+    return floor;
+  }
+  return Math.max(floor, Math.floor(maxContextTokens * ratio));
+}
+
+/**
  * Extracts text context from attachments and returns formatted text.
  * This handles text that was already extracted from files (OCR, transcriptions, document text, etc.)
  * @param params - The parameters object
  * @param params.attachments - Array of file attachments
  * @param params.req - Express request object for config access
  * @param params.tokenCountFn - Function to count tokens in text
+ * @param params.maxContextTokens - The model's effective context window, used to size the per-file limit
  * @returns The formatted file context text, or undefined if no text found
  */
 export async function extractFileContext({
   attachments,
   req,
   tokenCountFn,
+  maxContextTokens,
 }: {
   attachments: readonly (Pick<TFile, 'text' | 'filename'> & {
     source?: string;
@@ -87,13 +118,13 @@ export async function extractFileContext({
   })[];
   req?: ServerRequest;
   tokenCountFn: TokenCountFn;
+  maxContextTokens?: number;
 }): Promise<string | undefined> {
   if (!attachments || attachments.length === 0) {
     return undefined;
   }
 
-  const fileConfig = mergeFileConfig(req?.config?.fileConfig);
-  const fileTokenLimit = req?.body?.fileTokenLimit ?? fileConfig.fileTokenLimit;
+  const fileTokenLimit = resolveFileTokenLimit({ req, maxContextTokens });
 
   if (!fileTokenLimit) {
     // If no token limit, return undefined (no processing)

@@ -1746,6 +1746,7 @@ class BaseClient {
       attachments: textAttachments,
       req: this.options?.req,
       tokenCountFn: (text) => countTokens(text),
+      maxContextTokens: this.maxContextTokens,
     });
 
     if (fileContext) {

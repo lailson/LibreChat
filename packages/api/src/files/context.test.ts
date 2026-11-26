@@ -3,7 +3,7 @@ import { FileSources } from 'librechat-data-provider';
 import type { IMongoFile } from '@librechat/data-schemas';
 import type { ServerRequest } from '~/types';
 
-import { extractFileContext } from './context';
+import { extractFileContext, resolveFileTokenLimit } from './context';
 
 const makeReq = () =>
   ({
@@ -105,5 +105,74 @@ describe('extractFileContext truncation marker', () => {
 
     expect(result).toContain('short text');
     expect(result).not.toContain('truncated');
+  });
+});
+
+describe('resolveFileTokenLimit', () => {
+  const makeConfigReq = (fileConfig: Record<string, unknown> = {}, body: object = {}) =>
+    ({ body, config: { fileConfig } }) as unknown as ServerRequest;
+
+  it('keeps the 100k default when the model window is unknown', () => {
+    expect(resolveFileTokenLimit({ req: makeConfigReq() })).toBe(100_000);
+  });
+
+  it('gives a large-window model half of its window per file', () => {
+    expect(resolveFileTokenLimit({ req: makeConfigReq(), maxContextTokens: 1_000_000 })).toBe(
+      500_000,
+    );
+  });
+
+  it('never drops below the 100k floor for small windows', () => {
+    expect(resolveFileTokenLimit({ req: makeConfigReq(), maxContextTokens: 128_000 })).toBe(
+      100_000,
+    );
+  });
+
+  it('honors a configured ratio, and 0 restores the fixed limit', () => {
+    expect(
+      resolveFileTokenLimit({
+        req: makeConfigReq({ fileTokenContextRatio: 0.25 }),
+        maxContextTokens: 1_000_000,
+      }),
+    ).toBe(250_000);
+    expect(
+      resolveFileTokenLimit({
+        req: makeConfigReq({ fileTokenContextRatio: 0 }),
+        maxContextTokens: 1_000_000,
+      }),
+    ).toBe(100_000);
+  });
+
+  it('lets an explicit fileTokenLimit win over the derived limit', () => {
+    expect(
+      resolveFileTokenLimit({
+        req: makeConfigReq({}, { fileTokenLimit: 2_000 }),
+        maxContextTokens: 1_000_000,
+      }),
+    ).toBe(2_000);
+    expect(
+      resolveFileTokenLimit({
+        req: makeConfigReq({ fileTokenLimit: 3_000 }),
+        maxContextTokens: 1_000_000,
+      }),
+    ).toBe(3_000);
+  });
+
+  it('reads a ~200k-token paste whole on a 1M-token model', async () => {
+    const file = {
+      filename: 'pasted-text.txt',
+      source: FileSources.text,
+      text: 'b'.repeat(200_000),
+    } as IMongoFile;
+
+    const result = await extractFileContext({
+      attachments: [file],
+      req: makeConfigReq(),
+      tokenCountFn: countTokens,
+      maxContextTokens: 1_000_000,
+    });
+
+    expect(result).toContain('b'.repeat(200_000));
+    expect(result).not.toContain('[Attachment truncated:');
   });
 });

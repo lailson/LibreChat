@@ -553,6 +553,8 @@ export const mbToBytes = (mb: number): number => mb * megabyte;
 const defaultSizeLimit = mbToBytes(512);
 const defaultSkillImportSizeLimit = mbToBytes(50);
 const defaultTokenLimit = 100000;
+/** Share of the model's context window one attachment may fill when no `fileTokenLimit` is set. */
+const defaultTokenContextRatio = 0.5;
 const defaultContextSizeLimit = mbToBytes(128);
 const defaultContextCharLimit = 1_000_000;
 const assistantsFileConfig = {
@@ -590,6 +592,7 @@ export const fileConfig = {
   serverFileSizeLimit: defaultSizeLimit,
   avatarSizeLimit: mbToBytes(2),
   fileTokenLimit: defaultTokenLimit,
+  fileTokenContextRatio: defaultTokenContextRatio,
   fileContextSizeLimit: defaultContextSizeLimit,
   fileContextCharLimit: defaultContextCharLimit,
   clientImageResize: {
@@ -660,6 +663,7 @@ export const fileConfigSchema = z.object({
   serverFileSizeLimit: z.number().min(0).optional(),
   avatarSizeLimit: z.number().min(0).optional(),
   fileTokenLimit: z.number().min(0).optional(),
+  fileTokenContextRatio: z.number().min(0).max(1).optional(),
   fileContextSizeLimit: z.number().min(0).optional(),
   fileContextCharLimit: z.number().min(0).optional(),
   codeEnvLivenessSafeWindowMs: z.number().min(0).optional(),
@@ -1268,6 +1272,10 @@ export function mergeFileConfig(dynamic: z.infer<typeof fileConfigSchema> | unde
 
   if (dynamic.fileTokenLimit !== undefined) {
     mergedConfig.fileTokenLimit = dynamic.fileTokenLimit;
+  }
+
+  if (dynamic.fileTokenContextRatio !== undefined) {
+    mergedConfig.fileTokenContextRatio = dynamic.fileTokenContextRatio;
   }
 
   if (dynamic.fileContextSizeLimit !== undefined) {

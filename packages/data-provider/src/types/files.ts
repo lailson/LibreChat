@@ -67,6 +67,11 @@ export type FileConfig = {
     fileSizeLimit?: number;
   };
   fileTokenLimit?: number;
+  /**
+   * Share of the model's context window (0-1) one attachment's text may fill when
+   * `fileTokenLimit` is not set explicitly; `fileTokenLimit` stays the floor. 0 disables it.
+   */
+  fileTokenContextRatio?: number;
   /** Maximum aggregate model-bound attachment bytes admitted into one agent turn. */
   fileContextSizeLimit?: number;
   /** Maximum aggregate extracted-text characters admitted into one agent turn. */

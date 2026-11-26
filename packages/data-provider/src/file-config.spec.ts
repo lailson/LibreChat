@@ -2094,6 +2094,13 @@ describe('agent attachment context limits', () => {
     expect(fileConfigSchema.safeParse({ fileContextCharLimit: 250_000 }).success).toBe(true);
     expect(mergeFileConfig({ fileContextCharLimit: 250_000 }).fileContextCharLimit).toBe(250_000);
   });
+
+  it('defaults the per-file context-window ratio to half and merges an override', () => {
+    expect(mergeFileConfig({}).fileTokenContextRatio).toBe(0.5);
+    expect(fileConfigSchema.safeParse({ fileTokenContextRatio: 0.25 }).success).toBe(true);
+    expect(fileConfigSchema.safeParse({ fileTokenContextRatio: 1.5 }).success).toBe(false);
+    expect(mergeFileConfig({ fileTokenContextRatio: 0 }).fileTokenContextRatio).toBe(0);
+  });
 });
 
 describe('getDocumentFileExtension', () => {
