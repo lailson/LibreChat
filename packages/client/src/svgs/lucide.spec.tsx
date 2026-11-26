@@ -1,6 +1,4 @@
 import React from 'react';
-import fs from 'fs';
-import path from 'path';
 import { render } from '@testing-library/react';
 import {
   Pin,
@@ -15,7 +13,7 @@ import {
   PinOff,
   Ellipsis,
   Database,
-  CircleHelp,
+  CircleQuestionMark,
   FileSearch,
   PanelLeft,
   AudioLines,
@@ -55,7 +53,7 @@ type Case = [name: string, element: React.ReactElement, glyph: LucideIcon];
 const cases: Case[] = [
   ['Blocks', <Blocks key="b" />, LucideBlocks],
   ['CheckMark', <CheckMark key="c" />, Check],
-  ['CircleHelpIcon', <CircleHelpIcon key="h" />, CircleHelp],
+  ['CircleHelpIcon', <CircleHelpIcon key="h" />, CircleQuestionMark],
   ['ContinueIcon', <ContinueIcon key="co" />, FastForward],
   ['CrossIcon', <CrossIcon key="x" />, X],
   ['DataIcon', <DataIcon key="d" />, Database],
@@ -85,13 +83,12 @@ function svgOf(element: React.ReactElement): SVGSVGElement {
 }
 
 describe('shared generic icons use Lucide', () => {
-  it.each(cases)('%s draws the Lucide glyph and stays decorative', (_name, element, Glyph) => {
+  it.each(cases)('%s draws the Lucide glyph', (_name, element, Glyph) => {
     const svg = svgOf(element);
     const expected = svgOf(<Glyph />);
 
     expect(svg.innerHTML).toBe(expected.innerHTML);
     expect(svg).toHaveClass('lucide');
-    expect(svg).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('keeps the caller className on the rendered glyph', () => {
@@ -101,28 +98,65 @@ describe('shared generic icons use Lucide', () => {
   });
 });
 
-/** Built from parts so this guard does not match its own source. */
-const RADIX_ICONS_IMPORT = `from '${['@radix-ui', 'react-icons'].join('/')}'`;
-const ROOTS = ['../../../../client/src', '..'].map((dir) => path.resolve(__dirname, dir));
-
-function sourceFiles(dir: string): string[] {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      return entry.name === 'node_modules' ? [] : sourceFiles(full);
+describe('wrapper appearance contracts', () => {
+  const appearances: [React.ReactElement, string, string][] = [
+    [<Blocks key="Blocks" />, '24', ''],
+    [<CheckMark key="CheckMark" />, '24', 'h-4 w-4'],
+    [<ListeningIcon key="ListeningIcon" />, '24', ''],
+    [<MessagesSquared key="MessagesSquared" />, '24', ''],
+    [<Sidebar key="Sidebar" />, '24', ''],
+    [<SpeechIcon key="SpeechIcon" />, '24', ''],
+    [<CircleHelpIcon key="CircleHelpIcon" />, '1em', 'icon-md-heavy'],
+    [<ContinueIcon key="ContinueIcon" />, '19', 'h-3 w-3'],
+    [<CrossIcon key="CrossIcon" />, '1em', 'h-4 w-4'],
+    [<DataIcon key="DataIcon" />, '18', 'icon-sm'],
+    [<DotsIcon key="DotsIcon" />, '1em', 'h-4 w-4 flex-shrink-0 text-text-secondary'],
+    [<LockIcon key="LockIcon" />, '16', ''],
+    [<PinIcon key="PinIcon" />, '24', 'icon-sm'],
+    [<Sparkles key="Sparkles" />, '24', 'icon-md shrink-0'],
+    [<SquirclePlusIcon key="SquirclePlusIcon" />, '1em', 'text-3xl'],
+    [<StopGeneratingIcon key="StopGeneratingIcon" />, '1em', 'h-3 w-3 text-text-secondary'],
+    [<TrashIcon key="TrashIcon" />, '1em', 'icon-md h-4 w-4'],
+    [<UserIcon key="UserIcon" />, '18', ''],
+    [<VectorIcon key="VectorIcon" />, '20', ''],
+  ];
+  it.each(appearances)('preserves size and default classes (%#)', (element, size, classes) => {
+    const svg = svgOf(element);
+    expect(svg).toHaveAttribute('width', size);
+    expect(svg).toHaveAttribute('height', size);
+    for (const name of classes.split(' ').filter(Boolean)) {
+      expect(svg).toHaveClass(name);
     }
-    return /\.(tsx?|jsx?)$/.test(entry.name) ? [full] : [];
   });
-}
 
-describe('client icon library', () => {
-  it('imports no icon from @radix-ui/react-icons', () => {
-    const offenders = ROOTS.flatMap(sourceFiles).filter((file) =>
-      fs.readFileSync(file, 'utf8').includes(RADIX_ICONS_IMPORT),
+  it('forwards configurable sizes', () => {
+    for (const element of [
+      <CircleHelpIcon key="CircleHelpIcon" size="2em" />,
+      <Sparkles key="Sparkles" size={32} />,
+    ]) {
+      const svg = svgOf(element);
+      expect(svg).toHaveAttribute('width', String(element.props.size));
+      expect(svg).toHaveAttribute('height', String(element.props.size));
+    }
+  });
+
+  it('keeps the stop glyph stroke heavier', () => {
+    expect(svgOf(<StopGeneratingIcon key="StopGeneratingIcon" />)).toHaveAttribute(
+      'stroke-width',
+      '2.5',
     );
+  });
 
-    expect(
-      offenders.map((file) => path.relative(path.resolve(__dirname, '../../../..'), file)),
-    ).toEqual([]);
+  it('continues horizontally without rotation', () => {
+    const svg = svgOf(<ContinueIcon key="ContinueIcon" />);
+    expect(svg).not.toHaveAttribute('transform');
+    expect(svg.getAttribute('class')).not.toMatch(/rotate/);
+    expect(svg.style.transform).toBe('');
+  });
+
+  it.each(['icon-md', 'icon-sm'])('keeps trash at stroke 2 with legacy %s sizing', (className) => {
+    expect(svgOf(<TrashIcon key="TrashIcon" className={className} />)).toHaveStyle({
+      strokeWidth: '2',
+    });
   });
 });

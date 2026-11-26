@@ -82,6 +82,7 @@ export default function AssistantTool({
           <OGDialogTrigger asChild>
             <button
               type="button"
+              aria-label={localize('com_ui_delete_tool')}
               className="flex h-9 w-9 min-w-9 items-center justify-center rounded-lg transition-colors duration-200 hover:bg-surface-hover"
             >
               <TrashIcon />

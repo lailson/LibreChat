@@ -1,13 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": [
-    "react",
-    "jest",
-    "unicorn",
-    "jsx-a11y",
-    "typescript",
-    "import"
-  ],
+  "plugins": ["react", "jest", "unicorn", "jsx-a11y", "typescript", "import"],
   "categories": {
     "correctness": "off"
   },
@@ -46,6 +39,17 @@
     ".devcontainer/**/*"
   ],
   "rules": {
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "@radix-ui/react-icons",
+            "message": "Use lucide-react for generic icons."
+          }
+        ]
+      }
+    ],
     "constructor-super": "error",
     "for-direction": "error",
     "no-async-promise-executor": "error",
@@ -176,10 +180,7 @@
   },
   "overrides": [
     {
-      "files": [
-        "api/**/*.js",
-        "config/**/*.js"
-      ],
+      "files": ["api/**/*.js", "config/**/*.js"],
       "rules": {
         "no-async-promise-executor": "off"
       }
@@ -196,13 +197,8 @@
       }
     },
     {
-      "files": [
-        "**/*.ts",
-        "**/*.tsx"
-      ],
-      "jsPlugins": [
-        "eslint-plugin-i18next"
-      ],
+      "files": ["**/*.ts", "**/*.tsx"],
+      "jsPlugins": ["eslint-plugin-i18next"],
       "rules": {
         "constructor-super": "off",
         "no-array-constructor": "error",
@@ -262,10 +258,7 @@
       }
     },
     {
-      "files": [
-        "./packages/data-provider/**/*.ts",
-        "./packages/api/**/*.ts"
-      ],
+      "files": ["./packages/data-provider/**/*.ts", "./packages/api/**/*.ts"],
       "rules": {
         "no-unused-vars": [
           "warn",
@@ -279,11 +272,7 @@
       }
     },
     {
-      "files": [
-        "**/*.test.{js,jsx,ts,tsx}",
-        "**/*.spec.{js,jsx,ts,tsx}",
-        "**/setupTests.js"
-      ],
+      "files": ["**/*.test.{js,jsx,ts,tsx}", "**/*.spec.{js,jsx,ts,tsx}", "**/setupTests.js"],
       "rules": {
         "no-unused-vars": "off",
         "no-unsafe-optional-chaining": "off",
@@ -294,18 +283,14 @@
         "jest/no-standalone-expect": [
           "error",
           {
-            "additionalTestBlockFunctions": [
-              "testRedis"
-            ]
+            "additionalTestBlockFunctions": ["testRedis"]
           }
         ],
         "react/no-unescaped-entities": "off"
       }
     },
     {
-      "files": [
-        "client/src/components/Auth/AuthLayout.tsx"
-      ],
+      "files": ["client/src/components/Auth/AuthLayout.tsx"],
       "rules": {
         "i18next/no-literal-string": "off"
       }
@@ -325,18 +310,13 @@
       }
     },
     {
-      "files": [
-        "client/src/components/Files/FileList/FileTableColumns.tsx"
-      ],
+      "files": ["client/src/components/Files/FileList/FileTableColumns.tsx"],
       "rules": {
         "i18next/no-literal-string": "off"
       }
     },
     {
-      "files": [
-        "packages/data-provider/src/config.ts",
-        "config/update.js"
-      ],
+      "files": ["packages/data-provider/src/config.ts", "config/update.js"],
       "rules": {
         "typescript/no-duplicate-enum-values": "off"
       }
