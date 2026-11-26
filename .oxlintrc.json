@@ -50,7 +50,7 @@
         ],
         "patterns": [
           {
-            "group": ["@radix-ui/react-icons/*"],
+            "group": ["@radix-ui/react-icons/**"],
             "message": "Use lucide-react for generic icons."
           }
         ]

@@ -1,6 +1,7 @@
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { FormProvider, useForm } from 'react-hook-form';
+import userEvent from '@testing-library/user-event';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table';
@@ -128,7 +129,8 @@ describe.each([
     expect(screen.getAllByRole('button', { name: attachment })).toHaveLength(4);
   });
 
-  it('names the assistant tool removal without mouse interaction', () => {
+  it('reveals the assistant tool removal to keyboard users', async () => {
+    const user = userEvent.setup();
     const plugin: TPlugin = {
       name: 'Search',
       pluginKey: 'search',
@@ -138,6 +140,16 @@ describe.each([
     render(<AssistantTool tool="search" allTools={[plugin]} assistant_id="assistant" />, {
       wrapper: Wrapper,
     });
-    expect(screen.getByRole('button', { name: tool })).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: tool });
+    expect(button).toHaveClass('opacity-0');
+
+    await user.tab();
+    expect(button).toHaveFocus();
+    expect(button).toHaveClass('opacity-100');
+    expect(button).not.toHaveClass('pointer-events-none');
+
+    await user.tab();
+    expect(button).not.toHaveFocus();
+    expect(button).toHaveClass('opacity-0');
   });
 });
