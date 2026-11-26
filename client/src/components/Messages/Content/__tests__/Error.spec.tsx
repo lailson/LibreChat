@@ -1291,3 +1291,72 @@ describe('Error — agent handoffs within a row', () => {
     expect(document.body.textContent).not.toContain('Google');
   });
 });
+
+describe('attachment limit errors', () => {
+  it('explains the per-turn extracted text limit with numbers and next steps', () => {
+    renderError({
+      type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED,
+      limitType: 'extracted_text',
+      observed: 1451999,
+      limit: 1000000,
+    });
+
+    expect(
+      screen.getByText(
+        localized(
+          'com_error_attachment_limit_extracted_text',
+          numberFormat.format(1451999),
+          numberFormat.format(1000000),
+        ),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(catalog.com_error_attachment_limit_next_steps)).toBeInTheDocument();
+    expectReadable();
+  });
+
+  it.each([
+    ['count', 'com_error_attachment_limit_count'],
+    ['bytes', 'com_error_attachment_limit_bytes'],
+  ])('names the %s limit', (limitType, key) => {
+    renderError({ type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED, limitType, observed: 12, limit: 10 });
+
+    expect(
+      screen.getByText(localized(key, numberFormat.format(12), numberFormat.format(10))),
+    ).toBeInTheDocument();
+    expectReadable();
+  });
+
+  it('falls back to generic copy when the payload lacks numbers', () => {
+    renderError({ type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED });
+
+    expect(screen.getByText(catalog.com_error_attachment_limit_unknown)).toBeInTheDocument();
+    expectReadable();
+  });
+
+  it('localizes the payload the server sends after its readable English sentence', () => {
+    renderError(
+      `This turn exceeds the configured attachment count limit (12 > 10). Remove some attachments or use smaller files and try again.\n${JSON.stringify(
+        { type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED, limitType: 'count', observed: 12, limit: 10 },
+      )}`,
+    );
+
+    expect(
+      screen.getByText(
+        localized(
+          'com_error_attachment_limit_count',
+          numberFormat.format(12),
+          numberFormat.format(10),
+        ),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/This turn exceeds/)).not.toBeInTheDocument();
+    expectReadable();
+  });
+
+  it('localizes the agent attachment policy rejection', () => {
+    renderError({ type: ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED });
+
+    expect(screen.getByText(catalog.com_error_attachment_policy)).toBeInTheDocument();
+    expectReadable();
+  });
+});

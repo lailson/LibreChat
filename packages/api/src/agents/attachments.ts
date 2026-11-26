@@ -1,5 +1,6 @@
 import { logger } from '@librechat/data-schemas';
 import {
+  ErrorTypes,
   FileContext,
   FileSources,
   EModelEndpoint,
@@ -7,10 +8,13 @@ import {
   getEndpointFileConfig,
 } from 'librechat-data-provider';
 import type { IMongoFile } from '@librechat/data-schemas';
+import type { FileContextBudgetAgent } from './files/budget';
 import type { TokenCountFn } from '~/utils/text';
 import type { ServerRequest } from '~/types';
+import { AGENT_ATTACHMENT_LIMIT_EXCEEDED, UserFacingError } from './errors';
 import { filterFilesByEndpointRuntimeConfig } from '~/files/filter';
-import { AGENT_ATTACHMENT_LIMIT_EXCEEDED } from './errors';
+import { countTextAttachmentTokens } from '~/files/context';
+import { resolveFileContextBudget } from './files/budget';
 import { countTokens } from '~/utils/tokenizer';
 import { extractFileContext } from '~/files';
 
@@ -195,7 +199,18 @@ export interface AgentAttachmentStats {
   }>;
 }
 
-export class AgentAttachmentLimitError extends Error {
+const ATTACHMENT_LIMIT_LABELS: Record<AgentAttachmentLimit, string> = {
+  count: 'attachment count',
+  bytes: 'total attachment size',
+  extracted_text: 'extracted document text',
+};
+
+export class AgentAttachmentLimitError extends UserFacingError<{
+  type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED;
+  limitType: AgentAttachmentLimit;
+  observed: number;
+  limit: number;
+}> {
   readonly code: typeof AGENT_ATTACHMENT_LIMIT_EXCEEDED = AGENT_ATTACHMENT_LIMIT_EXCEEDED;
   readonly status = 413;
   readonly statusCode = 413;
@@ -205,19 +220,17 @@ export class AgentAttachmentLimitError extends Error {
     readonly observed: number,
     readonly limit: number,
   ) {
-    const labels: Record<AgentAttachmentLimit, string> = {
-      count: 'attachment count',
-      bytes: 'total attachment size',
-      extracted_text: 'extracted document text',
-    };
     super(
-      `This turn exceeds the configured ${labels[limitType]} limit (${observed} > ${limit}). Remove some attachments or use smaller files and try again.`,
+      `This turn exceeds the configured ${ATTACHMENT_LIMIT_LABELS[limitType]} limit (${observed} > ${limit}). Remove some attachments or use smaller files and try again.`,
+      { type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED, limitType, observed, limit },
     );
     this.name = 'AgentAttachmentLimitError';
   }
 }
 
-export class AgentAttachmentPolicyError extends Error {
+export class AgentAttachmentPolicyError extends UserFacingError<{
+  type: ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED;
+}> {
   readonly code: typeof AGENT_ATTACHMENT_LIMIT_EXCEEDED = AGENT_ATTACHMENT_LIMIT_EXCEEDED;
   readonly status = 413;
   readonly statusCode = 413;
@@ -225,6 +238,7 @@ export class AgentAttachmentPolicyError extends Error {
   constructor() {
     super(
       'An attachment is not supported by every agent in this run. Remove it or use compatible agents and try again.',
+      { type: ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED },
     );
     this.name = 'AgentAttachmentPolicyError';
   }
@@ -624,11 +638,21 @@ export async function buildAgentScopedContext({
   endpoint,
   endpointType,
   endpointsByAgentId,
+  budgetAgentsById,
+  text,
 }: {
   agentIds: string[];
   attachmentsByAgentId: AgentContextAttachmentsByAgentId<IMongoFile>;
   sharedRunAttachmentIds?: Set<string>;
   sharedAttachments?: IMongoFile[];
+  /**
+   * Each agent's loaded config. Its scoped text is sized against the budget that agent's turn
+   * leaves (window, measured prompt, reply and unmeasured-context margin), shared with the
+   * turn's shared text; without an entry the text keeps the legacy per-file limit.
+   */
+  budgetAgentsById?: ReadonlyMap<string, FileContextBudgetAgent | undefined>;
+  /** The typed text of the turn, part of each agent's measured prompt. */
+  text?: string | null;
   req?: ServerRequest;
   tokenCountFn?: TokenCountFn;
   endpoint?: string | null;
@@ -654,6 +678,19 @@ export async function buildAgentScopedContext({
     endpointType,
     endpointsByAgentId,
   });
+  let sharedTokenCounts: Promise<number[]> | undefined;
+  const budgetFor = async (agentId: string) => {
+    const agent = budgetAgentsById?.get(agentId);
+    if (!agent) {
+      return {};
+    }
+    sharedTokenCounts ??= countTextAttachmentTokens(sharedAttachments, tokenCountFn);
+    const [budget, peerTokenCounts] = await Promise.all([
+      resolveFileContextBudget({ agent, text, tokenCountFn }),
+      sharedTokenCounts,
+    ]);
+    return { ...budget, peerTokenCounts };
+  };
   const entries = await Promise.all(
     attachmentEntries.map(async ([agentId, attachments]) => {
       if (attachments.length === 0) {
@@ -664,6 +701,7 @@ export async function buildAgentScopedContext({
         attachments,
         req,
         tokenCountFn,
+        ...(await budgetFor(agentId)),
       });
       return [agentId, context ?? ''] as const;
     }),

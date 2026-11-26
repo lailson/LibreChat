@@ -23,6 +23,7 @@ import type {
   Usage,
 } from './types';
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
+import type { UserFacingErrorDetails } from '../errors';
 import {
   writeDone,
   emitResponseCompleted,
@@ -464,6 +465,7 @@ export function sendResponsesErrorResponse(
   message: string,
   type: string = 'invalid_request',
   code?: string,
+  details?: UserFacingErrorDetails,
 ): void {
   res.status(statusCode).json({
     error: {
@@ -471,6 +473,7 @@ export function sendResponsesErrorResponse(
       message,
       code: code ?? null,
       param: null,
+      ...(details != null ? { details } : {}),
     },
   });
 }

@@ -30,6 +30,31 @@ export function createStatefulCodeEnvironmentPolicyError(environment: string): E
   );
 }
 
+/** A typed error payload the LibreChat client maps to localized copy. */
+export type UserFacingErrorDetails = { type: string } & Record<string, unknown>;
+
+/**
+ * A failure written for the user by this server, in two forms. `publicMessage` is a readable
+ * English sentence with the cause and what to do; `details` is the typed payload. `message`
+ * joins them on two lines, so a client bundle without a renderer for the type still shows the
+ * sentence, and the current client localizes the payload it finds after it.
+ */
+export class UserFacingError<
+  T extends UserFacingErrorDetails = UserFacingErrorDetails,
+> extends Error {
+  constructor(
+    readonly publicMessage: string,
+    readonly details: T,
+  ) {
+    super(`${publicMessage}\n${JSON.stringify(details)}`);
+  }
+}
+
+/** The typed payload for an OpenAI-compatible error body, apart from its readable message. */
+export function getUserFacingErrorDetails(error: unknown): UserFacingErrorDetails | undefined {
+  return error instanceof UserFacingError ? error.details : undefined;
+}
+
 /** Local configuration failure; its payload never includes model or user content. */
 export class GoogleToolConflictError extends Error {
   readonly code: ErrorTypes.GOOGLE_TOOL_CONFLICT = ErrorTypes.GOOGLE_TOOL_CONFLICT;
@@ -215,6 +240,10 @@ export function getUserFacingProviderError(error: unknown, protectionEnabled: bo
   const configurationError = resolveAgentConfigurationError(error);
   if (configurationError != null) {
     return configurationError;
+  }
+  /* This server's own sentence: it carries no model or user content, so protection keeps it. */
+  if (error instanceof UserFacingError) {
+    return error.publicMessage;
   }
   if (protectionEnabled) {
     return GENERIC_PROVIDER_ERROR;

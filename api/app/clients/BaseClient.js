@@ -1742,15 +1742,26 @@ class BaseClient {
    */
   async addFileContextToMessage(message, attachments, fileConsumers) {
     const textAttachments = this.getTextContextAttachments(attachments, fileConsumers);
+    const budget = textAttachments.length > 0 ? await this.getFileContextBudget(message) : {};
     const fileContext = await extractFileContext({
       attachments: textAttachments,
       req: this.options?.req,
       tokenCountFn: (text) => countTokens(text),
+      ...budget,
     });
 
     if (fileContext) {
       message.fileContext = fileContext;
     }
+  }
+
+  /**
+   * What the turn's attachment text is sized against; multi-agent clients refine it.
+   * @param {TMessage} [_message] - The turn the text joins
+   * @returns {Promise<{ maxContextTokens?: number, recipientContextTokens?: number }>}
+   */
+  async getFileContextBudget(_message) {
+    return { maxContextTokens: this.maxContextTokens };
   }
 
   getTextContextAttachments(attachments, fileConsumers) {

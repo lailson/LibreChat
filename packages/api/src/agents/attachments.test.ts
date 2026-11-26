@@ -1,10 +1,11 @@
 import { logger } from '@librechat/data-schemas';
-import { EModelEndpoint, FileContext, FileSources } from 'librechat-data-provider';
+import { ErrorTypes, EModelEndpoint, FileContext, FileSources } from 'librechat-data-provider';
 import type { IMongoFile } from '@librechat/data-schemas';
 import type { ServerRequest } from '~/types';
+import { getUserFacingErrorDetails, getUserFacingProviderError } from './errors';
 
 jest.mock('@librechat/data-schemas', () => ({
-  logger: { info: jest.fn() },
+  logger: { info: jest.fn(), debug: jest.fn(), warn: jest.fn() },
 }));
 
 import {
@@ -470,6 +471,29 @@ describe('agent attachment helpers', () => {
     expect(scopedContext.has('agent-b')).toBe(false);
   });
 
+  it("sizes each agent's scoped context from that agent's context window", async () => {
+    const paste = makeTextFile('scoped-paste', 'paste.txt', 'q'.repeat(300_000));
+    const req = { body: {}, config: {} } as unknown as ServerRequest;
+
+    const scopedContext = await buildAgentScopedContext({
+      agentIds: ['large', 'small'],
+      attachmentsByAgentId: new Map([
+        ['large', [paste]],
+        ['small', [paste]],
+      ]),
+      budgetAgentsById: new Map([
+        ['large', { maxContextTokens: 1_000_000 }],
+        ['small', { maxContextTokens: 200_000 }],
+      ]),
+      req,
+      tokenCountFn: (text) => text.length,
+    });
+
+    expect(scopedContext.get('large')).toContain('q'.repeat(300_000));
+    expect(scopedContext.get('large')).not.toContain('[Attachment truncated:');
+    expect(scopedContext.get('small')).toContain('[Attachment truncated: "paste.txt"');
+  });
+
   it('counts repeated extracted context once per agent injection', async () => {
     const repeatedContext = makeTextFile('shared-context', 'shared.txt', 'x'.repeat(600_000));
     const req = {
@@ -782,4 +806,48 @@ describe('files that belong to a tool', () => {
       }),
     ).not.toThrow();
   });
+});
+
+describe('attachment limit error payloads', () => {
+  const trailingPayload = (message: string) => JSON.parse(message.split('\n').pop() ?? '');
+
+  it('keeps readable guidance in the message and the typed payload in its own field', () => {
+    const error = new AgentAttachmentLimitError('extracted_text', 1_451_999, 1_000_000);
+    const payload = {
+      type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED,
+      limitType: 'extracted_text',
+      observed: 1_451_999,
+      limit: 1_000_000,
+    };
+
+    expect(error.publicMessage).toBe(
+      'This turn exceeds the configured extracted document text limit (1451999 > 1000000). Remove some attachments or use smaller files and try again.',
+    );
+    expect(error.details).toEqual(payload);
+    /* Older bundles show the leading sentence; the current renderer localizes the payload. */
+    expect(error.message.startsWith(error.publicMessage)).toBe(true);
+    expect(trailingPayload(error.message)).toEqual(payload);
+  });
+
+  it('types the policy rejection the same way', () => {
+    const error = new AgentAttachmentPolicyError();
+
+    expect(error.publicMessage).toBe(
+      'An attachment is not supported by every agent in this run. Remove it or use compatible agents and try again.',
+    );
+    expect(error.details).toEqual({ type: ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED });
+    expect(error.message.startsWith(error.publicMessage)).toBe(true);
+    expect(trailingPayload(error.message)).toEqual(error.details);
+  });
+
+  it.each([true, false])(
+    'answers OpenAI-compatible clients with the sentence, payload apart (protection %s)',
+    (protectionEnabled) => {
+      const error = new AgentAttachmentLimitError('bytes', 2_000_000, 1_000_000);
+
+      expect(getUserFacingProviderError(error, protectionEnabled)).toBe(error.publicMessage);
+      expect(getUserFacingErrorDetails(error)).toEqual(error.details);
+      expect(getUserFacingErrorDetails(new Error('provider failure'))).toBeUndefined();
+    },
+  );
 });

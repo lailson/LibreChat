@@ -50,6 +50,7 @@ import type { OpenAIStreamWriterConfig, EventHandler } from './handlers';
 import type { LangfuseTraceContext } from '~/langfuse/identity';
 import type { MCPRuntimeRequestBody } from '~/mcp/request';
 import type { ToolExecuteOptions } from '../handlers';
+import type { UserFacingErrorDetails } from '../errors';
 import {
   extractMessageContent,
   extractModelParameterContent,
@@ -76,7 +77,7 @@ import { contentFilterBlockResponse, isContentFilterError } from '~/middleware/c
 import { contentFilterUninspectableResponse } from '~/protection/files';
 import { resolveToolRoleGrants } from '../../tools/rolePermissions';
 import { createMCPRuntimeRequestBody } from '~/mcp/request';
-import { getUserFacingProviderError } from '../errors';
+import { getUserFacingErrorDetails, getUserFacingProviderError } from '../errors';
 import { collectReachableAgents } from '../traversal';
 import { resolveRecursionLimit } from '../config';
 import { getDynamicToolContexts } from '../hitl';
@@ -441,6 +442,7 @@ export function createErrorResponse(
   message: string,
   type = 'invalid_request_error',
   code: string | null = null,
+  details?: UserFacingErrorDetails,
 ): OpenAIErrorResponse {
   return {
     error: {
@@ -448,6 +450,7 @@ export function createErrorResponse(
       type,
       param: null,
       code,
+      ...(details != null ? { details } : {}),
     },
   };
 }
@@ -461,8 +464,9 @@ export function sendErrorResponse(
   message: string,
   type = 'invalid_request_error',
   code: string | null = null,
+  details?: UserFacingErrorDetails,
 ): void {
-  res.status(statusCode).json(createErrorResponse(message, type, code));
+  res.status(statusCode).json(createErrorResponse(message, type, code, details));
 }
 
 /**
@@ -989,7 +993,14 @@ export async function createAgentChatCompletion(
         typeof (error as { code?: unknown }).code === 'string'
           ? (error as { code: string }).code
           : null;
-      sendErrorResponse(res, statusCode, errorMessage, errorType, errorCode);
+      sendErrorResponse(
+        res,
+        statusCode,
+        errorMessage,
+        errorType,
+        errorCode,
+        getUserFacingErrorDetails(error),
+      );
     }
   }
 }

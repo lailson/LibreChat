@@ -55,6 +55,7 @@ const {
   isContentFilterError,
   getSafeErrorMetadata,
   getUserFacingProviderError,
+  getUserFacingErrorDetails,
   getAgentErrorMetadata,
   getRemoteAgentPermissions,
   createToolExecuteHandler,
@@ -267,6 +268,11 @@ function handleExecutionError({ error, res, context, appConfig }) {
   const errorType =
     statusCode >= 400 && statusCode < 500 ? 'invalid_request_error' : 'server_error';
   const errorCode = !protectionEnabled ? (errorMetadata?.code ?? null) : null;
+  const details = getUserFacingErrorDetails(error);
+  if (details !== undefined) {
+    res.status(statusCode).json(createErrorResponse(errorMessage, errorType, errorCode, details));
+    return;
+  }
   sendErrorResponse(res, statusCode, errorMessage, errorType, errorCode);
 }
 

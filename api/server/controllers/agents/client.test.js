@@ -3614,7 +3614,7 @@ describe('AgentClient - startup telemetry', () => {
       expect.arrayContaining([
         expect.objectContaining({
           type: ContentTypes.ERROR,
-          [ContentTypes.ERROR]: expect.stringContaining('total attachment size'),
+          [ContentTypes.ERROR]: expect.stringContaining('"limitType":"bytes"'),
         }),
       ]),
     );
@@ -8272,6 +8272,7 @@ describe('AgentClient - titleConvo', () => {
         name: 'Graph Member',
         instructions: 'Graph member instructions',
         provider: EModelEndpoint.openAI,
+        maxContextTokens: 180_000,
       };
       mockAgent.subagentGraphConfigs = [
         {
@@ -8301,6 +8302,8 @@ describe('AgentClient - titleConvo', () => {
       expect(mockBuildAgentScopedContext).toHaveBeenCalledWith(
         expect.objectContaining({ agentIds: ['primary-agent', 'graph-member'] }),
       );
+      const [{ budgetAgentsById }] = mockBuildAgentScopedContext.mock.calls.at(-1);
+      expect(budgetAgentsById.get('graph-member')).toMatchObject({ maxContextTokens: 180_000 });
       expect(graphMember.additional_instructions).toContain('Graph member context');
       expect(client.agentConfigs).toEqual(new Map());
     });
@@ -10869,5 +10872,77 @@ describe('seedContextMeta', () => {
 
     client.seedContextMeta(undefined);
     expect(client.contextMeta).toBeUndefined();
+  });
+});
+
+describe('AgentClient - shared attachment context window', () => {
+  const makeClient = ({ maxContextTokens, agentConfigs }) =>
+    new AgentClient({
+      req: {
+        user: { id: 'user-123' },
+        body: {},
+        config: { endpoints: { [EModelEndpoint.agents]: {} } },
+      },
+      res: {},
+      agent: {
+        id: 'agent-123',
+        endpoint: EModelEndpoint.openAI,
+        provider: EModelEndpoint.openAI,
+        model_parameters: { model: 'gpt-4' },
+      },
+      maxContextTokens,
+      agentConfigs,
+      contentParts: [],
+      collectedUsage: [],
+      artifactPromises: [],
+    });
+
+  /** 300k tokens under this suite's four-characters-per-token counter. */
+  const paste = {
+    file_id: 'paste',
+    filename: 'pasted-text.txt',
+    source: 'text',
+    type: 'text/plain',
+    text: 'x'.repeat(1_200_000),
+  };
+
+  it('keeps the legacy 100k for the primary when a handoff runs on an unmapped model', async () => {
+    /* An agent whose model is outside the token map gets 30,400 tokens; on main the primary
+     * still read 100k of this paste, and that window used to cut it to 27,232. */
+    const client = makeClient({
+      maxContextTokens: 1_000_000,
+      agentConfigs: new Map([['handoff', { id: 'handoff', maxContextTokens: 30_400 }]]),
+    });
+    const message = { text: 'Summarize the paste.' };
+
+    await expect(client.getFileContextBudget(message)).resolves.toMatchObject({
+      maxContextTokens: 1_000_000,
+      recipientContextTokens: 30_400,
+    });
+    await client.addFileContextToMessage(message, [paste]);
+
+    /* The 100k limit, less the 2% undershoot `processTextWithTokenLimit` takes on main too. */
+    expect(message.fileContext).toContain(
+      'Only the beginning was included: 98000 of 300000 tokens',
+    );
+  });
+
+  it("shares one budget with the primary agent's exclusive attachments", async () => {
+    const client = makeClient({ maxContextTokens: 128_000 });
+    client.turnScopedAttachmentsByAgentId = new Map([
+      ['agent-123', [{ ...paste, file_id: 'exclusive', text: 'y'.repeat(480_000) }]],
+      ['other-agent', [paste]],
+    ]);
+
+    await expect(client.getFileContextBudget({ text: '' })).resolves.toMatchObject({
+      maxContextTokens: 128_000,
+      peerTokenCounts: [120_000],
+    });
+  });
+
+  it("keeps the primary agent's window when it runs alone", async () => {
+    await expect(
+      makeClient({ maxContextTokens: 1_000_000 }).getFileContextBudget({ text: '' }),
+    ).resolves.toMatchObject({ maxContextTokens: 1_000_000, recipientContextTokens: undefined });
   });
 });

@@ -2105,6 +2105,7 @@ describe('initializeAgent — maxContextTokens', () => {
     );
 
     expect(result.baseContextTokens).toBe(modelDefault - maxOutputTokens);
+    expect(result.maxOutputTokens).toBe(maxOutputTokens);
   });
 
   it('clamps maxContextTokens to at least 1024 for tiny models', async () => {

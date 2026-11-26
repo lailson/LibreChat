@@ -215,6 +215,22 @@ const ERROR_CASES = [
     type: ErrorTypes.UPSTREAM_MODEL_ERROR,
   }),
 
+  /* ---------- attachments ---------- */
+  payloadCase('Attachments over the per-turn extracted text limit', {
+    type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED,
+    limitType: 'extracted_text',
+    observed: 1_451_999,
+    limit: 1_000_000,
+  }),
+  payloadCase('Attachments over the per-turn count limit', {
+    type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED,
+    limitType: 'count',
+    observed: 12,
+    limit: 10,
+  }),
+  payloadCase('Attachment not supported by every agent', {
+    type: ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED,
+  }),
   /* ---------- context window and compaction ---------- */
   payloadCase('Context pruning removed every message', {
     type: ErrorTypes.EMPTY_MESSAGES,

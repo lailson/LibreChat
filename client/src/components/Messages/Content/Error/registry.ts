@@ -2,6 +2,7 @@ import { ErrorTypes, ViolationTypes } from 'librechat-data-provider';
 import type { ComponentType } from 'react';
 import type { ErrorRendererProps } from './parts';
 import type { TranslationKeys } from '~/hooks';
+import AttachmentError from './AttachmentError';
 import { ProviderErrorCodes } from './parts';
 import ProviderError from './ProviderError';
 import UserKeyError from './UserKeyError';
@@ -69,6 +70,8 @@ export const errorRenderers: Record<string, ComponentType<ErrorRendererProps>> =
   [ErrorTypes.INVALID_REQUEST]: ProviderError,
   [ErrorTypes.NO_SYSTEM_MESSAGES]: ProviderError,
   [ErrorTypes.INPUT_LENGTH]: ContextError,
+  [ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED]: AttachmentError,
+  [ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED]: AttachmentError,
   [ErrorTypes.EMPTY_MESSAGES]: ContextError,
   [ErrorTypes.FINAL_CONTEXT_OVERFLOW]: ContextError,
   [ErrorTypes.COMPACTION_SKIPPED]: ContextError,

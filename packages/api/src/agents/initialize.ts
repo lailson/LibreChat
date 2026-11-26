@@ -555,6 +555,8 @@ export type InitializedAgent = Agent & {
   maxContextTokens: number;
   /** Pre-ratio context budget (agentMaxContextNum - maxOutputTokensNum). Used by createRun to apply a configurable reserve ratio. */
   baseContextTokens?: number;
+  /** The effective reply limit `baseContextTokens` leaves out; undefined when none is set. */
+  maxOutputTokens?: number;
   useLegacyContent: boolean;
   resendFiles: boolean;
   /** Detail level LibreChat encodes image content blocks with, from the agent's
@@ -2484,6 +2486,7 @@ export async function initializeAgent(
     fileSearchEnabled: residencySearchAllowed ? fileSearchEnabled : false,
     accessibleMcpServerNames: resolvedAuditNames,
     baseContextTokens,
+    maxOutputTokens: maxOutputTokensNum > 0 ? maxOutputTokensNum : undefined,
     memoryToolsRegistered: inlineMemoryRegistered,
     codeEnvAvailable: effectiveCodeEnvAvailable,
     statefulCodeSessions: effectiveStatefulSessions,

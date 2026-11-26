@@ -85,7 +85,11 @@ const mockDb = {
 
 jest.mock('~/models', () => mockDb);
 
-const { getSkillToolDeps, getSkillManagementFileSaver } = require('./skillDeps');
+const {
+  getSkillToolDeps,
+  buildAgentToolContext,
+  getSkillManagementFileSaver,
+} = require('./skillDeps');
 
 describe('skillDeps saveSkillFileContent', () => {
   beforeEach(() => {
@@ -180,5 +184,16 @@ describe('skillDeps saveSkillFileContent', () => {
     });
     expect(mockSaveSkillManagementFileContent).toHaveBeenCalledWith(params);
     expect(mockSaveSkillFileContent).not.toHaveBeenCalled();
+  });
+});
+
+describe('buildAgentToolContext fileEncodingAgent', () => {
+  it("carries the agent's context window so shared run files are sized for it", () => {
+    const context = buildAgentToolContext({
+      agent: { id: 'haiku' },
+      config: { provider: 'anthropic', maxContextTokens: 180_000, deliveryRouting: {} },
+    });
+
+    expect(context.fileEncodingAgent.maxContextTokens).toBe(180_000);
   });
 });
