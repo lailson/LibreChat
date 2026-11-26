@@ -1,9 +1,8 @@
 import { useState, useId, useMemo } from 'react';
 import * as Menu from '@ariakit/react/menu';
 import { Column } from '@tanstack/react-table';
-import { ListFilter, FilterX } from 'lucide-react';
 import { DropdownPopup, TooltipAnchor } from '@librechat/client';
-import { ArrowDownIcon, ArrowUpIcon, CaretSortIcon } from '@radix-ui/react-icons';
+import { ArrowUp, FilterX, ArrowDown, ListFilter, ChevronsUpDown } from 'lucide-react';
 import type { MenuItemProps } from '~/common';
 import { useLocalize, TranslationKeys } from '~/hooks';
 import { cn } from '~/utils';
@@ -33,12 +32,12 @@ export function SortFilterHeader<TData, TValue>({
       {
         label: localize('com_ui_ascending'),
         onClick: () => column.toggleSorting(false),
-        icon: <ArrowUpIcon className="icon-sm text-text-secondary" />,
+        icon: <ArrowUp aria-hidden="true" className="icon-sm text-text-secondary" />,
       },
       {
         label: localize('com_ui_descending'),
         onClick: () => column.toggleSorting(true),
-        icon: <ArrowDownIcon className="icon-sm text-text-secondary" />,
+        icon: <ArrowDown aria-hidden="true" className="icon-sm text-text-secondary" />,
       },
     ];
 
@@ -118,12 +117,12 @@ export function SortFilterHeader<TData, TValue>({
                 {(() => {
                   const sortState = column.getIsSorted();
                   if (sortState === 'desc') {
-                    return <ArrowDownIcon className="icon-sm" />;
+                    return <ArrowDown aria-hidden="true" className="icon-sm" />;
                   }
                   if (sortState === 'asc') {
-                    return <ArrowUpIcon className="icon-sm" />;
+                    return <ArrowUp aria-hidden="true" className="icon-sm" />;
                   }
-                  return <CaretSortIcon className="icon-sm" />;
+                  return <ChevronsUpDown aria-hidden="true" className="icon-sm" />;
                 })()}
               </Menu.MenuButton>
             }

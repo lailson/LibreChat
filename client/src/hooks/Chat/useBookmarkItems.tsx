@@ -1,15 +1,12 @@
 import { useState, useCallback, useMemo, useRef } from 'react';
 import { useRecoilValue } from 'recoil';
-import { BookmarkPlusIcon } from 'lucide-react';
 import { useToastContext } from '@librechat/client';
 import { useQueryClient } from '@tanstack/react-query';
+import { Bookmark, BookmarkPlusIcon } from 'lucide-react';
 import { Constants, QueryKeys } from 'librechat-data-provider';
-import { BookmarkFilledIcon, BookmarkIcon } from '@radix-ui/react-icons';
-
 import type { TConversationTag } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
 import type * as t from '~/common';
-
 import { useConversationTagsQuery, useTagConversationMutation } from '~/data-provider';
 import { BookmarkEditDialog } from '~/components/Bookmarks';
 import { useBookmarkSuccess, useLocalize } from '~/hooks';
@@ -140,9 +137,9 @@ export default function useBookmarkItems({
           label: tag.tag,
           hideOnClick: false,
           icon: isSelected ? (
-            <BookmarkFilledIcon className="size-4" />
+            <Bookmark aria-hidden="true" fill="currentColor" className="size-4" />
           ) : (
-            <BookmarkIcon className="size-4" />
+            <Bookmark aria-hidden="true" className="size-4" />
           ),
           onClick: () => handleSubmit(tag.tag),
           disabled: mutation.isLoading,
