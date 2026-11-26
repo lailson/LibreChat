@@ -85,8 +85,8 @@ describe('extractFileContext truncation marker', () => {
 
     expect(result).toContain('[Attachment truncated:');
     expect(result).toContain('"pasted-text.txt"');
-    expect(result).toMatch(/\b\d+ of 250 tokens\b/);
-    expect(result).toMatch(/\b\d+ of 250 characters\b/);
+    /* 100 / 250 tokens with the 0.98 safety buffer keeps the first 98 characters. */
+    expect(result).toContain('98 of 250 tokens (98 of 250 characters)');
     expect(result).not.toContain('a'.repeat(101));
   });
 
