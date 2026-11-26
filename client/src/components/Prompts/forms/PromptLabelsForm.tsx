@@ -1,6 +1,6 @@
 import { useState } from 'react';
+import { X } from 'lucide-react';
 import { Input } from '@librechat/client';
-import { Cross1Icon } from '@radix-ui/react-icons';
 import type { TPrompt } from 'librechat-data-provider';
 import { useUpdatePromptLabels } from '~/data-provider';
 import { useLocalize } from '~/hooks';
@@ -63,7 +63,7 @@ const PromptLabelsForm = ({ selectedPrompt }: { selectedPrompt?: TPrompt }) => {
                 className="cursor-pointer"
                 aria-label={`${localize('com_ui_delete')} ${label}`}
               >
-                <Cross1Icon aria-hidden="true" />
+                <X aria-hidden="true" size={15} />
               </button>
             </span>
           ))

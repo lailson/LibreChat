@@ -2,8 +2,7 @@ import { useState, useId } from 'react';
 import * as Ariakit from '@ariakit/react';
 import { PermissionTypes, Permissions } from 'librechat-data-provider';
 import { DropdownPopup, TooltipAnchor, Button } from '@librechat/client';
-import { BookmarkFilledIcon, BookmarkIcon } from '@radix-ui/react-icons';
-import { Ellipsis, PlusCircle, HatGlasses, Check, ChartNoAxesGantt } from 'lucide-react';
+import { Check, Ellipsis, Bookmark, PlusCircle, HatGlasses, ChartNoAxesGantt } from 'lucide-react';
 import type { TStartupConfig } from 'librechat-data-provider';
 import type { TraceControl } from '~/components/Chat/Trace';
 import type * as t from '~/common';
@@ -74,9 +73,9 @@ export default function HeaderMenu({
       id: 'header-bookmarks',
       label: localize('com_ui_bookmarks'),
       icon: bookmarks.hasBookmarks ? (
-        <BookmarkFilledIcon className="size-4 text-text-secondary" />
+        <Bookmark aria-hidden="true" fill="currentColor" className="size-4 text-text-secondary" />
       ) : (
-        <BookmarkIcon className="size-4 text-text-secondary" />
+        <Bookmark aria-hidden="true" className="size-4 text-text-secondary" />
       ),
       subItems: bookmarks.items,
     });

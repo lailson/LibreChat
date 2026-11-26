@@ -1,4 +1,4 @@
-import React from 'react';
+import { Ellipsis } from 'lucide-react';
 import { JSX } from 'react/jsx-runtime';
 
 export default function DotsIcon({
@@ -6,23 +6,5 @@ export default function DotsIcon({
 }: {
   className?: string;
 }): JSX.Element {
-  return (
-    <svg
-      stroke="currentColor"
-      fill="none"
-      strokeWidth="2"
-      viewBox="0 0 24 24"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      height="1em"
-      width="1em"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="1" />
-      <circle cx="19" cy="12" r="1" />
-      <circle cx="5" cy="12" r="1" />
-    </svg>
-  );
+  return <Ellipsis aria-hidden="true" size="1em" className={className} />;
 }

@@ -1,7 +1,7 @@
 import { useState, useId } from 'react';
+import { Bookmark } from 'lucide-react';
 import { useRecoilValue } from 'recoil';
 import * as Ariakit from '@ariakit/react';
-import { BookmarkFilledIcon, BookmarkIcon } from '@radix-ui/react-icons';
 import { DropdownPopup, TooltipAnchor, Spinner } from '@librechat/client';
 import type { FC } from 'react';
 import { BookmarkContext } from '~/Providers/BookmarkContext';
@@ -27,9 +27,9 @@ const BookmarkMenu: FC = () => {
       return <Spinner aria-label={localize('com_a11y_spinner')} />;
     }
     if (hasBookmarks) {
-      return <BookmarkFilledIcon className="icon-md" aria-hidden="true" />;
+      return <Bookmark aria-hidden="true" fill="currentColor" className="icon-md" />;
     }
-    return <BookmarkIcon className="icon-md" aria-hidden="true" />;
+    return <Bookmark aria-hidden="true" className="icon-md" />;
   };
 
   return (
