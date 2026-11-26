@@ -21,10 +21,15 @@ describe('model capability identity and saved efforts', () => {
     ).toBeUndefined();
   });
 
-  it.each([undefined, 'constructor', 'gpt-5.6-future', 'gpt-6-astra', 'other/gpt-5.4-mini'])(
-    'leaves undocumented model %s outside the table',
-    (model) => {
-      expect(getModelParameterCapabilities(model)).toBeUndefined();
-    },
-  );
+  it.each([
+    undefined,
+    'gpt-6-sol',
+    'gpt-6.2-sol',
+    'constructor',
+    'gpt-5.6-future',
+    'gpt-6-astra',
+    'other/gpt-5.4-mini',
+  ])('leaves undocumented model %s outside the table', (model) => {
+    expect(getModelParameterCapabilities(model)).toBeUndefined();
+  });
 });

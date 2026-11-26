@@ -100,10 +100,54 @@ describe('saved OpenAI parameters (canary regressions #575)', () => {
   });
 
   it.each([true, false])('drops rejected mini sampling with Responses=%s', (useResponsesApi) => {
-    const modelOptions = { model: 'gpt-5.4-mini', temperature: 0.7, top_p: 0.9, useResponsesApi };
+    const modelOptions = {
+      model: 'gpt-5.4-mini',
+      reasoning_effort: ReasoningEffort.medium,
+      temperature: 0.7,
+      top_p: 0.9,
+      useResponsesApi,
+    };
     const { llmConfig } = getOpenAIConfig('test-key', { modelOptions }, EModelEndpoint.openAI);
     expect(llmConfig.temperature).toBeUndefined();
     expect(llmConfig).toHaveProperty('top_p', 0.9);
     expect(modelOptions.temperature).toBe(0.7);
   });
+});
+
+it.each([undefined, ReasoningEffort.none])(
+  'retains mini temperature without reasoning (%s)',
+  (reasoning_effort) => {
+    const { llmConfig } = getOpenAIConfig(
+      'test-key',
+      { modelOptions: { model: 'gpt-5.4-mini', reasoning_effort, temperature: 0.7 } },
+      EModelEndpoint.openAI,
+    );
+    expect(llmConfig.temperature).toBe(0.7);
+  },
+);
+it('evaluates sampling after administrator drops reasoning', () => {
+  const { llmConfig } = getOpenAIConfig(
+    'test-key',
+    {
+      modelOptions: { model: 'gpt-5.4', reasoning_effort: ReasoningEffort.high, temperature: 0.7 },
+      dropParams: ['reasoning_effort'],
+    },
+    EModelEndpoint.openAI,
+  );
+  expect(llmConfig.temperature).toBe(0.7);
+});
+
+it('preserves disabled reasoning on undocumented base Sol', () => {
+  const { llmConfig } = getOpenAIConfig(
+    'test-key',
+    {
+      modelOptions: {
+        model: 'gpt-6-sol',
+        reasoning_effort: ReasoningEffort.none,
+        useResponsesApi: true,
+      },
+    },
+    EModelEndpoint.openAI,
+  );
+  expect(llmConfig.reasoning?.effort).toBe('none');
 });

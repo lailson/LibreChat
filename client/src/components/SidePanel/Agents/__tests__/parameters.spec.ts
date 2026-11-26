@@ -32,7 +32,7 @@ it('does not let custom parameter definitions reintroduce rejected effort option
         type: EModelEndpoint.custom,
         customParams: {
           paramDefinitions: [
-            { key: 'reasoning_effort', type: 'enum', options: ['', 'minimal', 'max'] },
+            { key: 'reasoning_effort', type: 'enum', options: ['', 'low', 'minimal', 'max'] },
           ],
         },
       },
@@ -40,7 +40,7 @@ it('does not let custom parameter definitions reintroduce rejected effort option
   });
   expect(
     settings.visibleParameters.find((param) => param.key === 'reasoning_effort')?.options,
-  ).toEqual(['', 'none', 'low', 'medium', 'high', 'xhigh']);
+  ).toEqual(['', 'low']);
 });
 
 it.each(['none', 'high'])(
@@ -61,6 +61,7 @@ it.each(['none', 'high'])(
 it.each(['gpt-5.4-mini', 'gpt-5.6-luna'])('filters builder capabilities for %s', (model) => {
   const settings = resolveAgentParameterSettings({
     model,
+    reasoningEffort: 'medium',
     provider: 'openAI',
     webSearchAllowed: true,
   });

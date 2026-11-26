@@ -20,9 +20,10 @@ const extended = [...standard, ReasoningEffort.max];
 
 /** Evidence as of 2026-11-25. Unknown sampling support preserves existing behavior. */
 const capabilities: Readonly<Record<string, ModelParameterCapabilities>> = {
-  // Canary runs 45677096145 / 45714341479: minimal/max and temperature return 400.
+  // Canary runs 45677096145 / 45714341479: minimal/max return 400;
+  // temperature returns 400 with medium effort (D11-1), not without reasoning.
   // top_p was not measured; do not infer its rejection from temperature.
-  'gpt-5.4-mini': { efforts: standard, temperature: false, topP: 'unknown' },
+  'gpt-5.4-mini': { efforts: standard, temperature: 'without-reasoning', topP: 'unknown' },
   // https://developers.openai.com/api/docs/models/gpt-5.4-nano
   'gpt-5.4-nano': { efforts: standard, temperature: 'unknown', topP: 'unknown' },
   // https://developers.openai.com/api/docs/guides/latest-model?model=gpt-5.4
@@ -31,7 +32,7 @@ const capabilities: Readonly<Record<string, ModelParameterCapabilities>> = {
   // https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning (2026-11-20).
   'gpt-5.6-luna': { efforts: extended, temperature: false, topP: false },
   // https://developers.openai.com/api/docs/models/gpt-6.1-sol (no none/minimal)
-  'gpt-6-sol': {
+  'gpt-6.1-sol': {
     efforts: extended.filter((effort) => effort !== ReasoningEffort.none),
     temperature: 'unknown',
     topP: 'unknown',
@@ -53,7 +54,7 @@ export function getModelParameterCapabilities(
     .replace(/@[^@/]+$/, '')
     .replace(/-\d{4}-\d{2}-\d{2}$/, '');
   const tier = gpt6Tier(name);
-  const key = tier ? `gpt-6-${tier}` : name;
+  const key = tier && tier !== 'sol' ? `gpt-6-${tier}` : name;
   return key != null && Object.prototype.hasOwnProperty.call(capabilities, key)
     ? capabilities[key]
     : undefined;

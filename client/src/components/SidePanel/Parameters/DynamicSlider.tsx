@@ -1,6 +1,11 @@
-import { useMemo, useCallback } from 'react';
-import { OptionTypes, clampSettingRange } from 'librechat-data-provider';
+import { useId, useMemo, useCallback } from 'react';
 import { Label, Slider, HoverCard, Input, InputNumber, HoverCardTrigger } from '@librechat/client';
+import {
+  OptionTypes,
+  clampSettingRange,
+  getModelParameterCapabilities,
+  normalizeModelReasoningEffort,
+} from 'librechat-data-provider';
 import type { DynamicSettingProps } from 'librechat-data-provider';
 import { useLocalize, useDebouncedInput, useParameterEffects, TranslationKeys } from '~/hooks';
 import { cn, defaultTextProps, optionText } from '~/utils';
@@ -27,6 +32,7 @@ function DynamicSlider({
   conversation,
 }: DynamicSettingProps) {
   const localize = useLocalize();
+  const adjustmentId = useId();
   const { preset } = useChatContext();
   const isEnum = useMemo(
     () => (!range && options && options.length > 0) ?? false,
@@ -60,6 +66,16 @@ function DynamicSlider({
 
     return inputValue;
   }, [conversation, defaultValue, settingKey, inputValue, isEnum]);
+
+  const capabilities =
+    settingKey === 'reasoning_effort'
+      ? getModelParameterCapabilities(conversation?.model)
+      : undefined;
+  const effectiveValue =
+    capabilities && typeof selectedValue === 'string'
+      ? (normalizeModelReasoningEffort(capabilities, selectedValue) ?? defaultValue)
+      : selectedValue;
+  const adjusted = effectiveValue !== selectedValue;
 
   const enumToNumeric = useMemo(() => {
     if (isEnum && options) {
@@ -210,7 +226,7 @@ function DynamicSlider({
               <Input
                 id={`${settingKey}-dynamic-setting-input`}
                 disabled={readonly}
-                value={getDisplayValue(selectedValue)}
+                value={getDisplayValue(effectiveValue)}
                 aria-label={localize(label as TranslationKeys)}
                 onChange={() => ({})}
                 className={cn(
@@ -230,11 +246,13 @@ function DynamicSlider({
               isEnum
                 ? // A model switch may hide a saved enum value. Keep its stored value
                   // but retain a valid thumb so keyboard users can choose a supported one.
-                  (enumToNumeric[String(selectedValue ?? '')] ??
+                  (enumToNumeric[String(effectiveValue ?? '')] ??
                   enumToNumeric[String(defaultValue)] ??
                   0)
                 : ((inputValue as number) ?? (defaultValue as number)),
             ]}
+            aria-valuetext={isEnum ? getDisplayValue(effectiveValue) : undefined}
+            aria-describedby={adjusted ? adjustmentId : undefined}
             onValueChange={(value) => handleValueChange(value[0])}
             /** Fires once the drag or keypress settles, which is the point the
              *  chosen value should be in the preset rather than pending. It is
@@ -276,6 +294,14 @@ function DynamicSlider({
           />
         )}
       </HoverCard>
+      {adjusted && (
+        <p id={adjustmentId} className="w-full text-xs text-text-secondary">
+          {localize('com_ui_effort_adjusted', {
+            0: getDisplayValue(selectedValue),
+            1: getDisplayValue(effectiveValue),
+          })}
+        </p>
+      )}
     </div>
   );
 }

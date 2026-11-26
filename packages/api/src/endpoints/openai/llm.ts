@@ -92,7 +92,8 @@ export const knownOpenAIParams: Set<string> = new Set([
  * `gpt-5.6` rejects the sampling parameters, and the versioned exception below
  * does not cover it. Measured 2026-09-01 with a live key, one parameter per
  * request, against `/v1/chat/completions` and `/v1/responses`:
- * The mini temperature result was superseded by the November canary; current
+ * The November mini canary rejects temperature with medium reasoning; the
+ * September no-effort acceptance remains valid. Current
  * per-model temperature/top_p constraints live in data-provider/capabilities.ts.
  *
  *   parameter           gpt-5.6-luna        gpt-5.4-mini
@@ -1083,7 +1084,6 @@ export function getOpenAILLMConfig({
    * versioned model — the measurement block above `excludesSamplingParams`.
    * Exception: gpt-5-chat and versioned models like gpt-5.1 DO support them.
    */
-  normalizeOpenAIParameters(llmConfig.model, llmConfig, modelKwargs);
   if (excludesSamplingParams(modelOptions.model)) {
     const reasoningExcludeParams = [
       'frequencyPenalty',
@@ -1130,6 +1130,18 @@ export function getOpenAILLMConfig({
     withRenamedPenalties(dropParams).forEach((param) =>
       deleteConfigParam({ param, llmConfig, modelKwargs }),
     );
+  }
+
+  normalizeOpenAIParameters(llmConfig.model, llmConfig, modelKwargs);
+
+  /** Preserve legacy GPT-6 minimal handling for tiers outside the capability table. */
+  if (gpt6ReasoningRulesApply) {
+    if (llmConfig.reasoning?.effort === ReasoningEffort.minimal) {
+      llmConfig.reasoning = { ...llmConfig.reasoning, effort: ReasoningEffort.low };
+    }
+    if (modelKwargs.reasoning_effort === ReasoningEffort.minimal) {
+      modelKwargs.reasoning_effort = ReasoningEffort.low;
+    }
   }
 
   /** Sol/Luna/Terra reject sampling controls when Responses uses reasoning. The

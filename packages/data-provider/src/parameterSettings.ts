@@ -17,8 +17,12 @@ import {
   BedrockProviders,
   anthropicSettings,
 } from './types';
+import {
+  getModelParameterCapabilities,
+  modelAllowsSampling,
+  normalizeModelReasoningEffort,
+} from './capabilities';
 import { hasAlwaysOnThinking, hasBetweenToolsThinkingFloor, supportsPromptCache } from './bedrock';
-import { getModelParameterCapabilities, modelAllowsSampling } from './capabilities';
 import { SettingDefinition, SettingsConfiguration } from './generate';
 import { resolveEffectiveUseResponsesApi } from './file-config';
 import { GPT6_REASONING_TIERS, gpt6Tier } from './families';
@@ -1326,22 +1330,7 @@ export function applyModelAwareDefaults(
   if (!model) {
     return settings;
   }
-  const capabilities = getModelParameterCapabilities(model);
-  if (capabilities) {
-    settings = settings
-      .filter((setting) => {
-        if (setting.key === 'temperature')
-          return modelAllowsSampling(capabilities.temperature, reasoningEffort);
-        if (setting.key === 'top_p' || setting.key === 'topP')
-          return modelAllowsSampling(capabilities.topP, reasoningEffort);
-        return true;
-      })
-      .map((setting) =>
-        setting.key === 'reasoning_effort'
-          ? { ...setting, options: [ReasoningEffort.unset, ...capabilities.efforts] }
-          : setting,
-      );
-  }
+  settings = applyModelCapabilities(settings, model, reasoningEffort);
   if (/^grok-4[.-]7(?:$|[-:])/.test(model.split('/').pop() ?? '')) {
     return settings.map((setting) =>
       setting.key === 'reasoning_effort'
@@ -1361,6 +1350,12 @@ export function applyModelAwareDefaults(
   const tier = gpt6Tier(model);
   if (tier != null && GPT6_REASONING_TIERS.has(tier)) {
     return settings.map((setting) => {
+      if (setting.key === 'reasoning_effort' && !getModelParameterCapabilities(model)) {
+        return {
+          ...setting,
+          options: setting.options?.filter((value) => value !== ReasoningEffort.minimal),
+        };
+      }
       /** Match the native backend's unset default without writing into stored
        * settings. Explicit false still overrides this rendered default. */
       if (setting.key === 'useResponsesApi') {
@@ -1427,5 +1422,61 @@ export function applyModelAwareDefaults(
 
   return modelAwareSettings.filter(
     (setting) => setting.key !== 'promptCache' && setting.key !== 'promptCacheTtl',
+  );
+}
+
+function applyModelCapabilities(
+  settings: SettingsConfiguration,
+  model?: string,
+  reasoningEffort?: string | null,
+): SettingsConfiguration {
+  const capabilities = getModelParameterCapabilities(model);
+  if (capabilities) {
+    const effort =
+      reasoningEffort == null
+        ? reasoningEffort
+        : normalizeModelReasoningEffort(capabilities, reasoningEffort);
+    settings = settings
+      .filter((setting) => {
+        if (setting.key === 'temperature')
+          return modelAllowsSampling(capabilities.temperature, effort);
+        if (setting.key === 'top_p' || setting.key === 'topP')
+          return modelAllowsSampling(capabilities.topP, effort);
+        return true;
+      })
+      .map((setting) =>
+        setting.key === 'reasoning_effort'
+          ? {
+              ...setting,
+              options: (setting.options ?? [ReasoningEffort.unset, ...capabilities.efforts]).filter(
+                (option) =>
+                  option === ReasoningEffort.unset ||
+                  capabilities.efforts.some((effort) => effort === option),
+              ),
+            }
+          : setting,
+      );
+  }
+  return settings;
+}
+
+/** Administrator definitions override defaults, but cannot expand model capabilities. */
+export function resolveModelParameterSettings(
+  settings: SettingsConfiguration,
+  overrides: Partial<SettingDefinition>[],
+  endpoint: string,
+  model?: string,
+  routing?: ResponsesApiRouting,
+  effort?: string | null,
+): SettingsConfiguration {
+  const definitions = new Map(overrides.map((setting) => [setting.key, setting]));
+  const effectiveEffort = settings.some((setting) => setting.key === 'reasoning_effort')
+    ? effort
+    : undefined;
+  const defaults = applyModelAwareDefaults(settings, endpoint, model, routing, effectiveEffort);
+  return applyModelCapabilities(
+    defaults.map((setting) => ({ ...setting, ...definitions.get(setting.key) })),
+    model,
+    effectiveEffort,
   );
 }

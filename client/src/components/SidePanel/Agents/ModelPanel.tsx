@@ -15,6 +15,7 @@ import type { AgentForm, AgentModelPanelProps, StringOption } from '~/common';
 import { pruneAgentModelParameters, resolveAgentParameterSettings } from './parameters';
 import { componentMapping } from '~/components/SidePanel/Parameters/components';
 import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
+import Sampling from '~/components/SidePanel/Parameters/Sampling';
 import { useLocalize, useHasAccess } from '~/hooks';
 import { useLiveAnnouncer } from '~/Providers';
 import { Panel } from '~/common';
@@ -293,6 +294,11 @@ export default function ModelPanel({
       {parameters && (
         <div className="h-auto max-w-full">
           <div className="grid grid-cols-2 gap-3">
+            <Sampling
+              model={model}
+              conversation={{ ...modelParameters, model } as Partial<t.TConversation>}
+              parameters={parameterSettings.parameters}
+            />
             {/* This is the parent element containing all settings */}
             {/* Below is an example of an applied dynamic setting, each be contained by a div with the column span specified */}
             {parameters.map((setting) => {
@@ -332,7 +338,7 @@ export default function ModelPanel({
                   defaultValue={defaultValue}
                   {...rest}
                   setOption={setOption as t.TSetOption}
-                  conversation={modelParameters as Partial<t.TConversation>}
+                  conversation={{ ...modelParameters, model } as Partial<t.TConversation>}
                 />
               );
             })}

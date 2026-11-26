@@ -1,6 +1,7 @@
 import type { SettingDefinition } from './generate';
 import {
   applyModelAwareDefaults,
+  resolveModelParameterSettings,
   resolveDropParamsUIKeys,
   paramSettings,
 } from './parameterSettings';
@@ -41,7 +42,7 @@ describe('OpenAI canary capabilities #575', () => {
       expect(hasSetting(settings, 'top_p')).toBe(true);
     },
   );
-  it.each(['gpt-6-sol', 'gpt-6.1-sol', 'azure/gpt-6.1-sol@swedencentral'])(
+  it.each(['gpt-6.1-sol', 'azure/gpt-6.1-sol@swedencentral'])(
     'does not offer disabled reasoning on %s',
     (model) => {
       const settings = applyModelAwareDefaults(
@@ -60,6 +61,8 @@ describe('OpenAI canary capabilities #575', () => {
       paramSettings[EModelEndpoint.openAI] as SettingDefinition[],
       EModelEndpoint.openAI,
       model,
+      undefined,
+      'medium',
     );
     const efforts = settings.find((setting) => setting.key === 'reasoning_effort')?.options;
     expect(efforts).not.toContain('minimal');
@@ -257,4 +260,22 @@ describe('resolveDropParamsUIKeys', () => {
     expect(resolveDropParamsUIKeys(undefined, EModelEndpoint.openAI)).toEqual(new Set());
     expect(resolveDropParamsUIKeys([], EModelEndpoint.openAI)).toEqual(new Set());
   });
+});
+
+it('intersects administrator efforts and preserves administrator Responses defaults', () => {
+  const settings = paramSettings[EModelEndpoint.openAI]!;
+  const effort = settings.find((s) => s.key === 'reasoning_effort')!;
+  const responses = settings.find((s) => s.key === 'useResponsesApi')!;
+  const result = resolveModelParameterSettings(
+    settings,
+    [
+      { ...effort, options: ['', 'low', 'minimal', 'max'] },
+      { ...responses, default: false },
+    ],
+    EModelEndpoint.openAI,
+    'gpt-6.1-sol',
+    { 'gpt-6.1-sol': { default: true, on: true, off: false } },
+  );
+  expect(result.find((s) => s.key === 'reasoning_effort')?.options).toEqual(['', 'low', 'max']);
+  expect(result.find((s) => s.key === 'useResponsesApi')?.default).toBe(false);
 });
