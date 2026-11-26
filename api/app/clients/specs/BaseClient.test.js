@@ -4305,3 +4305,51 @@ describe('BaseClient compaction turns', () => {
     expect(compactionHistory[1].tokenCount).toBe(7);
   });
 });
+
+describe('addFileContextToMessage and the model context window', () => {
+  /** About 150k tokens: over the legacy 100k per-file limit, under half of a 1M window. */
+  const paste = {
+    file_id: 'paste',
+    filename: 'pasted-text.txt',
+    source: 'text',
+    type: 'text/plain',
+    text: ' word'.repeat(150_000),
+  };
+
+  /* Only the tokenizer is replaced (Jest cannot load its encodings); the limit is the real one. */
+  beforeEach(() => {
+    jest.spyOn(Tokenizer, 'initEncoding').mockResolvedValue(undefined);
+    jest.spyOn(Tokenizer, 'getTokenCount').mockImplementation((text) => Math.ceil(text.length / 5));
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const makeClient = (maxContextTokens) => {
+    const client = initializeFakeClient('fake-api-key', {}, []);
+    client.maxContextTokens = maxContextTokens;
+    client.options.req = { body: {}, config: { fileConfig: {} } };
+    return client;
+  };
+
+  test('reads a paste whole when the window can hold it', async () => {
+    const client = makeClient(1_000_000);
+    const message = {};
+
+    await client.addFileContextToMessage(message, [paste]);
+
+    expect(message.fileContext).toContain(paste.text);
+    expect(message.fileContext).not.toContain('[Attachment truncated:');
+  });
+
+  test('cuts the same paste, with the marker, when the window is small', async () => {
+    const client = makeClient(128_000);
+    const message = {};
+
+    await client.addFileContextToMessage(message, [paste]);
+
+    expect(message.fileContext).not.toContain(paste.text);
+    expect(message.fileContext).toContain('[Attachment truncated: "pasted-text.txt"');
+  });
+});
