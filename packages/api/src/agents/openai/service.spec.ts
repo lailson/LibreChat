@@ -3,7 +3,7 @@ import { ErrorTypes, Permissions, PermissionTypes } from 'librechat-data-provide
 import type { FiltersConfig } from 'librechat-data-provider';
 import type { ChatCompletionDependencies } from './service';
 import type { ChatCompletionChunk } from './types';
-import { createAgentChatCompletion } from './service';
+import { createAgentChatCompletion, createErrorResponse } from './service';
 
 jest.mock('@librechat/data-schemas', () => ({
   logger: {
@@ -1246,5 +1246,31 @@ describe('createAgentChatCompletion - source-aware content protection', () => {
     expectRawFreeFilterError(res, rawValue, 'message_filter_pii_block');
     expect(getAgent).not.toHaveBeenCalled();
     expect(createRun).not.toHaveBeenCalled();
+  });
+});
+
+describe('createErrorResponse', () => {
+  it('keeps the OpenAI envelope and adds typed details only when given', () => {
+    expect(createErrorResponse('Readable cause.', 'invalid_request_error', 'CODE')).toEqual({
+      error: {
+        message: 'Readable cause.',
+        type: 'invalid_request_error',
+        param: null,
+        code: 'CODE',
+      },
+    });
+    expect(
+      createErrorResponse('Readable cause.', 'invalid_request_error', 'CODE', {
+        type: ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED,
+      }),
+    ).toEqual({
+      error: {
+        message: 'Readable cause.',
+        type: 'invalid_request_error',
+        param: null,
+        code: 'CODE',
+        details: { type: ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED },
+      },
+    });
   });
 });

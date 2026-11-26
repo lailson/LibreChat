@@ -200,5 +200,7 @@ export interface OpenAIErrorResponse {
     type: string;
     param: string | null;
     code: string | null;
+    /** Typed payload of a failure this server explains itself, beside the readable message. */
+    details?: { type: string } & Record<string, unknown>;
   };
 }

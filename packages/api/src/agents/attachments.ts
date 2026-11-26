@@ -11,7 +11,7 @@ import type { IMongoFile } from '@librechat/data-schemas';
 import type { TokenCountFn } from '~/utils/text';
 import type { ServerRequest } from '~/types';
 import { filterFilesByEndpointRuntimeConfig } from '~/files/filter';
-import { AGENT_ATTACHMENT_LIMIT_EXCEEDED } from './errors';
+import { AGENT_ATTACHMENT_LIMIT_EXCEEDED, UserFacingError } from './errors';
 import { countTokens } from '~/utils/tokenizer';
 import { extractFileContext } from '~/files';
 
@@ -196,7 +196,18 @@ export interface AgentAttachmentStats {
   }>;
 }
 
-export class AgentAttachmentLimitError extends Error {
+const ATTACHMENT_LIMIT_LABELS: Record<AgentAttachmentLimit, string> = {
+  count: 'attachment count',
+  bytes: 'total attachment size',
+  extracted_text: 'extracted document text',
+};
+
+export class AgentAttachmentLimitError extends UserFacingError<{
+  type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED;
+  limitType: AgentAttachmentLimit;
+  observed: number;
+  limit: number;
+}> {
   readonly code: typeof AGENT_ATTACHMENT_LIMIT_EXCEEDED = AGENT_ATTACHMENT_LIMIT_EXCEEDED;
   readonly status = 413;
   readonly statusCode = 413;
@@ -206,21 +217,26 @@ export class AgentAttachmentLimitError extends Error {
     readonly observed: number,
     readonly limit: number,
   ) {
-    /** A typed payload, so the UI renders localized copy instead of this English text. */
     super(
-      JSON.stringify({ type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED, limitType, observed, limit }),
+      `This turn exceeds the configured ${ATTACHMENT_LIMIT_LABELS[limitType]} limit (${observed} > ${limit}). Remove some attachments or use smaller files and try again.`,
+      { type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED, limitType, observed, limit },
     );
     this.name = 'AgentAttachmentLimitError';
   }
 }
 
-export class AgentAttachmentPolicyError extends Error {
+export class AgentAttachmentPolicyError extends UserFacingError<{
+  type: ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED;
+}> {
   readonly code: typeof AGENT_ATTACHMENT_LIMIT_EXCEEDED = AGENT_ATTACHMENT_LIMIT_EXCEEDED;
   readonly status = 413;
   readonly statusCode = 413;
 
   constructor() {
-    super(JSON.stringify({ type: ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED }));
+    super(
+      'An attachment is not supported by every agent in this run. Remove it or use compatible agents and try again.',
+      { type: ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED },
+    );
     this.name = 'AgentAttachmentPolicyError';
   }
 }

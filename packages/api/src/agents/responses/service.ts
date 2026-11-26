@@ -10,6 +10,7 @@ import {
   isCodeWorkspaceSelections,
 } from 'librechat-data-provider';
 import type { Response as ServerResponse } from 'express';
+import type { UserFacingErrorDetails } from '../errors';
 import type {
   FunctionCallOutputItemParam,
   RequestValidationResult,
@@ -464,6 +465,7 @@ export function sendResponsesErrorResponse(
   message: string,
   type: string = 'invalid_request',
   code?: string,
+  details?: UserFacingErrorDetails,
 ): void {
   res.status(statusCode).json({
     error: {
@@ -471,6 +473,7 @@ export function sendResponsesErrorResponse(
       message,
       code: code ?? null,
       param: null,
+      ...(details != null ? { details } : {}),
     },
   });
 }

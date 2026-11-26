@@ -318,7 +318,14 @@ jest.mock('@librechat/api', () => ({
   getSafeErrorMetadata: mockGetSafeErrorMetadata,
   /** Mirrors the real helper's contract: generic copy under content protection, otherwise the
    *  provider's own message. Stripping of LangChain's docs URL is covered in its own unit test. */
+  getUserFacingErrorDetails: (...args) =>
+    jest.requireActual('@librechat/api').getUserFacingErrorDetails(...args),
   getUserFacingProviderError: (error, protectionEnabled) => {
+    if (error instanceof jest.requireActual('@librechat/api').UserFacingError) {
+      return jest
+        .requireActual('@librechat/api')
+        .getUserFacingProviderError(error, protectionEnabled);
+    }
     if (protectionEnabled) {
       return 'An error occurred while processing the request';
     }
@@ -1509,6 +1516,22 @@ describe('OpenAIChatCompletionController', () => {
         rawValue,
         'server_error',
         'ERR_LEGACY_REMOTE',
+      );
+    });
+
+    it('answers an attachment rejection with readable guidance and the typed payload apart', async () => {
+      const api = require('@librechat/api');
+      const { AgentAttachmentPolicyError } = jest.requireActual('@librechat/api');
+      mockProcessStream.mockRejectedValueOnce(new AgentAttachmentPolicyError());
+
+      await OpenAIChatCompletionController(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(413);
+      expect(api.createErrorResponse).toHaveBeenCalledWith(
+        'An attachment is not supported by every agent in this run. Remove it or use compatible agents and try again.',
+        'invalid_request_error',
+        'AGENT_ATTACHMENT_LIMIT_EXCEEDED',
+        { type: 'attachment_policy_unsupported' },
       );
     });
 

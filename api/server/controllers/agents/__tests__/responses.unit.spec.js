@@ -365,7 +365,14 @@ jest.mock('@librechat/api', () => ({
   getSafeErrorMetadata: mockGetSafeErrorMetadata,
   /** Mirrors the real helper's contract: generic copy under content protection, otherwise the
    *  provider's own message. Stripping of LangChain's docs URL is covered in its own unit test. */
+  getUserFacingErrorDetails: (...args) =>
+    jest.requireActual('@librechat/api').getUserFacingErrorDetails(...args),
   getUserFacingProviderError: (error, protectionEnabled) => {
+    if (error instanceof jest.requireActual('@librechat/api').UserFacingError) {
+      return jest
+        .requireActual('@librechat/api')
+        .getUserFacingProviderError(error, protectionEnabled);
+    }
     if (protectionEnabled) {
       return 'An error occurred while processing the request';
     }
@@ -1009,6 +1016,29 @@ describe('createResponse controller', () => {
     expect(
       require('~/server/services/ToolService').isFatalAgentInitializationError,
     ).toHaveBeenCalledWith(toolError, { signal: loadAgentTools.mock.calls.at(-1)[0].signal });
+  });
+
+  it('answers an attachment rejection with readable guidance and the typed payload apart', async () => {
+    const { initializeAgent, sendResponsesErrorResponse } = require('@librechat/api');
+    const { AgentAttachmentLimitError } = jest.requireActual('@librechat/api');
+    const limitError = new AgentAttachmentLimitError('extracted_text', 1_451_999, 1_000_000);
+    initializeAgent.mockRejectedValueOnce(limitError);
+
+    await createResponse(req, res);
+
+    expect(sendResponsesErrorResponse).toHaveBeenCalledWith(
+      res,
+      413,
+      'This turn exceeds the configured extracted document text limit (1451999 > 1000000). Remove some attachments or use smaller files and try again.',
+      'invalid_request',
+      'AGENT_ATTACHMENT_LIMIT_EXCEEDED',
+      {
+        type: 'attachment_limit_exceeded',
+        limitType: 'extracted_text',
+        observed: 1_451_999,
+        limit: 1_000_000,
+      },
+    );
   });
 
   it('returns the resource recovery status and code before model invocation', async () => {

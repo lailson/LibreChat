@@ -50,6 +50,7 @@ const {
   isContentFilterError,
   getSafeErrorMetadata,
   getUserFacingProviderError,
+  getUserFacingErrorDetails,
   getAgentErrorMetadata,
   createToolExecuteHandler,
   createOwnedToolEndHandler,
@@ -152,7 +153,10 @@ function handleExecutionError({ error, res, appConfig }) {
   const statusCode = errorMetadata?.status ?? 500;
   const errorType = statusCode >= 400 && statusCode < 500 ? 'invalid_request' : 'server_error';
   const errorCode = !protectionEnabled ? errorMetadata?.code : undefined;
-  if (errorCode === undefined) {
+  const details = getUserFacingErrorDetails(error);
+  if (details !== undefined) {
+    sendResponsesErrorResponse(res, statusCode, errorMessage, errorType, errorCode, details);
+  } else if (errorCode === undefined) {
     sendResponsesErrorResponse(res, statusCode, errorMessage, errorType);
   } else {
     sendResponsesErrorResponse(res, statusCode, errorMessage, errorType, errorCode);

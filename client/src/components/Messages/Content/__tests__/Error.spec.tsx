@@ -1333,6 +1333,26 @@ describe('attachment limit errors', () => {
     expectReadable();
   });
 
+  it('localizes the payload the server sends after its readable English sentence', () => {
+    renderError(
+      `This turn exceeds the configured attachment count limit (12 > 10). Remove some attachments or use smaller files and try again.\n${JSON.stringify(
+        { type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED, limitType: 'count', observed: 12, limit: 10 },
+      )}`,
+    );
+
+    expect(
+      screen.getByText(
+        localized(
+          'com_error_attachment_limit_count',
+          numberFormat.format(12),
+          numberFormat.format(10),
+        ),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/This turn exceeds/)).not.toBeInTheDocument();
+    expectReadable();
+  });
+
   it('localizes the agent attachment policy rejection', () => {
     renderError({ type: ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED });
 

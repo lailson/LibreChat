@@ -2,6 +2,7 @@ import { logger } from '@librechat/data-schemas';
 import { ErrorTypes, EModelEndpoint, FileContext, FileSources } from 'librechat-data-provider';
 import type { IMongoFile } from '@librechat/data-schemas';
 import type { ServerRequest } from '~/types';
+import { getUserFacingErrorDetails, getUserFacingProviderError } from './errors';
 
 jest.mock('@librechat/data-schemas', () => ({
   logger: { info: jest.fn(), debug: jest.fn(), warn: jest.fn() },
@@ -808,20 +809,45 @@ describe('files that belong to a tool', () => {
 });
 
 describe('attachment limit error payloads', () => {
-  it('carries a typed payload the UI can localize instead of English prose', () => {
-    const error = new AgentAttachmentLimitError('extracted_text', 1_451_999, 1_000_000);
+  const trailingPayload = (message: string) => JSON.parse(message.split('\n').pop() ?? '');
 
-    expect(JSON.parse(error.message)).toEqual({
+  it('keeps readable guidance in the message and the typed payload in its own field', () => {
+    const error = new AgentAttachmentLimitError('extracted_text', 1_451_999, 1_000_000);
+    const payload = {
       type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED,
       limitType: 'extracted_text',
       observed: 1_451_999,
       limit: 1_000_000,
-    });
+    };
+
+    expect(error.publicMessage).toBe(
+      'This turn exceeds the configured extracted document text limit (1451999 > 1000000). Remove some attachments or use smaller files and try again.',
+    );
+    expect(error.details).toEqual(payload);
+    /* Older bundles show the leading sentence; the current renderer localizes the payload. */
+    expect(error.message.startsWith(error.publicMessage)).toBe(true);
+    expect(trailingPayload(error.message)).toEqual(payload);
   });
 
   it('types the policy rejection the same way', () => {
-    expect(JSON.parse(new AgentAttachmentPolicyError().message)).toEqual({
-      type: ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED,
-    });
+    const error = new AgentAttachmentPolicyError();
+
+    expect(error.publicMessage).toBe(
+      'An attachment is not supported by every agent in this run. Remove it or use compatible agents and try again.',
+    );
+    expect(error.details).toEqual({ type: ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED });
+    expect(error.message.startsWith(error.publicMessage)).toBe(true);
+    expect(trailingPayload(error.message)).toEqual(error.details);
   });
+
+  it.each([true, false])(
+    'answers OpenAI-compatible clients with the sentence, payload apart (protection %s)',
+    (protectionEnabled) => {
+      const error = new AgentAttachmentLimitError('bytes', 2_000_000, 1_000_000);
+
+      expect(getUserFacingProviderError(error, protectionEnabled)).toBe(error.publicMessage);
+      expect(getUserFacingErrorDetails(error)).toEqual(error.details);
+      expect(getUserFacingErrorDetails(new Error('provider failure'))).toBeUndefined();
+    },
+  );
 });
