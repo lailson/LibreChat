@@ -62,3 +62,48 @@ describe('extractFileContext', () => {
     expect(result).toContain('stored extracted text');
   });
 });
+
+describe('extractFileContext truncation marker', () => {
+  const makeLimitedReq = (fileTokenLimit: number) =>
+    ({
+      body: { fileTokenLimit },
+      config: { fileConfig: {} },
+    }) as ServerRequest;
+
+  it('tells the model how much of a cut attachment it received', async () => {
+    const file = {
+      filename: 'pasted-text.txt',
+      source: FileSources.text,
+      text: 'a'.repeat(250),
+    } as IMongoFile;
+
+    const result = await extractFileContext({
+      attachments: [file],
+      req: makeLimitedReq(100),
+      tokenCountFn: countTokens,
+    });
+
+    expect(result).toContain('[Attachment truncated:');
+    expect(result).toContain('"pasted-text.txt"');
+    expect(result).toMatch(/\b\d+ of 250 tokens\b/);
+    expect(result).toMatch(/\b\d+ of 250 characters\b/);
+    expect(result).not.toContain('a'.repeat(101));
+  });
+
+  it('adds no marker when the attachment fits', async () => {
+    const file = {
+      filename: 'small.txt',
+      source: FileSources.text,
+      text: 'short text',
+    } as IMongoFile;
+
+    const result = await extractFileContext({
+      attachments: [file],
+      req: makeLimitedReq(100),
+      tokenCountFn: countTokens,
+    });
+
+    expect(result).toContain('short text');
+    expect(result).not.toContain('truncated');
+  });
+});

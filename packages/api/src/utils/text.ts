@@ -49,13 +49,19 @@ export async function processTextWithTokenLimit({
   tokenLimit: number;
   tokenCountFn: TokenCountFn;
   preserve?: 'start' | 'end';
-}): Promise<{ text: string; tokenCount: number; wasTruncated: boolean }> {
+}): Promise<{
+  text: string;
+  tokenCount: number;
+  originalTokenCount: number;
+  wasTruncated: boolean;
+}> {
   const originalTokenCount = await tokenCountFn(text);
 
   if (originalTokenCount <= tokenLimit) {
     return {
       text,
       tokenCount: originalTokenCount,
+      originalTokenCount,
       wasTruncated: false,
     };
   }
@@ -95,6 +101,7 @@ export async function processTextWithTokenLimit({
   return {
     text: truncatedText,
     tokenCount,
+    originalTokenCount,
     wasTruncated: true,
   };
 }

@@ -43,6 +43,31 @@ export function getAttachmentTitleText(files?: TFile[] | null): string {
 }
 
 /**
+ * Note appended to an attachment that `fileTokenLimit` cut, so the model knows it holds only
+ * the start of the file and how much is missing, instead of answering as if it read it all.
+ */
+export function getTruncationNotice({
+  filename,
+  shownTokens,
+  totalTokens,
+  shownChars,
+  totalChars,
+}: {
+  filename?: string | null;
+  shownTokens: number;
+  totalTokens: number;
+  shownChars: number;
+  totalChars: number;
+}): string {
+  return (
+    `[Attachment truncated: "${filename ?? 'file'}" was cut to fit the context limit. ` +
+    `Only the beginning was included: ${shownTokens} of ${totalTokens} tokens ` +
+    `(${shownChars} of ${totalChars} characters). The rest of the file was not provided; ` +
+    'tell the user the content was cut before answering about the whole file.]'
+  );
+}
+
+/**
  * Extracts text context from attachments and returns formatted text.
  * This handles text that was already extracted from files (OCR, transcriptions, document text, etc.)
  * @param params - The parameters object
@@ -85,19 +110,28 @@ export async function extractFileContext({
 
     const hasTextDelivery = file.llmDeliveryPath === 'text' || source === FileSources.text;
     if (hasTextDelivery && file.text) {
-      const { text: limitedText, wasTruncated } = await processTextWithTokenLimit({
+      const { text: limitedText, ...counts } = await processTextWithTokenLimit({
         text: file.text,
         tokenLimit: fileTokenLimit,
         tokenCountFn,
       });
 
-      if (wasTruncated) {
+      const notice = counts.wasTruncated
+        ? `\n\n${getTruncationNotice({
+            filename: file.filename,
+            shownTokens: counts.tokenCount,
+            totalTokens: counts.originalTokenCount,
+            shownChars: limitedText.length,
+            totalChars: file.text.length,
+          })}`
+        : '';
+      if (counts.wasTruncated) {
         logger.debug(
           `[extractFileContext] Text content truncated for file: ${file.filename} due to token limits`,
         );
       }
 
-      resultText += `${!resultText ? 'Attached document(s):\n```md' : '\n\n---\n\n'}# "${file.filename}"\n${limitedText}\n`;
+      resultText += `${!resultText ? 'Attached document(s):\n```md' : '\n\n---\n\n'}# "${file.filename}"\n${limitedText}${notice}\n`;
     }
   }
 
