@@ -2,6 +2,17 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.26",
+      "novidades": [
+        "Texto grande colado ou arquivo de texto anexado: quando não cabe inteiro, o modelo é avisado de quanto foi lido, e modelos com janela grande leem arquivos maiores do que antes.",
+        "O painel de parâmetros só oferece o esforço de raciocínio e a temperatura que o modelo escolhido aceita.",
+        "Botões de arquivo e de lixeira passam a ter nome para leitores de tela, e a lixeira das ferramentas do agente fica acessível pelo teclado."
+      ],
+      "correcoes": [
+        "A mensagem de limite de anexos aparece em português e diz o que fazer: remover anexos antigos ou dividir o arquivo."
+      ]
+    },
+    {
       "version": "0.7.25",
       "novidades": [
         "Agentes com GPT-5.6 Luna ou GPT-6.1 Terra usam ferramentas sem ajuste manual: a opção Usar Responses API fica ligada automaticamente, e o Construtor de Agente explica por quê."
