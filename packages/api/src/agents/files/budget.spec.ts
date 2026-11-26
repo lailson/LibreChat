@@ -11,6 +11,7 @@ import {
   UNMEASURED_CONTEXT_MIN_TOKENS,
   DEFAULT_RESPONSE_RESERVE_TOKENS,
 } from './budget';
+import { buildAgentScopedContext } from '~/agents/attachments';
 import { extractFileContext } from '~/files/context';
 
 const countChars = (text: string) => text.length;
@@ -238,6 +239,98 @@ describe('a 128k agent with 20k of instructions and 10k of tools against the rea
       getInstructionTokens: () => instructionTokens,
     })({ messages });
 
+    expect(context).toHaveLength(1);
+    expect(context[0].content).toContain(typed);
+  });
+});
+
+describe('exclusive attachments against the real pruner', () => {
+  const charTokens = (text: string) => Math.ceil(text.length / 4);
+  const tokenCounter = (message: BaseMessage): number =>
+    charTokens(typeof message.content === 'string' ? message.content : '');
+  const makeFile = (file_id: string, tokens: number) =>
+    ({
+      file_id,
+      filename: `${file_id}.txt`,
+      bytes: 0,
+      source: FileSources.text,
+      text: `${file_id} `.padEnd(tokens * 4, 'x'),
+    }) as IMongoFile;
+  const req = { body: {}, config: { fileConfig: {} } } as unknown as ServerRequest;
+  const instructions = 'i'.repeat(20_000 * 4);
+  const toolDefinitions = [
+    { name: 'mcp_search', description: 'd'.repeat(10_000 * 4 - 56), parameters: {} },
+  ];
+  const typed = 'Compare the attached files.';
+  const agent = { maxContextTokens: 128_000, instructions, toolDefinitions };
+
+  /** Scoped text joins the system prompt as run context; shared text joins the user turn. */
+  function prune(scopedContext: string, sharedContext = '') {
+    const messages: BaseMessage[] = [
+      new HumanMessage(sharedContext ? `${sharedContext}\n\n${typed}` : typed),
+    ];
+    const instructionTokens =
+      charTokens([instructions, scopedContext].join('\n\n')) +
+      charTokens(JSON.stringify(toolDefinitions));
+    return createPruneMessages({
+      startIndex: messages.length,
+      tokenCounter,
+      maxTokens: agent.maxContextTokens,
+      indexTokenCountMap: { '0': tokenCounter(messages[0]) },
+      getInstructionTokens: () => instructionTokens,
+    })({ messages }).context;
+  }
+
+  it('keeps the user turn with two exclusive 120k attachments', async () => {
+    const files = [makeFile('first', 120_000), makeFile('second', 120_000)];
+
+    const scoped = await buildAgentScopedContext({
+      agentIds: ['primary'],
+      attachmentsByAgentId: new Map([['primary', files]]),
+      budgetAgentsById: new Map([['primary', agent]]),
+      text: typed,
+      req,
+      tokenCountFn: charTokens,
+    });
+    const scopedContext = scoped.get('primary') ?? '';
+
+    expect(scopedContext).toContain('[Attachment truncated: "first.txt"');
+    const context = prune(scopedContext);
+    expect(context).toHaveLength(1);
+    expect(context[0].content).toContain(typed);
+  });
+
+  it('splits one budget between the shared and the exclusive text of the same agent', async () => {
+    const shared = makeFile('shared', 120_000);
+    const exclusive = makeFile('exclusive', 120_000);
+
+    const [budget, scoped] = await Promise.all([
+      resolveFileContextBudget({
+        agent,
+        maxContextTokens: agent.maxContextTokens,
+        text: typed,
+        peerAttachments: [exclusive],
+        tokenCountFn: charTokens,
+      }),
+      buildAgentScopedContext({
+        agentIds: ['primary'],
+        attachmentsByAgentId: new Map([['primary', [shared, exclusive]]]),
+        sharedRunAttachmentIds: new Set(['shared']),
+        sharedAttachments: [shared],
+        budgetAgentsById: new Map([['primary', agent]]),
+        text: typed,
+        req,
+        tokenCountFn: charTokens,
+      }),
+    ]);
+    const sharedContext = await extractFileContext({
+      attachments: [shared],
+      req,
+      tokenCountFn: charTokens,
+      ...budget,
+    });
+
+    const context = prune(scoped.get('primary') ?? '', sharedContext ?? '');
     expect(context).toHaveLength(1);
     expect(context[0].content).toContain(typed);
   });

@@ -8302,8 +8302,8 @@ describe('AgentClient - titleConvo', () => {
       expect(mockBuildAgentScopedContext).toHaveBeenCalledWith(
         expect.objectContaining({ agentIds: ['primary-agent', 'graph-member'] }),
       );
-      const [{ contextWindowsByAgentId }] = mockBuildAgentScopedContext.mock.calls.at(-1);
-      expect(contextWindowsByAgentId.get('graph-member')).toBe(180_000);
+      const [{ budgetAgentsById }] = mockBuildAgentScopedContext.mock.calls.at(-1);
+      expect(budgetAgentsById.get('graph-member')).toMatchObject({ maxContextTokens: 180_000 });
       expect(graphMember.additional_instructions).toContain('Graph member context');
       expect(client.agentConfigs).toEqual(new Map());
     });
@@ -10925,6 +10925,19 @@ describe('AgentClient - shared attachment context window', () => {
     expect(message.fileContext).toContain(
       'Only the beginning was included: 98000 of 300000 tokens',
     );
+  });
+
+  it("shares one budget with the primary agent's exclusive attachments", async () => {
+    const client = makeClient({ maxContextTokens: 128_000 });
+    client.turnScopedAttachmentsByAgentId = new Map([
+      ['agent-123', [{ ...paste, file_id: 'exclusive', text: 'y'.repeat(480_000) }]],
+      ['other-agent', [paste]],
+    ]);
+
+    await expect(client.getFileContextBudget({ text: '' })).resolves.toMatchObject({
+      maxContextTokens: 128_000,
+      peerTokenCounts: [120_000],
+    });
   });
 
   it("keeps the primary agent's window when it runs alone", async () => {

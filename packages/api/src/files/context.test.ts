@@ -301,6 +301,21 @@ describe('allocateFileTokenLimits', () => {
     ).toEqual([20_000, 30_000]);
   });
 
+  it('splits one budget with the peer attachments and returns only its own limits', () => {
+    const shape = { req: makeConfigReq(), maxContextTokens: 128_000, reservedTokens: 40_000 };
+    const joint = allocateFileTokenLimits({ ...shape, tokenCounts: [200_000, 200_000] });
+    const own = allocateFileTokenLimits({
+      ...shape,
+      tokenCounts: [200_000],
+      peerTokenCounts: [200_000],
+    });
+
+    expect(own).toEqual([joint?.[0]]);
+    expect(allocateFileTokenLimits({ ...shape, tokenCounts: [200_000] })?.[0]).toBeGreaterThan(
+      own?.[0] ?? 0,
+    );
+  });
+
   it('gives files nothing, never a negative limit, when the prompt alone fills the window', () => {
     expect(
       allocateFileTokenLimits({

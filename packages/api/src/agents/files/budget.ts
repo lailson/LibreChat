@@ -1,5 +1,6 @@
+import type { TextContextAttachment } from '~/files/context';
 import type { TokenCountFn } from '~/utils/text';
-import { resolveRecipientContextWindow } from '~/files/context';
+import { resolveRecipientContextWindow, countTextAttachmentTokens } from '~/files/context';
 
 /**
  * Tokens kept free for the reply when the agent's output limit is unknown, so the window the
@@ -50,6 +51,8 @@ export interface FileContextBudget {
   unmeasuredTokens?: number;
   /** The smallest window among the other graph agents; it never cuts below the legacy limit. */
   recipientContextTokens?: number;
+  /** The other text attachments the same agent reads this turn; they share the budget. */
+  peerTokenCounts?: number[];
 }
 
 /** The fields of a loaded agent the budget reads; storage documents never reach it. */
@@ -109,19 +112,23 @@ async function measureReserve({
  * Budget for the text a turn's attachments share. The primary agent answers the turn, so the
  * text is sized for its window less what its turn already spends; a smaller agent elsewhere in
  * the graph only narrows it down to the legacy per-file limit, so adding a handoff never reads
- * less than before budgets existed.
+ * less than before budgets existed. `peerAttachments` are the agent's attachments delivered on the
+ * other path this turn; their counts join the split so shared and exclusive text share one budget.
  */
 export async function resolveFileContextBudget({
   agent,
   agents = [],
   maxContextTokens,
   text,
+  peerAttachments,
   tokenCountFn,
 }: {
   agent?: FileContextBudgetAgent | null;
   agents?: readonly (FileContextBudgetAgent | null | undefined)[];
   maxContextTokens?: number | null;
   text?: string | null;
+  /** The agent's text attachments delivered on the other path (shared or exclusive). */
+  peerAttachments?: readonly TextContextAttachment[] | null;
   tokenCountFn: TokenCountFn;
 }): Promise<FileContextBudget> {
   const window = resolveRecipientContextWindow([maxContextTokens ?? agent?.maxContextTokens]);
@@ -131,10 +138,15 @@ export async function resolveFileContextBudget({
   if (window == null) {
     return { recipientContextTokens };
   }
+  const [reservedTokens, peerTokenCounts] = await Promise.all([
+    measureReserve({ agent, window, text, tokenCountFn }),
+    peerAttachments?.length ? countTextAttachmentTokens(peerAttachments, tokenCountFn) : [],
+  ]);
   return {
     maxContextTokens: window,
-    reservedTokens: await measureReserve({ agent, window, text, tokenCountFn }),
+    reservedTokens,
     unmeasuredTokens: unmeasuredContextReserve(window),
     recipientContextTokens,
+    ...(peerTokenCounts.length > 0 ? { peerTokenCounts } : {}),
   };
 }

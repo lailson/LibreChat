@@ -8,10 +8,13 @@ import {
   getEndpointFileConfig,
 } from 'librechat-data-provider';
 import type { IMongoFile } from '@librechat/data-schemas';
+import type { FileContextBudgetAgent } from './files/budget';
 import type { TokenCountFn } from '~/utils/text';
 import type { ServerRequest } from '~/types';
 import { AGENT_ATTACHMENT_LIMIT_EXCEEDED, UserFacingError } from './errors';
 import { filterFilesByEndpointRuntimeConfig } from '~/files/filter';
+import { countTextAttachmentTokens } from '~/files/context';
+import { resolveFileContextBudget } from './files/budget';
 import { countTokens } from '~/utils/tokenizer';
 import { extractFileContext } from '~/files';
 
@@ -635,14 +638,21 @@ export async function buildAgentScopedContext({
   endpoint,
   endpointType,
   endpointsByAgentId,
-  contextWindowsByAgentId,
+  budgetAgentsById,
+  text,
 }: {
   agentIds: string[];
   attachmentsByAgentId: AgentContextAttachmentsByAgentId<IMongoFile>;
   sharedRunAttachmentIds?: Set<string>;
   sharedAttachments?: IMongoFile[];
-  /** Each agent's effective context window; its scoped text is sized to fit it. */
-  contextWindowsByAgentId?: ReadonlyMap<string, number | undefined>;
+  /**
+   * Each agent's loaded config. Its scoped text is sized against the budget that agent's turn
+   * leaves (window, measured prompt, reply and unmeasured-context margin), shared with the
+   * turn's shared text; without an entry the text keeps the legacy per-file limit.
+   */
+  budgetAgentsById?: ReadonlyMap<string, FileContextBudgetAgent | undefined>;
+  /** The typed text of the turn, part of each agent's measured prompt. */
+  text?: string | null;
   req?: ServerRequest;
   tokenCountFn?: TokenCountFn;
   endpoint?: string | null;
@@ -668,6 +678,19 @@ export async function buildAgentScopedContext({
     endpointType,
     endpointsByAgentId,
   });
+  let sharedTokenCounts: Promise<number[]> | undefined;
+  const budgetFor = async (agentId: string) => {
+    const agent = budgetAgentsById?.get(agentId);
+    if (!agent) {
+      return {};
+    }
+    sharedTokenCounts ??= countTextAttachmentTokens(sharedAttachments, tokenCountFn);
+    const [budget, peerTokenCounts] = await Promise.all([
+      resolveFileContextBudget({ agent, text, tokenCountFn }),
+      sharedTokenCounts,
+    ]);
+    return { ...budget, peerTokenCounts };
+  };
   const entries = await Promise.all(
     attachmentEntries.map(async ([agentId, attachments]) => {
       if (attachments.length === 0) {
@@ -678,7 +701,7 @@ export async function buildAgentScopedContext({
         attachments,
         req,
         tokenCountFn,
-        maxContextTokens: contextWindowsByAgentId?.get(agentId),
+        ...(await budgetFor(agentId)),
       });
       return [agentId, context ?? ''] as const;
     }),

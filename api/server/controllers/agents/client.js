@@ -1946,13 +1946,17 @@ class AgentClient extends BaseClient {
    */
   checkVisionRequest() {}
 
-  /** The turn's text is sized for the answering agent; other graph agents only narrow it. */
+  /**
+   * The turn's text is sized for the answering agent, sharing one budget with that agent's
+   * exclusive attachments; other graph agents only narrow it.
+   */
   getFileContextBudget(message) {
     return resolveFileContextBudget({
       agent: this.options.agent,
       agents: [...(this.agentConfigs?.values() ?? [])],
       maxContextTokens: this.maxContextTokens,
       text: message?.text,
+      peerAttachments: this.turnScopedAttachmentsByAgentId?.get(this.options.agent?.id),
       tokenCountFn: (text) => countTokens(text),
     });
   }
@@ -2497,9 +2501,8 @@ class AgentClient extends BaseClient {
         endpoint: this.options.agent?.endpoint ?? this.options.endpoint ?? EModelEndpoint.agents,
         endpointType: this.options.endpointType,
         endpointsByAgentId,
-        contextWindowsByAgentId: new Map(
-          allAgents.map(({ agent, agentId }) => [agentId, agent.maxContextTokens]),
-        ),
+        budgetAgentsById: new Map(allAgents.map(({ agent, agentId }) => [agentId, agent])),
+        text: orderedMessages[orderedMessages.length - 1]?.text,
         tokenCountFn: (text) => countTokens(text),
       });
       void contextPromise.catch(() => {});

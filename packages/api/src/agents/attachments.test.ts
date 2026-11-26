@@ -481,9 +481,9 @@ describe('agent attachment helpers', () => {
         ['large', [paste]],
         ['small', [paste]],
       ]),
-      contextWindowsByAgentId: new Map([
-        ['large', 1_000_000],
-        ['small', 200_000],
+      budgetAgentsById: new Map([
+        ['large', { maxContextTokens: 1_000_000 }],
+        ['small', { maxContextTokens: 200_000 }],
       ]),
       req,
       tokenCountFn: (text) => text.length,

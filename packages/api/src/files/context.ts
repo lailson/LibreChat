@@ -142,6 +142,33 @@ function windowBudget({
   return Math.max(0, Math.min(wanted, cap));
 }
 
+/** An attachment whose extracted text may reach the model as file context. */
+export type TextContextAttachment = Pick<TFile, 'text' | 'filename'> & {
+  source?: string;
+  llmDeliveryPath?: string;
+};
+
+/** The attachments `extractFileContext` delivers as text: text sources and text deliveries. */
+export function selectTextAttachments<T extends TextContextAttachment>(
+  attachments: readonly T[],
+): (T & { text: string })[] {
+  return attachments.filter(
+    (file): file is T & { text: string } =>
+      file.llmDeliveryPath !== 'none' &&
+      (file.llmDeliveryPath === 'text' ||
+        (file.source ?? FileSources.local) === FileSources.text) &&
+      Boolean(file.text),
+  );
+}
+
+/** Token counts of the attachments `extractFileContext` would deliver, in their order. */
+export function countTextAttachmentTokens(
+  attachments: readonly TextContextAttachment[],
+  tokenCountFn: TokenCountFn,
+): Promise<number[]> {
+  return Promise.all(selectTextAttachments(attachments).map((file) => tokenCountFn(file.text)));
+}
+
 /**
  * Token limit for each of a turn's text attachments, in the order of `tokenCounts`.
  *
@@ -157,6 +184,10 @@ function windowBudget({
  * adds after sizing (see `windowBudget`). `recipientContextTokens`,
  * the smallest window among other agents that receive the same text, narrows each file only down
  * to its legacy limit: a smaller agent in the graph never reads less than before budgets existed.
+ *
+ * `peerTokenCounts` are the other text attachments the same agent reads this turn, delivered on
+ * another path (shared text in the user turn, exclusive text in its run context). They take part
+ * in the split, so both paths share one budget, and only the limits for `tokenCounts` return.
  */
 export function allocateFileTokenLimits({
   tokenCounts,
@@ -165,12 +196,40 @@ export function allocateFileTokenLimits({
   reservedTokens = 0,
   unmeasuredTokens = 0,
   recipientContextTokens,
+  peerTokenCounts = [],
 }: {
   tokenCounts: readonly number[];
   req?: ServerRequest;
   maxContextTokens?: number;
   reservedTokens?: number;
   unmeasuredTokens?: number;
+  recipientContextTokens?: number;
+  peerTokenCounts?: readonly number[];
+}): number[] | undefined {
+  const limits = allocateTurnLimits({
+    tokenCounts: [...tokenCounts, ...peerTokenCounts],
+    req,
+    maxContextTokens,
+    reservedTokens,
+    unmeasuredTokens,
+    recipientContextTokens,
+  });
+  return limits?.slice(0, tokenCounts.length);
+}
+
+function allocateTurnLimits({
+  tokenCounts,
+  req,
+  maxContextTokens,
+  reservedTokens,
+  unmeasuredTokens,
+  recipientContextTokens,
+}: {
+  tokenCounts: readonly number[];
+  req?: ServerRequest;
+  maxContextTokens?: number;
+  reservedTokens: number;
+  unmeasuredTokens: number;
   recipientContextTokens?: number;
 }): number[] | undefined {
   const explicitLimit = req?.body?.fileTokenLimit ?? req?.config?.fileConfig?.fileTokenLimit;
@@ -229,6 +288,8 @@ export function allocateFileTokenLimits({
  * @param params.reservedTokens - What the answering agent's turn spends besides the files:
  *   instructions, tool schemas, typed text and the reply
  * @param params.unmeasuredTokens - Margin for context the run adds after the files are sized
+ * @param params.peerTokenCounts - Token counts of the other text attachments the same agent
+ *   reads this turn on another path; they share the budget
  * @param params.recipientContextTokens - The smallest window among other agents that receive the
  *   same text; it narrows each file down to the legacy limit, never below
  * @returns The formatted file context text, or undefined if no text found
@@ -241,29 +302,22 @@ export async function extractFileContext({
   reservedTokens,
   unmeasuredTokens,
   recipientContextTokens,
+  peerTokenCounts,
 }: {
-  attachments: readonly (Pick<TFile, 'text' | 'filename'> & {
-    source?: string;
-    llmDeliveryPath?: string;
-  })[];
+  attachments: readonly TextContextAttachment[];
   req?: ServerRequest;
   tokenCountFn: TokenCountFn;
   maxContextTokens?: number;
   reservedTokens?: number;
   unmeasuredTokens?: number;
   recipientContextTokens?: number;
+  peerTokenCounts?: readonly number[];
 }): Promise<string | undefined> {
   if (!attachments || attachments.length === 0) {
     return undefined;
   }
 
-  const textFiles = attachments.filter(
-    (file): file is typeof file & { text: string } =>
-      file.llmDeliveryPath !== 'none' &&
-      (file.llmDeliveryPath === 'text' ||
-        (file.source ?? FileSources.local) === FileSources.text) &&
-      Boolean(file.text),
-  );
+  const textFiles = selectTextAttachments(attachments);
   if (textFiles.length === 0) {
     return undefined;
   }
@@ -276,6 +330,7 @@ export async function extractFileContext({
     reservedTokens,
     unmeasuredTokens,
     recipientContextTokens,
+    peerTokenCounts,
   });
   if (!tokenLimits) {
     // If no token limit, return undefined (no processing)
