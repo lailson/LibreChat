@@ -13,12 +13,41 @@ export const DEFAULT_RESPONSE_RESERVE_TOKENS = 4096;
  */
 export const MAX_RESPONSE_RESERVE_SHARE = 0.25;
 
+/**
+ * Floor of the margin kept for context the run adds after the files are sized: MCP server
+ * instructions, memory and the shared run context. None of it is known when the budget is
+ * resolved, so it is reserved instead of measured.
+ */
+export const UNMEASURED_CONTEXT_MIN_TOKENS = 8_000;
+
+/** Share of the window the unmeasured-context margin grows to on a large model. */
+export const UNMEASURED_CONTEXT_SHARE = 0.1;
+
+/** Largest share of the window the unmeasured-context margin takes, so a small model keeps room. */
+export const MAX_UNMEASURED_CONTEXT_SHARE = 0.25;
+
+/**
+ * Margin for the context the run adds after the files are sized: the larger of
+ * `UNMEASURED_CONTEXT_MIN_TOKENS` and `UNMEASURED_CONTEXT_SHARE` of the window, never above
+ * `MAX_UNMEASURED_CONTEXT_SHARE` of it. It only narrows the cap on the attachments, so it takes
+ * effect only when they are large enough to be cut.
+ */
+export function unmeasuredContextReserve(window: number): number {
+  const margin = Math.max(
+    UNMEASURED_CONTEXT_MIN_TOKENS,
+    Math.floor(window * UNMEASURED_CONTEXT_SHARE),
+  );
+  return Math.min(margin, Math.floor(window * MAX_UNMEASURED_CONTEXT_SHARE));
+}
+
 /** What the turn's attachment text is sized against; see `allocateFileTokenLimits`. */
 export interface FileContextBudget {
   /** The primary agent's window, which the shared text must fit. */
   maxContextTokens?: number;
   /** What the primary agent's turn spends besides the files. */
   reservedTokens?: number;
+  /** Margin for context the run adds after sizing; see `unmeasuredContextReserve`. */
+  unmeasuredTokens?: number;
   /** The smallest window among the other graph agents; it never cuts below the legacy limit. */
   recipientContextTokens?: number;
 }
@@ -54,8 +83,8 @@ function responseReserve(agent: FileContextBudgetAgent | null | undefined, windo
 /**
  * What the primary agent's turn spends besides the attachments, as far as it is known before the
  * run starts: its instructions, its tool schemas, the typed text and the reply. Context the run
- * adds later (memory, MCP server instructions, skills) is not measured here; the window ceiling
- * leaves room for it.
+ * adds later (memory, MCP server instructions, shared run context) is not measured here;
+ * `unmeasuredContextReserve` keeps a margin for it.
  */
 async function measureReserve({
   agent,
@@ -105,6 +134,7 @@ export async function resolveFileContextBudget({
   return {
     maxContextTokens: window,
     reservedTokens: await measureReserve({ agent, window, text, tokenCountFn }),
+    unmeasuredTokens: unmeasuredContextReserve(window),
     recipientContextTokens,
   };
 }

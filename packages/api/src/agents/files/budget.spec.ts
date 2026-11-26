@@ -6,7 +6,9 @@ import type { IMongoFile } from '@librechat/data-schemas';
 import type { ServerRequest } from '~/types';
 import {
   resolveFileContextBudget,
+  unmeasuredContextReserve,
   MAX_RESPONSE_RESERVE_SHARE,
+  UNMEASURED_CONTEXT_MIN_TOKENS,
   DEFAULT_RESPONSE_RESERVE_TOKENS,
 } from './budget';
 import { extractFileContext } from '~/files/context';
@@ -99,6 +101,55 @@ describe('resolveFileContextBudget reserve', () => {
   });
 });
 
+describe('unmeasuredContextReserve', () => {
+  it('keeps the floor on a mid-size window and a tenth of a large one', () => {
+    expect(unmeasuredContextReserve(32_000)).toBe(UNMEASURED_CONTEXT_MIN_TOKENS);
+    expect(unmeasuredContextReserve(128_000)).toBe(12_800);
+    expect(unmeasuredContextReserve(1_000_000)).toBe(100_000);
+  });
+
+  it('never takes more than a quarter of a small window', () => {
+    expect(unmeasuredContextReserve(8_192)).toBe(2_048);
+  });
+
+  it('is part of the resolved budget', async () => {
+    const budget = await resolveFileContextBudget({
+      maxContextTokens: 128_000,
+      agent: { maxContextTokens: 128_000 },
+      tokenCountFn: countChars,
+    });
+
+    expect(budget.unmeasuredTokens).toBe(12_800);
+  });
+});
+
+describe('the full budget on a 1M-token model', () => {
+  it.each([200_000, 300_000])('reads a single %i-token paste whole', async (tokens) => {
+    const file = {
+      filename: 'pasted-text.txt',
+      source: FileSources.text,
+      text: 'p'.repeat(tokens),
+    } as IMongoFile;
+    const agent = { maxContextTokens: 1_000_000, instructions: 'i'.repeat(20_000) };
+    const budget = await resolveFileContextBudget({
+      agent,
+      maxContextTokens: agent.maxContextTokens,
+      text: 'Summarize.',
+      tokenCountFn: countChars,
+    });
+
+    const fileContext = await extractFileContext({
+      attachments: [file],
+      req: { body: {}, config: { fileConfig: {} } } as unknown as ServerRequest,
+      tokenCountFn: countChars,
+      ...budget,
+    });
+
+    expect(fileContext).toContain('p'.repeat(tokens));
+    expect(fileContext).not.toContain('[Attachment truncated:');
+  });
+});
+
 describe('a 128k agent with 20k of instructions and 10k of tools against the real pruner', () => {
   /** About four characters per token, the same estimate for the files and the pruner. */
   const charTokens = (text: string) => Math.ceil(text.length / 4);
@@ -149,5 +200,45 @@ describe('a 128k agent with 20k of instructions and 10k of tools against the rea
     expect(context[0].content).toContain(typed);
     expect(fileContext).toContain('[Attachment truncated: "first.txt"');
     expect(fileContext).toContain('[Attachment truncated: "second.txt"');
+  });
+
+  it('keeps the user turn when five MCP servers add instructions after the measurement', async () => {
+    const instructions = 'i'.repeat(20_000 * 4);
+    const toolDefinitions = [
+      { name: 'mcp_search', description: 'd'.repeat(10_000 * 4 - 56), parameters: {} },
+    ];
+    const typed = 'Compare both attached files.';
+    const agent = { maxContextTokens: 128_000, instructions, toolDefinitions };
+    const files = ['first.txt', 'second.txt'].map((name) => makeFile(name, 120_000));
+    /* `applyContextToAgent` appends these after the files were sized. */
+    const mcpServerInstructions = Array.from({ length: 5 }, () => 'm'.repeat(1_500 * 4));
+
+    const budget = await resolveFileContextBudget({
+      agent,
+      maxContextTokens: agent.maxContextTokens,
+      text: typed,
+      tokenCountFn: charTokens,
+    });
+    const fileContext = await extractFileContext({
+      attachments: files,
+      req: { body: {}, config: { fileConfig: {} } } as unknown as ServerRequest,
+      tokenCountFn: charTokens,
+      ...budget,
+    });
+    const messages: BaseMessage[] = [new HumanMessage(`${fileContext ?? ''}\n\n${typed}`)];
+    const instructionTokens =
+      charTokens([instructions, ...mcpServerInstructions].join('\n\n')) +
+      charTokens(JSON.stringify(toolDefinitions));
+
+    const { context } = createPruneMessages({
+      startIndex: messages.length,
+      tokenCounter,
+      maxTokens: agent.maxContextTokens,
+      indexTokenCountMap: { '0': tokenCounter(messages[0]) },
+      getInstructionTokens: () => instructionTokens,
+    })({ messages });
+
+    expect(context).toHaveLength(1);
+    expect(context[0].content).toContain(typed);
   });
 });

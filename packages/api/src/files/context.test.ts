@@ -277,6 +277,30 @@ describe('allocateFileTokenLimits', () => {
     );
   });
 
+  it('leaves the unmeasured-context margin out only when the files would be cut', () => {
+    const shape = { req: makeConfigReq(), maxContextTokens: 128_000, reservedTokens: 40_000 };
+    const cut = allocateFileTokenLimits({
+      ...shape,
+      tokenCounts: [200_000, 200_000],
+      unmeasuredTokens: 12_800,
+    });
+    const total = (cut ?? []).reduce((sum, limit) => sum + limit, 0);
+    expect(total).toBe(
+      Math.floor(128_000 * (1 - DEFAULT_RESERVE_RATIO)) -
+        40_000 -
+        12_800 -
+        2 * FILE_CONTEXT_OVERHEAD_TOKENS,
+    );
+
+    expect(
+      allocateFileTokenLimits({
+        ...shape,
+        tokenCounts: [20_000, 30_000],
+        unmeasuredTokens: 12_800,
+      }),
+    ).toEqual([20_000, 30_000]);
+  });
+
   it('gives files nothing, never a negative limit, when the prompt alone fills the window', () => {
     expect(
       allocateFileTokenLimits({
