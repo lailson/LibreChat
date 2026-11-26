@@ -78,6 +78,7 @@ export { default as createPayload } from './createPayload';
 /* feedback */
 export * from './feedback';
 export * from './parameterSettings';
+export * from './capabilities';
 export * from './agentToolOptions';
 export * from './backgroundResults';
 /* code-execution sandbox */

@@ -21,6 +21,7 @@ const Slider: React.ForwardRefExoticComponent<SliderProps & React.RefAttributes<
         'aria-labelledby': ariaLabelledBy,
         'aria-label': ariaLabel,
         'aria-describedby': ariaDescribedBy,
+        'aria-valuetext': ariaValueText,
         ...props
       },
       ref,
@@ -50,6 +51,7 @@ const Slider: React.ForwardRefExoticComponent<SliderProps & React.RefAttributes<
             'aria-labelledby': ariaLabelledBy,
             'aria-label': ariaLabel,
             'aria-describedby': ariaDescribedBy,
+            'aria-valuetext': ariaValueText,
           }}
         />
       </SliderPrimitive.Root>

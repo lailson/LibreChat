@@ -27,12 +27,14 @@ export default function OpenAISettings({
         endpointKey,
         conversation?.model ?? undefined,
         endpointsConfig?.[conversation?.endpoint ?? '']?.responsesApiRouting,
+        conversation?.reasoning_effort,
       ),
       col2: applyModelAwareDefaults(
         settings.col2,
         endpointKey,
         conversation?.model ?? undefined,
         endpointsConfig?.[conversation?.endpoint ?? '']?.responsesApiRouting,
+        conversation?.reasoning_effort,
       ),
     };
   }, [conversation, endpointsConfig]);

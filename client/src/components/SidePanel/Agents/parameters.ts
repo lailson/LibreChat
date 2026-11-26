@@ -1,7 +1,7 @@
 import keyBy from 'lodash/keyBy';
 import {
   agentParamSettings,
-  applyModelAwareDefaults,
+  resolveModelParameterSettings,
   getEndpointField,
   getSettingsKeys,
   normalizeEndpointName,
@@ -37,11 +37,13 @@ const NON_CONTROL_PARAMETER_KEYS = new Set<keyof AgentModelParameters>(['model']
 export function resolveAgentParameterSettings({
   endpointsConfig,
   model,
+  reasoningEffort,
   provider,
   startupConfig,
   webSearchAllowed,
 }: AgentParameterConfig & {
   model: string;
+  reasoningEffort?: string | null;
   provider: string;
   /** `WEB_SEARCH.USE`. `web_search` is a default model parameter for the OpenAI,
    *  Anthropic and Google column sets, so without this the builder offers a
@@ -75,14 +77,14 @@ export function resolveAgentParameterSettings({
   const applyOverride = (param: SettingDefinition) =>
     (overriddenParamsMap[param.key] as SettingDefinition) ?? param;
   const parameters = endpointParams.map(applyOverride);
-  const visibleParameters = applyModelAwareDefaults(
+  const visibleParameters = resolveModelParameterSettings(
     endpointParams,
+    overriddenParams ?? [],
     overriddenEndpointKey,
     model,
     resolvedEndpointsConfig[provider]?.responsesApiRouting,
-  )
-    .map(applyOverride)
-    .filter((param) => param.key !== 'web_search' || webSearchAllowed);
+    reasoningEffort,
+  ).filter((param) => param.key !== 'web_search' || webSearchAllowed);
 
   return {
     schemaResolved: defaultParams != null || overriddenParams != null,

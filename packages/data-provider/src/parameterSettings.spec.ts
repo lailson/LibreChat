@@ -1,6 +1,7 @@
 import type { SettingDefinition } from './generate';
 import {
   applyModelAwareDefaults,
+  resolveModelParameterSettings,
   resolveDropParamsUIKeys,
   paramSettings,
 } from './parameterSettings';
@@ -15,6 +16,62 @@ const thinkingBudget = (params: SettingDefinition[]) =>
   params.find((p) => p.key === 'thinkingBudget');
 const hasSetting = (params: SettingDefinition[], key: string) =>
   params.some((param) => param.key === key);
+
+describe('OpenAI canary capabilities #575', () => {
+  it.each(['', 'none', 'low', 'high'])('resolves GPT-5.4 sampling for effort %s', (effort) => {
+    const settings = applyModelAwareDefaults(
+      paramSettings[EModelEndpoint.openAI] as SettingDefinition[],
+      EModelEndpoint.openAI,
+      'gpt-5.4',
+      undefined,
+      effort,
+    );
+    expect(hasSetting(settings, 'temperature')).toBe(effort === '' || effort === 'none');
+    expect(hasSetting(settings, 'top_p')).toBe(effort === '' || effort === 'none');
+  });
+
+  it.each(['gpt-5.4-nano', 'gpt-6.1-terra', 'gpt-6-astra', 'gpt-5.6-other', 'constructor'])(
+    'preserves unknown sampling capabilities for %s',
+    (model) => {
+      const settings = applyModelAwareDefaults(
+        paramSettings[EModelEndpoint.openAI] as SettingDefinition[],
+        EModelEndpoint.openAI,
+        model,
+      );
+      expect(hasSetting(settings, 'temperature')).toBe(true);
+      expect(hasSetting(settings, 'top_p')).toBe(true);
+    },
+  );
+  it.each(['gpt-6.1-sol', 'azure/gpt-6.1-sol@swedencentral'])(
+    'does not offer disabled reasoning on %s',
+    (model) => {
+      const settings = applyModelAwareDefaults(
+        paramSettings[EModelEndpoint.openAI] as SettingDefinition[],
+        EModelEndpoint.openAI,
+        model,
+      );
+      const efforts = settings.find((setting) => setting.key === 'reasoning_effort')?.options;
+      expect(efforts).not.toContain('none');
+      expect(efforts).not.toContain('minimal');
+      expect(efforts).toContain('max');
+    },
+  );
+  it.each(['gpt-5.4-mini', 'gpt-5.6-luna'])('filters rejected controls for %s', (model) => {
+    const settings = applyModelAwareDefaults(
+      paramSettings[EModelEndpoint.openAI] as SettingDefinition[],
+      EModelEndpoint.openAI,
+      model,
+      undefined,
+      'medium',
+    );
+    const efforts = settings.find((setting) => setting.key === 'reasoning_effort')?.options;
+    expect(efforts).not.toContain('minimal');
+    expect(efforts).toContain('low');
+    if (model === 'gpt-5.4-mini') expect(efforts).not.toContain('max');
+    expect(hasSetting(settings, 'temperature')).toBe(false);
+    expect(hasSetting(settings, 'top_p')).toBe(model === 'gpt-5.4-mini');
+  });
+});
 
 describe('applyModelAwareDefaults', () => {
   it('resolves the Google maxOutputTokens default for current Gemini models', () => {
@@ -203,4 +260,22 @@ describe('resolveDropParamsUIKeys', () => {
     expect(resolveDropParamsUIKeys(undefined, EModelEndpoint.openAI)).toEqual(new Set());
     expect(resolveDropParamsUIKeys([], EModelEndpoint.openAI)).toEqual(new Set());
   });
+});
+
+it('intersects administrator efforts and preserves administrator Responses defaults', () => {
+  const settings = paramSettings[EModelEndpoint.openAI]!;
+  const effort = settings.find((s) => s.key === 'reasoning_effort')!;
+  const responses = settings.find((s) => s.key === 'useResponsesApi')!;
+  const result = resolveModelParameterSettings(
+    settings,
+    [
+      { ...effort, options: ['', 'low', 'minimal', 'max'] },
+      { ...responses, default: false },
+    ],
+    EModelEndpoint.openAI,
+    'gpt-6.1-sol',
+    { 'gpt-6.1-sol': { default: true, on: true, off: false } },
+  );
+  expect(result.find((s) => s.key === 'reasoning_effort')?.options).toEqual(['', 'low', 'max']);
+  expect(result.find((s) => s.key === 'useResponsesApi')?.default).toBe(false);
 });

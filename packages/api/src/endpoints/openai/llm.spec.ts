@@ -223,7 +223,7 @@ describe('getOpenAILLMConfig', () => {
       expect(result.llmConfig).not.toHaveProperty('temperature');
     });
 
-    const samplingAcceptedModels = ['gpt-5.1', 'gpt-5.4-mini', 'gpt-5-chat'];
+    const samplingAcceptedModels = ['gpt-5.1', 'gpt-5.4-mini', 'gpt-5.4-nano', 'gpt-5-chat'];
 
     it.each(samplingAcceptedModels)(
       'should keep sampling parameters for versioned model: %s',

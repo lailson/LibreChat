@@ -148,3 +148,29 @@ describe('DynamicSlider', () => {
     expect(commit).toHaveBeenLastCalledWith(2048);
   });
 });
+
+it('shows the effective mini effort without saving and lets Home select Auto', async () => {
+  const commit = jest.fn();
+  render(
+    <ChatContext.Provider value={chatContextValue}>
+      <DynamicSlider
+        settingKey="reasoning_effort"
+        label="Reasoning Effort"
+        defaultValue=""
+        options={['', 'none', 'low', 'medium', 'high', 'xhigh']}
+        enumMappings={{ max: 'Max', xhigh: 'Extra High', '': 'Auto' }}
+        conversation={{ model: 'gpt-5.4-mini', reasoning_effort: ReasoningEffort.max }}
+        setOption={() => commit}
+      />
+    </ChatContext.Provider>,
+  );
+  const slider = screen.getByRole('slider');
+  expect(slider).toHaveAttribute('aria-valuenow', '5');
+  expect(slider).toHaveAttribute('aria-valuetext', 'Extra High');
+  expect(slider).toHaveAccessibleDescription(
+    'Max is not supported by this model; Extra High will be used',
+  );
+  expect(commit).not.toHaveBeenCalled();
+  fireEvent.keyDown(slider, { key: 'Home' });
+  await waitFor(() => expect(commit).toHaveBeenCalledWith(''));
+});

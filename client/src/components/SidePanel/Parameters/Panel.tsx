@@ -1,5 +1,4 @@
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
-import keyBy from 'lodash/keyBy';
 import { RotateCcw } from 'lucide-react';
 import { Button } from '@librechat/client';
 import {
@@ -7,9 +6,8 @@ import {
   paramSettings,
   getSettingsKeys,
   getEndpointField,
-  SettingDefinition,
   tConvoUpdateSchema,
-  applyModelAwareDefaults,
+  resolveModelParameterSettings,
   normalizeEndpointName,
   resolveDropParamsUIKeys,
 } from 'librechat-data-provider';
@@ -20,6 +18,7 @@ import { SaveAsPresetDialog } from '~/components/Endpoints';
 import { useSetIndexOptions, useLocalize } from '~/hooks';
 import { componentMapping } from './components';
 import { logger, cn } from '~/utils';
+import Sampling from './Sampling';
 
 export default function Parameters() {
   const localize = useLocalize();
@@ -62,20 +61,28 @@ export default function Parameters() {
     );
     const defaultParams = paramSettings[combinedKey] ?? paramSettings[overriddenEndpointKey] ?? [];
     const overriddenParams = endpointsConfig[provider]?.customParams?.paramDefinitions ?? [];
-    const overriddenParamsMap = keyBy(overriddenParams, 'key');
     /** Model visibility must not determine which stored settings survive pruning.
      * Explicit administrator drops still remove a key from both sets. */
     const parameters = defaultParams.filter(
       (param) => param != null && !dropParamsSet.has(param.key),
     );
-    const visibleParameters = applyModelAwareDefaults(
+    const visibleParameters = resolveModelParameterSettings(
       parameters,
+      overriddenParams,
       overriddenEndpointKey,
       model,
       endpointsConfig?.[provider ?? '']?.responsesApiRouting,
-    ).map((param) => (overriddenParamsMap[param.key] as SettingDefinition) ?? param);
+      conversation?.reasoning_effort,
+    );
     return { parameters, visibleParameters };
-  }, [endpointType, endpointsConfig, model, provider, startupConfig]);
+  }, [
+    endpointType,
+    endpointsConfig,
+    model,
+    provider,
+    startupConfig,
+    conversation?.reasoning_effort,
+  ]);
 
   useEffect(() => {
     if (!parameters) {
@@ -179,7 +186,7 @@ export default function Parameters() {
   return (
     <div className="h-auto max-w-full px-3 pb-3 pt-2">
       <div className="grid grid-cols-2 gap-4">
-        {' '}
+        <Sampling model={model} conversation={conversation} parameters={parameters} />{' '}
         {/* This is the parent element containing all settings */}
         {/* Below is an example of an applied dynamic setting, each be contained by a div with the column span specified */}
         {visibleParameters.map((setting) => {

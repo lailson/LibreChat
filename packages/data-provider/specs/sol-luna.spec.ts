@@ -21,7 +21,7 @@ describe.each(['gpt-6-sol', 'gpt-6.1-sol', 'gpt-6-luna'])('%s catalog and settin
       expect(next.map(({ key }) => key)).toEqual(settings.map(({ key }) => key));
       expect(next.find(({ key }) => key === 'reasoning_effort')?.options).toEqual([
         ReasoningEffort.unset,
-        ReasoningEffort.none,
+        ...(model === 'gpt-6.1-sol' ? [] : [ReasoningEffort.none]),
         ReasoningEffort.low,
         ReasoningEffort.medium,
         ReasoningEffort.high,
