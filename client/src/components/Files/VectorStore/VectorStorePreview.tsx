@@ -1,13 +1,13 @@
 /* eslint-disable i18next/no-literal-string */
 import React, { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocalize } from '~/hooks';
+import DeleteIconButton from '../DeleteIconButton';
 import { TrashIcon, Button } from '@librechat/client';
-import { BarChart4Icon, Clock3, FileClock, FileIcon, InfoIcon, PlusIcon } from 'lucide-react';
-import type { TFile } from 'librechat-data-provider/dist/types';
+import { TFile } from 'librechat-data-provider/dist/types';
 import UploadFileButton from '../FileList/UploadFileButton';
 import UploadFileModal from '../FileList/UploadFileModal';
-import DeleteIconButton from '../DeleteIconButton';
-import { useLocalize } from '~/hooks';
+import { BarChart4Icon, Clock3, FileClock, FileIcon, InfoIcon, PlusIcon } from 'lucide-react';
+import { useParams } from 'react-router-dom';
 
 const tempVectorStore = {
   _id: 'vs_NeHK4JidLKJ2qo23dKLLK',
@@ -208,7 +208,7 @@ export default function VectorStorePreview() {
                 <div className="flex w-1/2 flex-row lg:w-1/3">
                   <div className="content-center text-nowrap">{file.createdAt?.toString()}</div>
                   <Button
-                    aria-label={localize('com_files_remove_file')}
+                    aria-label={localize('com_ui_attach_remove')}
                     className="my-0 ml-3 h-min bg-transparent p-0 text-[#666666] hover:bg-slate-200"
                     onClick={() => console.log('click')}
                   >

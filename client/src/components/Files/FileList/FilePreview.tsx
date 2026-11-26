@@ -1,12 +1,12 @@
 /* eslint-disable i18next/no-literal-string */
 import React, { useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { CircleIcon, Clock3Icon, InfoIcon } from 'lucide-react';
+import { TFile } from 'librechat-data-provider/dist/types';
 import { CheckMark, TrashIcon, Button } from '@librechat/client';
-import type { TFile } from 'librechat-data-provider/dist/types';
-import type { TThread, TVectorStore } from '~/common';
 import VectorStoreButton from '../VectorStore/VectorStoreButton';
+import { CircleIcon, Clock3Icon, InfoIcon } from 'lucide-react';
 import DeleteIconButton from '../DeleteIconButton';
+import { TThread, TVectorStore } from '~/common';
+import { useParams } from 'react-router-dom';
 import { useLocalize } from '~/hooks';
 
 const tempFile: TFile = {

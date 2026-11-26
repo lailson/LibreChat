@@ -89,6 +89,7 @@ describe('shared generic icons use Lucide', () => {
 
     expect(svg.innerHTML).toBe(expected.innerHTML);
     expect(svg).toHaveClass('lucide');
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('keeps the caller className on the rendered glyph', () => {

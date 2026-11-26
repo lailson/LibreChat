@@ -47,6 +47,12 @@
             "name": "@radix-ui/react-icons",
             "message": "Use lucide-react for generic icons."
           }
+        ],
+        "patterns": [
+          {
+            "group": ["@radix-ui/react-icons/*"],
+            "message": "Use lucide-react for generic icons."
+          }
         ]
       }
     ],

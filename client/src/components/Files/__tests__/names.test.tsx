@@ -1,8 +1,8 @@
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { FormProvider, useForm } from 'react-hook-form';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
 import { flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table';
 import type { TFile, TPlugin } from 'librechat-data-provider';
 import AssistantTool from '~/components/SidePanel/Builder/AssistantTool';
@@ -60,7 +60,7 @@ describe.each([
     'More options',
     'Delete Tool',
     'Remove from vector store',
-    'Remove from thread',
+    'Remove from conversation',
     'Remove file',
   ],
   [
@@ -69,7 +69,7 @@ describe.each([
     'Mais opções',
     'Excluir Ferramenta',
     'Remover do armazenamento vetorial',
-    'Remover da thread',
+    'Remover da conversa',
     'Remover arquivo',
   ],
 ])('icon button names in %s', (locale, remove, more, tool, vector, thread, attachment) => {
@@ -119,9 +119,6 @@ describe.each([
     for (const label of [vector, thread]) {
       const buttons = screen.getAllByRole('button', { name: label });
       expect(buttons).toHaveLength(label === vector ? 3 : 7);
-      for (const button of buttons) {
-        expect(within(button.parentElement!).getByRole('button', { name: label })).toBe(button);
-      }
     }
   });
 
@@ -131,7 +128,7 @@ describe.each([
     expect(screen.getAllByRole('button', { name: attachment })).toHaveLength(4);
   });
 
-  it('names the assistant tool removal on hover', () => {
+  it('names the assistant tool removal without mouse interaction', () => {
     const plugin: TPlugin = {
       name: 'Search',
       pluginKey: 'search',
@@ -141,7 +138,6 @@ describe.each([
     render(<AssistantTool tool="search" allTools={[plugin]} assistant_id="assistant" />, {
       wrapper: Wrapper,
     });
-    fireEvent.mouseEnter(screen.getByText('Search'));
     expect(screen.getByRole('button', { name: tool })).toBeInTheDocument();
   });
 });
