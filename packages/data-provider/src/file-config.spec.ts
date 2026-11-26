@@ -2101,6 +2101,13 @@ describe('agent attachment context limits', () => {
     expect(fileConfigSchema.safeParse({ fileTokenContextRatio: 1.5 }).success).toBe(false);
     expect(mergeFileConfig({ fileTokenContextRatio: 0 }).fileTokenContextRatio).toBe(0);
   });
+
+  it('defaults the turn ceiling to 90% of the window and merges an override', () => {
+    expect(mergeFileConfig({}).fileTokenContextCeiling).toBe(0.9);
+    expect(fileConfigSchema.safeParse({ fileTokenContextCeiling: 0.8 }).success).toBe(true);
+    expect(fileConfigSchema.safeParse({ fileTokenContextCeiling: 2 }).success).toBe(false);
+    expect(mergeFileConfig({ fileTokenContextCeiling: 0 }).fileTokenContextCeiling).toBe(0);
+  });
 });
 
 describe('getDocumentFileExtension', () => {

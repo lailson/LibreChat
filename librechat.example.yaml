@@ -1219,9 +1219,12 @@ endpoints:
 #   textFallbackWithoutTools: false
 #   fileContextSizeLimit: 128  # Maximum aggregate model-bound attachment size in one agent turn (MB)
 #   fileContextCharLimit: 1000000  # Maximum aggregate extracted-text characters in one agent turn
-#   # Per-attachment text budget: half the model's context window by default, never below
-#   # 100000 tokens. Setting fileTokenLimit fixes the budget; 0 here keeps the fixed default.
+#   # Text budget for one turn's attachments, shared among them (small files stay whole):
+#   # half of the smallest context window among the agents that receive them, raised to the
+#   # old 100000 tokens per file when that is larger, and never above the ceiling share of
+#   # the window. fileTokenLimit still caps each file; ratio 0 keeps only the per-file limit.
 #   fileTokenContextRatio: 0.5
+#   fileTokenContextCeiling: 0.9
 #   endpoints:
 #     agents:
 #       fileLimit: 10

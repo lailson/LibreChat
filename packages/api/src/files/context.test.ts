@@ -1,9 +1,16 @@
+import { createPruneMessages } from '@librechat/agents';
 import { FileSources } from 'librechat-data-provider';
+import { HumanMessage } from '@langchain/core/messages';
 
 import type { IMongoFile } from '@librechat/data-schemas';
+import type { BaseMessage } from '@langchain/core/messages';
 import type { ServerRequest } from '~/types';
 
-import { extractFileContext, resolveFileTokenLimit } from './context';
+import {
+  extractFileContext,
+  allocateFileTokenLimits,
+  FILE_CONTEXT_OVERHEAD_TOKENS,
+} from './context';
 
 const makeReq = () =>
   ({
@@ -108,54 +115,108 @@ describe('extractFileContext truncation marker', () => {
   });
 });
 
-describe('resolveFileTokenLimit', () => {
+describe('allocateFileTokenLimits', () => {
   const makeConfigReq = (fileConfig: Record<string, unknown> = {}, body: object = {}) =>
     ({ body, config: { fileConfig } }) as unknown as ServerRequest;
 
-  it('keeps the 100k default when the model window is unknown', () => {
-    expect(resolveFileTokenLimit({ req: makeConfigReq() })).toBe(100_000);
-  });
-
-  it('gives a large-window model half of its window per file', () => {
-    expect(resolveFileTokenLimit({ req: makeConfigReq(), maxContextTokens: 1_000_000 })).toBe(
-      500_000,
-    );
-  });
-
-  it('never drops below the 100k floor for small windows', () => {
-    expect(resolveFileTokenLimit({ req: makeConfigReq(), maxContextTokens: 128_000 })).toBe(
-      100_000,
-    );
-  });
-
-  it('honors a configured ratio, and 0 restores the fixed limit', () => {
+  it('keeps the legacy 100k per-file limit when the model window is unknown', () => {
     expect(
-      resolveFileTokenLimit({
+      allocateFileTokenLimits({ tokenCounts: [150_000, 20_000], req: makeConfigReq() }),
+    ).toEqual([100_000, 20_000]);
+  });
+
+  it('returns no limits when the configured limit disables extraction', () => {
+    expect(
+      allocateFileTokenLimits({
+        tokenCounts: [10],
+        req: makeConfigReq({ fileTokenLimit: 0 }),
+        maxContextTokens: 1_000_000,
+      }),
+    ).toBeUndefined();
+  });
+
+  it('gives a single file the turn budget on a large-window model', () => {
+    expect(
+      allocateFileTokenLimits({
+        tokenCounts: [600_000],
+        req: makeConfigReq(),
+        maxContextTokens: 1_000_000,
+      }),
+    ).toEqual([500_000]);
+  });
+
+  it('splits the turn budget so a small file stays whole and the large ones share the rest', () => {
+    const limits = allocateFileTokenLimits({
+      tokenCounts: [400_000, 10_000, 400_000],
+      req: makeConfigReq(),
+      maxContextTokens: 1_000_000,
+    });
+
+    expect(limits).toEqual([245_000, 10_000, 245_000]);
+  });
+
+  it('never gives a file less than the legacy limit when the legacy total fits the ceiling', () => {
+    /* 128k window: half is 64k, but the old 100k per file fits under the 90% ceiling. */
+    expect(
+      allocateFileTokenLimits({
+        tokenCounts: [200_000],
+        req: makeConfigReq(),
+        maxContextTokens: 128_000,
+      }),
+    ).toEqual([100_000]);
+  });
+
+  it('caps the turn at the ceiling share of the window, minus the per-file marker reserve', () => {
+    const limits = allocateFileTokenLimits({
+      tokenCounts: [140_000, 140_000, 140_000],
+      req: makeConfigReq(),
+      maxContextTokens: 320_000,
+    });
+
+    const total = (limits ?? []).reduce((sum, limit) => sum + limit, 0);
+    expect(total).toBeLessThanOrEqual(320_000 * 0.9 - 3 * FILE_CONTEXT_OVERHEAD_TOKENS);
+    expect(new Set(limits)).toEqual(new Set([limits?.[0]]));
+  });
+
+  it('honors a configured ratio and ceiling, and ratio 0 keeps the legacy limit inside the ceiling', () => {
+    expect(
+      allocateFileTokenLimits({
+        tokenCounts: [600_000],
         req: makeConfigReq({ fileTokenContextRatio: 0.25 }),
         maxContextTokens: 1_000_000,
       }),
-    ).toBe(250_000);
+    ).toEqual([250_000]);
     expect(
-      resolveFileTokenLimit({
+      allocateFileTokenLimits({
+        tokenCounts: [600_000],
         req: makeConfigReq({ fileTokenContextRatio: 0 }),
         maxContextTokens: 1_000_000,
       }),
-    ).toBe(100_000);
+    ).toEqual([100_000]);
+    expect(
+      allocateFileTokenLimits({
+        tokenCounts: [100_000, 100_000],
+        req: makeConfigReq({ fileTokenContextRatio: 0, fileTokenContextCeiling: 0.1 }),
+        maxContextTokens: 1_000_000,
+      }),
+    ).toEqual([50_000 - FILE_CONTEXT_OVERHEAD_TOKENS, 50_000 - FILE_CONTEXT_OVERHEAD_TOKENS]);
   });
 
-  it('lets an explicit fileTokenLimit win over the derived limit', () => {
+  it('keeps an explicit fileTokenLimit as the per-file cap, still inside the turn ceiling', () => {
     expect(
-      resolveFileTokenLimit({
+      allocateFileTokenLimits({
+        tokenCounts: [600_000],
         req: makeConfigReq({}, { fileTokenLimit: 2_000 }),
         maxContextTokens: 1_000_000,
       }),
-    ).toBe(2_000);
-    expect(
-      resolveFileTokenLimit({
-        req: makeConfigReq({ fileTokenLimit: 3_000 }),
-        maxContextTokens: 1_000_000,
-      }),
-    ).toBe(3_000);
+    ).toEqual([2_000]);
+    /* A hand-set 300k on a 249k model no longer overflows the window. */
+    const limits = allocateFileTokenLimits({
+      tokenCounts: [300_000],
+      req: makeConfigReq({ fileTokenLimit: 300_000 }),
+      maxContextTokens: 249_000,
+    });
+    expect(limits?.[0]).toBeLessThanOrEqual(249_000 * 0.9);
   });
 
   it('reads a ~200k-token paste whole on a 1M-token model', async () => {
@@ -174,5 +235,63 @@ describe('resolveFileTokenLimit', () => {
 
     expect(result).toContain('b'.repeat(200_000));
     expect(result).not.toContain('[Attachment truncated:');
+  });
+});
+
+describe('turn budget against the real pruner', () => {
+  /** About four characters per token, the same estimate for the files and the pruner. */
+  const charTokens = (text: string) => Math.ceil(text.length / 4);
+  const tokenCounter = (message: BaseMessage): number =>
+    charTokens(typeof message.content === 'string' ? message.content : '');
+  const makeFile = (name: string, tokens: number) =>
+    ({
+      filename: name,
+      source: FileSources.text,
+      text: `${name} `.padEnd(tokens * 4, 'x'),
+    }) as IMongoFile;
+
+  async function pruneTurn(files: IMongoFile[], maxContextTokens: number) {
+    const fileContext = await extractFileContext({
+      attachments: files,
+      req: { body: {}, config: { fileConfig: {} } } as unknown as ServerRequest,
+      tokenCountFn: charTokens,
+      maxContextTokens,
+    });
+    const messages: BaseMessage[] = [
+      new HumanMessage(`${fileContext ?? ''}\n\nSummarize every attached file.`),
+    ];
+    const { context } = createPruneMessages({
+      startIndex: messages.length,
+      tokenCounter,
+      maxTokens: maxContextTokens,
+      indexTokenCountMap: { '0': tokenCounter(messages[0]) },
+      getInstructionTokens: () => 2_000,
+    })({ messages });
+    return { fileContext: fileContext ?? '', context };
+  }
+
+  const expectEveryFileMarked = (fileContext: string, files: IMongoFile[]) => {
+    const markers = fileContext.match(/\[Attachment truncated: "[^"]+"/g) ?? [];
+    expect(markers).toEqual(files.map((file) => `[Attachment truncated: "${file.filename}"`));
+  };
+
+  it('keeps the user turn when three 140k-token files meet a 320k window', async () => {
+    const files = ['a.txt', 'b.txt', 'c.txt'].map((name) => makeFile(name, 140_000));
+
+    const { fileContext, context } = await pruneTurn(files, 320_000);
+
+    expect(context).toHaveLength(1);
+    expect(context[0].content).toContain('Summarize every attached file.');
+    expectEveryFileMarked(fileContext, files);
+  });
+
+  it('keeps the user turn when two 124k-token files meet a 249k window', async () => {
+    const files = ['first.txt', 'second.txt'].map((name) => makeFile(name, 124_000));
+
+    const { fileContext, context } = await pruneTurn(files, 249_000);
+
+    expect(context).toHaveLength(1);
+    expect(context[0].content).toContain('Summarize every attached file.');
+    expectEveryFileMarked(fileContext, files);
   });
 });

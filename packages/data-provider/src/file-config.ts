@@ -553,8 +553,13 @@ export const mbToBytes = (mb: number): number => mb * megabyte;
 const defaultSizeLimit = mbToBytes(512);
 const defaultSkillImportSizeLimit = mbToBytes(50);
 const defaultTokenLimit = 100000;
-/** Share of the model's context window one attachment may fill when no `fileTokenLimit` is set. */
+/** Share of the context window a turn's text attachments are guaranteed, split among them. */
 const defaultTokenContextRatio = 0.5;
+/**
+ * Share of the context window a turn's text attachments may never exceed. The pruner keeps 5%
+ * headroom, so 0.9 leaves room for instructions and the typed message.
+ */
+const defaultTokenContextCeiling = 0.9;
 const defaultContextSizeLimit = mbToBytes(128);
 const defaultContextCharLimit = 1_000_000;
 const assistantsFileConfig = {
@@ -593,6 +598,7 @@ export const fileConfig = {
   avatarSizeLimit: mbToBytes(2),
   fileTokenLimit: defaultTokenLimit,
   fileTokenContextRatio: defaultTokenContextRatio,
+  fileTokenContextCeiling: defaultTokenContextCeiling,
   fileContextSizeLimit: defaultContextSizeLimit,
   fileContextCharLimit: defaultContextCharLimit,
   clientImageResize: {
@@ -664,6 +670,7 @@ export const fileConfigSchema = z.object({
   avatarSizeLimit: z.number().min(0).optional(),
   fileTokenLimit: z.number().min(0).optional(),
   fileTokenContextRatio: z.number().min(0).max(1).optional(),
+  fileTokenContextCeiling: z.number().min(0).max(1).optional(),
   fileContextSizeLimit: z.number().min(0).optional(),
   fileContextCharLimit: z.number().min(0).optional(),
   codeEnvLivenessSafeWindowMs: z.number().min(0).optional(),
@@ -1276,6 +1283,10 @@ export function mergeFileConfig(dynamic: z.infer<typeof fileConfigSchema> | unde
 
   if (dynamic.fileTokenContextRatio !== undefined) {
     mergedConfig.fileTokenContextRatio = dynamic.fileTokenContextRatio;
+  }
+
+  if (dynamic.fileTokenContextCeiling !== undefined) {
+    mergedConfig.fileTokenContextCeiling = dynamic.fileTokenContextCeiling;
   }
 
   if (dynamic.fileContextSizeLimit !== undefined) {

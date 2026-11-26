@@ -68,32 +68,74 @@ export function getTruncationNotice({
 }
 
 /**
- * Token budget for one attachment's extracted text.
- *
- * An explicit `fileTokenLimit` (request body, preset, or `fileConfig`) wins. Otherwise the budget
- * is `fileTokenContextRatio` of the model's context window, never below the default
- * `fileTokenLimit`, so a 1M-token model reads a long paste whole instead of its first 100k tokens.
- * The per-turn `fileContextCharLimit` still caps the aggregate.
+ * Tokens reserved per attachment for its `# "file"` header and truncation marker, so the
+ * turn's formatted context stays inside the budget the file texts were cut to.
  */
-export function resolveFileTokenLimit({
+export const FILE_CONTEXT_OVERHEAD_TOKENS = 128;
+
+/**
+ * Max-min fair split: the smallest needs are met whole, and what is left goes in equal shares
+ * to the larger ones, so a short note is never cut because a long paste shares its turn.
+ */
+function shareBudget(needs: readonly number[], budget: number): number[] {
+  const order = needs.map((_, index) => index).sort((a, b) => needs[a] - needs[b]);
+  const limits = needs.map(() => 0);
+  let remaining = Math.max(0, budget);
+  order.forEach((index, position) => {
+    const share = Math.floor(remaining / (order.length - position));
+    const limit = Math.min(needs[index], share);
+    limits[index] = limit;
+    remaining -= limit;
+  });
+  return limits;
+}
+
+/**
+ * Token limit for each of a turn's text attachments, in the order of `tokenCounts`.
+ *
+ * Without a known context window this is the legacy behavior: every file is capped at
+ * `fileTokenLimit` on its own. With one, the turn's attachments share a single budget:
+ * `fileTokenContextRatio` of the window, raised to the legacy total (each file at
+ * `fileTokenLimit`) when that is larger, and never above `fileTokenContextCeiling` of the window.
+ * The split keeps small files whole. An explicit `fileTokenLimit` (request body, preset or
+ * `fileConfig`) still caps each file. Returns `undefined` when the limit disables extraction.
+ */
+export function allocateFileTokenLimits({
+  tokenCounts,
   req,
   maxContextTokens,
 }: {
+  tokenCounts: readonly number[];
   req?: ServerRequest;
   maxContextTokens?: number;
-}): number | undefined {
+}): number[] | undefined {
   const explicitLimit = req?.body?.fileTokenLimit ?? req?.config?.fileConfig?.fileTokenLimit;
-  if (explicitLimit != null) {
-    return explicitLimit;
+  const fileConfig = mergeFileConfig(req?.config?.fileConfig);
+  const perFileLimit = explicitLimit ?? fileConfig.fileTokenLimit;
+  if (!perFileLimit) {
+    return undefined;
   }
 
-  const fileConfig = mergeFileConfig(req?.config?.fileConfig);
-  const floor = fileConfig.fileTokenLimit;
-  const ratio = fileConfig.fileTokenContextRatio ?? 0;
-  if (!floor || !maxContextTokens || maxContextTokens <= 0 || ratio <= 0) {
-    return floor;
+  const legacyLimits = tokenCounts.map((count) => Math.min(count, perFileLimit));
+  if (!maxContextTokens || maxContextTokens <= 0) {
+    return legacyLimits;
   }
-  return Math.max(floor, Math.floor(maxContextTokens * ratio));
+
+  const legacyTotal = legacyLimits.reduce((sum, limit) => sum + limit, 0);
+  const ratio = fileConfig.fileTokenContextRatio ?? 0;
+  const ceiling = fileConfig.fileTokenContextCeiling ?? 0;
+  const wanted = Math.max(Math.floor(maxContextTokens * ratio), legacyTotal);
+  const budget =
+    ceiling > 0
+      ? Math.min(
+          wanted,
+          Math.floor(maxContextTokens * ceiling) -
+            tokenCounts.length * FILE_CONTEXT_OVERHEAD_TOKENS,
+        )
+      : wanted;
+  const needs =
+    explicitLimit != null ? legacyLimits : tokenCounts.map((count) => Math.max(0, count));
+  return shareBudget(needs, budget);
 }
 
 /**
@@ -103,7 +145,8 @@ export function resolveFileTokenLimit({
  * @param params.attachments - Array of file attachments
  * @param params.req - Express request object for config access
  * @param params.tokenCountFn - Function to count tokens in text
- * @param params.maxContextTokens - The model's effective context window, used to size the per-file limit
+ * @param params.maxContextTokens - The smallest effective context window among the agents that
+ *   receive this text; the turn's attachments share a budget sized from it
  * @returns The formatted file context text, or undefined if no text found
  */
 export async function extractFileContext({
@@ -124,46 +167,50 @@ export async function extractFileContext({
     return undefined;
   }
 
-  const fileTokenLimit = resolveFileTokenLimit({ req, maxContextTokens });
+  const textFiles = attachments.filter(
+    (file): file is typeof file & { text: string } =>
+      file.llmDeliveryPath !== 'none' &&
+      (file.llmDeliveryPath === 'text' ||
+        (file.source ?? FileSources.local) === FileSources.text) &&
+      Boolean(file.text),
+  );
+  if (textFiles.length === 0) {
+    return undefined;
+  }
 
-  if (!fileTokenLimit) {
+  const tokenCounts = await Promise.all(textFiles.map((file) => tokenCountFn(file.text)));
+  const tokenLimits = allocateFileTokenLimits({ tokenCounts, req, maxContextTokens });
+  if (!tokenLimits) {
     // If no token limit, return undefined (no processing)
     return undefined;
   }
 
   let resultText = '';
 
-  for (const file of attachments) {
-    const source = file.source ?? FileSources.local;
-    if (file.llmDeliveryPath === 'none') {
-      continue;
+  for (const [index, file] of textFiles.entries()) {
+    const { text: limitedText, ...counts } = await processTextWithTokenLimit({
+      text: file.text,
+      tokenLimit: tokenLimits[index],
+      tokenCountFn,
+      originalTokenCount: tokenCounts[index],
+    });
+
+    const notice = counts.wasTruncated
+      ? `\n\n${getTruncationNotice({
+          filename: file.filename,
+          shownTokens: counts.tokenCount,
+          totalTokens: counts.originalTokenCount,
+          shownChars: limitedText.length,
+          totalChars: file.text.length,
+        })}`
+      : '';
+    if (counts.wasTruncated) {
+      logger.debug(
+        `[extractFileContext] Text content truncated for file: ${file.filename} due to token limits`,
+      );
     }
 
-    const hasTextDelivery = file.llmDeliveryPath === 'text' || source === FileSources.text;
-    if (hasTextDelivery && file.text) {
-      const { text: limitedText, ...counts } = await processTextWithTokenLimit({
-        text: file.text,
-        tokenLimit: fileTokenLimit,
-        tokenCountFn,
-      });
-
-      const notice = counts.wasTruncated
-        ? `\n\n${getTruncationNotice({
-            filename: file.filename,
-            shownTokens: counts.tokenCount,
-            totalTokens: counts.originalTokenCount,
-            shownChars: limitedText.length,
-            totalChars: file.text.length,
-          })}`
-        : '';
-      if (counts.wasTruncated) {
-        logger.debug(
-          `[extractFileContext] Text content truncated for file: ${file.filename} due to token limits`,
-        );
-      }
-
-      resultText += `${!resultText ? 'Attached document(s):\n```md' : '\n\n---\n\n'}# "${file.filename}"\n${limitedText}${notice}\n`;
-    }
+    resultText += `${!resultText ? 'Attached document(s):\n```md' : '\n\n---\n\n'}# "${file.filename}"\n${limitedText}${notice}\n`;
   }
 
   if (resultText) {
