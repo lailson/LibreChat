@@ -75,7 +75,8 @@ export type FileConfig = {
   fileTokenContextRatio?: number;
   /**
    * Share of the context window (0-1) a turn's text attachments may never exceed, explicit
-   * `fileTokenLimit` included, so several large files cannot crowd out the message. 0 disables it.
+   * `fileTokenLimit` included, so several large files cannot crowd out the message. 0 disables it;
+   * the measured instructions, tool schemas, typed text and reply are left out either way.
    */
   fileTokenContextCeiling?: number;
   /** Maximum aggregate model-bound attachment bytes admitted into one agent turn. */

@@ -1220,9 +1220,11 @@ endpoints:
 #   fileContextSizeLimit: 128  # Maximum aggregate model-bound attachment size in one agent turn (MB)
 #   fileContextCharLimit: 1000000  # Maximum aggregate extracted-text characters in one agent turn
 #   # Text budget for one turn's attachments, shared among them (small files stay whole):
-#   # half of the smallest context window among the agents that receive them, raised to the
-#   # old 100000 tokens per file when that is larger, and never above the ceiling share of
-#   # the window. fileTokenLimit still caps each file; ratio 0 keeps only the per-file limit.
+#   # half of the answering agent's context window, raised to the old 100000 tokens per file
+#   # when that is larger, and never above the ceiling share of the window nor above what is
+#   # left after its instructions, tool schemas, typed text and reply. A smaller agent in the
+#   # same graph narrows each file only down to the per-file limit. fileTokenLimit still caps
+#   # each file; ratio 0 keeps only the per-file limit.
 #   fileTokenContextRatio: 0.5
 #   fileTokenContextCeiling: 0.9
 #   endpoints:

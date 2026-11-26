@@ -1,4 +1,5 @@
 import { logger } from '@librechat/data-schemas';
+import { DEFAULT_RESERVE_RATIO } from '@librechat/agents';
 import { FileSources, mergeFileConfig } from 'librechat-data-provider';
 import type { TFile } from 'librechat-data-provider';
 import type { TokenCountFn } from '~/utils/text';
@@ -110,27 +111,30 @@ function shareBudget(needs: readonly number[], budget: number): number[] {
 
 /**
  * The text budget a turn's attachments share inside one context window: `ratio` of it, raised to
- * the legacy total when that is larger, and never above `ceiling` of it less the per-file marker
- * reserve. Never negative.
+ * the legacy total when that is larger, and never above `ceiling` of it. Whatever the ceiling, it
+ * also leaves out what the pruner needs beside the files: its own headroom
+ * (`DEFAULT_RESERVE_RATIO`), the `reservedTokens` already measured for the turn (instructions,
+ * tool schemas, typed text, reply) and the per-file marker reserve. Never negative.
  */
 function windowBudget({
   contextTokens,
+  reservedTokens,
   fileCount,
   legacyTotal,
   ratio,
   ceiling,
 }: {
   contextTokens: number;
+  reservedTokens: number;
   fileCount: number;
   legacyTotal: number;
   ratio: number;
   ceiling: number;
 }): number {
+  const markers = fileCount * FILE_CONTEXT_OVERHEAD_TOKENS;
   const wanted = Math.max(Math.floor(contextTokens * ratio), legacyTotal);
-  if (ceiling <= 0) {
-    return wanted;
-  }
-  const cap = Math.floor(contextTokens * ceiling) - fileCount * FILE_CONTEXT_OVERHEAD_TOKENS;
+  const fit = Math.floor(contextTokens * (1 - DEFAULT_RESERVE_RATIO)) - reservedTokens - markers;
+  const cap = ceiling > 0 ? Math.min(fit, Math.floor(contextTokens * ceiling) - markers) : fit;
   return Math.max(0, Math.min(wanted, cap));
 }
 
@@ -144,7 +148,8 @@ function windowBudget({
  * The split keeps small files whole. An explicit `fileTokenLimit` (request body, preset or
  * `fileConfig`) still caps each file. Returns `undefined` when the limit disables extraction.
  *
- * `maxContextTokens` is the window of the agent that answers the turn. `recipientContextTokens`,
+ * `maxContextTokens` is the window of the agent that answers the turn, and `reservedTokens` what
+ * that turn already spends besides the files (see `windowBudget`). `recipientContextTokens`,
  * the smallest window among other agents that receive the same text, narrows each file only down
  * to its legacy limit: a smaller agent in the graph never reads less than before budgets existed.
  */
@@ -152,11 +157,13 @@ export function allocateFileTokenLimits({
   tokenCounts,
   req,
   maxContextTokens,
+  reservedTokens = 0,
   recipientContextTokens,
 }: {
   tokenCounts: readonly number[];
   req?: ServerRequest;
   maxContextTokens?: number;
+  reservedTokens?: number;
   recipientContextTokens?: number;
 }): number[] | undefined {
   const explicitLimit = req?.body?.fileTokenLimit ?? req?.config?.fileConfig?.fileTokenLimit;
@@ -181,14 +188,14 @@ export function allocateFileTokenLimits({
   };
   const needs =
     explicitLimit != null ? legacyLimits : tokenCounts.map((count) => Math.max(0, count));
-  const limits = shareBudget(needs, windowBudget({ contextTokens, ...shape }));
+  const limits = shareBudget(needs, windowBudget({ contextTokens, reservedTokens, ...shape }));
   if (!recipientContextTokens || recipientContextTokens >= contextTokens) {
     return limits;
   }
 
   const recipientLimits = shareBudget(
     needs,
-    windowBudget({ contextTokens: recipientContextTokens, ...shape }),
+    windowBudget({ contextTokens: recipientContextTokens, reservedTokens: 0, ...shape }),
   );
   return limits.map((limit, index) =>
     Math.min(limit, Math.max(recipientLimits[index], legacyLimits[index])),
@@ -204,6 +211,8 @@ export function allocateFileTokenLimits({
  * @param params.tokenCountFn - Function to count tokens in text
  * @param params.maxContextTokens - The effective context window of the agent that answers the
  *   turn; the turn's attachments share a budget sized from it
+ * @param params.reservedTokens - What the answering agent's turn spends besides the files:
+ *   instructions, tool schemas, typed text and the reply
  * @param params.recipientContextTokens - The smallest window among other agents that receive the
  *   same text; it narrows each file down to the legacy limit, never below
  * @returns The formatted file context text, or undefined if no text found
@@ -213,6 +222,7 @@ export async function extractFileContext({
   req,
   tokenCountFn,
   maxContextTokens,
+  reservedTokens,
   recipientContextTokens,
 }: {
   attachments: readonly (Pick<TFile, 'text' | 'filename'> & {
@@ -222,6 +232,7 @@ export async function extractFileContext({
   req?: ServerRequest;
   tokenCountFn: TokenCountFn;
   maxContextTokens?: number;
+  reservedTokens?: number;
   recipientContextTokens?: number;
 }): Promise<string | undefined> {
   if (!attachments || attachments.length === 0) {
@@ -244,6 +255,7 @@ export async function extractFileContext({
     tokenCounts,
     req,
     maxContextTokens,
+    reservedTokens,
     recipientContextTokens,
   });
   if (!tokenLimits) {

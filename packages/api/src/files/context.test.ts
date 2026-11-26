@@ -1,6 +1,6 @@
 import { FileSources } from 'librechat-data-provider';
-import { createPruneMessages } from '@librechat/agents';
 import { HumanMessage } from '@langchain/core/messages';
+import { createPruneMessages, DEFAULT_RESERVE_RATIO } from '@librechat/agents';
 import type { BaseMessage } from '@langchain/core/messages';
 import type { IMongoFile } from '@librechat/data-schemas';
 import type { ServerRequest } from '~/types';
@@ -261,6 +261,31 @@ describe('allocateFileTokenLimits', () => {
         recipientContextTokens: 1_000_000,
       }),
     ).toEqual([300_000]);
+  });
+
+  it('leaves the measured prompt, the pruner headroom and the markers outside the files', () => {
+    const limits = allocateFileTokenLimits({
+      tokenCounts: [200_000, 200_000],
+      req: makeConfigReq(),
+      maxContextTokens: 128_000,
+      reservedTokens: 40_000,
+    });
+
+    const total = (limits ?? []).reduce((sum, limit) => sum + limit, 0);
+    expect(total).toBe(
+      Math.floor(128_000 * (1 - DEFAULT_RESERVE_RATIO)) - 40_000 - 2 * FILE_CONTEXT_OVERHEAD_TOKENS,
+    );
+  });
+
+  it('gives files nothing, never a negative limit, when the prompt alone fills the window', () => {
+    expect(
+      allocateFileTokenLimits({
+        tokenCounts: [50_000],
+        req: makeConfigReq(),
+        maxContextTokens: 128_000,
+        reservedTokens: 130_000,
+      }),
+    ).toEqual([0]);
   });
 
   it('reads a ~200k-token paste whole on a 1M-token model', async () => {

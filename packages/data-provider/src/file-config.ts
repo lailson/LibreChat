@@ -556,8 +556,9 @@ const defaultTokenLimit = 100000;
 /** Share of the context window a turn's text attachments are guaranteed, split among them. */
 const defaultTokenContextRatio = 0.5;
 /**
- * Share of the context window a turn's text attachments may never exceed. The pruner keeps 5%
- * headroom, so 0.9 leaves room for instructions and the typed message.
+ * Share of the context window a turn's text attachments may never exceed. It leaves room for
+ * context the run adds after the attachments are sized (memory, MCP server instructions); the
+ * agent's own instructions, tool schemas, typed text and reply are measured and left out apart.
  */
 const defaultTokenContextCeiling = 0.9;
 const defaultContextSizeLimit = mbToBytes(128);
