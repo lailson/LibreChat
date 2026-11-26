@@ -141,7 +141,7 @@ const {
   isAgentAttachmentLimitError,
   isAttachmentObjectNotFoundError,
   buildAgentScopedContext,
-  resolveRecipientContextWindow,
+  resolveFileContextBudget,
   buildAgentScopedAttachmentMap,
   resolveScopedTurnAttachments,
   buildAgentContextAttachmentsByAgentId,
@@ -1946,12 +1946,15 @@ class AgentClient extends BaseClient {
    */
   checkVisionRequest() {}
 
-  /** Every graph agent receives the turn's text, so it is sized for the smallest window. */
-  getFileContextWindow() {
-    return resolveRecipientContextWindow([
-      this.maxContextTokens,
-      ...[...(this.agentConfigs?.values() ?? [])].map((config) => config?.maxContextTokens),
-    ]);
+  /** The turn's text is sized for the answering agent; other graph agents only narrow it. */
+  getFileContextBudget(message) {
+    return resolveFileContextBudget({
+      agent: this.options.agent,
+      agents: [...(this.agentConfigs?.values() ?? [])],
+      maxContextTokens: this.maxContextTokens,
+      text: message?.text,
+      tokenCountFn: (text) => countTokens(text),
+    });
   }
 
   getSaveOptions() {

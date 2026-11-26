@@ -109,6 +109,32 @@ function shareBudget(needs: readonly number[], budget: number): number[] {
 }
 
 /**
+ * The text budget a turn's attachments share inside one context window: `ratio` of it, raised to
+ * the legacy total when that is larger, and never above `ceiling` of it less the per-file marker
+ * reserve. Never negative.
+ */
+function windowBudget({
+  contextTokens,
+  fileCount,
+  legacyTotal,
+  ratio,
+  ceiling,
+}: {
+  contextTokens: number;
+  fileCount: number;
+  legacyTotal: number;
+  ratio: number;
+  ceiling: number;
+}): number {
+  const wanted = Math.max(Math.floor(contextTokens * ratio), legacyTotal);
+  if (ceiling <= 0) {
+    return wanted;
+  }
+  const cap = Math.floor(contextTokens * ceiling) - fileCount * FILE_CONTEXT_OVERHEAD_TOKENS;
+  return Math.max(0, Math.min(wanted, cap));
+}
+
+/**
  * Token limit for each of a turn's text attachments, in the order of `tokenCounts`.
  *
  * Without a known context window this is the legacy behavior: every file is capped at
@@ -117,15 +143,21 @@ function shareBudget(needs: readonly number[], budget: number): number[] {
  * `fileTokenLimit`) when that is larger, and never above `fileTokenContextCeiling` of the window.
  * The split keeps small files whole. An explicit `fileTokenLimit` (request body, preset or
  * `fileConfig`) still caps each file. Returns `undefined` when the limit disables extraction.
+ *
+ * `maxContextTokens` is the window of the agent that answers the turn. `recipientContextTokens`,
+ * the smallest window among other agents that receive the same text, narrows each file only down
+ * to its legacy limit: a smaller agent in the graph never reads less than before budgets existed.
  */
 export function allocateFileTokenLimits({
   tokenCounts,
   req,
   maxContextTokens,
+  recipientContextTokens,
 }: {
   tokenCounts: readonly number[];
   req?: ServerRequest;
   maxContextTokens?: number;
+  recipientContextTokens?: number;
 }): number[] | undefined {
   const explicitLimit = req?.body?.fileTokenLimit ?? req?.config?.fileConfig?.fileTokenLimit;
   const fileConfig = mergeFileConfig(req?.config?.fileConfig);
@@ -135,25 +167,32 @@ export function allocateFileTokenLimits({
   }
 
   const legacyLimits = tokenCounts.map((count) => Math.min(count, perFileLimit));
-  if (!maxContextTokens || maxContextTokens <= 0) {
+  const contextTokens =
+    maxContextTokens && maxContextTokens > 0 ? maxContextTokens : recipientContextTokens;
+  if (!contextTokens || contextTokens <= 0) {
     return legacyLimits;
   }
 
-  const legacyTotal = legacyLimits.reduce((sum, limit) => sum + limit, 0);
-  const ratio = fileConfig.fileTokenContextRatio ?? 0;
-  const ceiling = fileConfig.fileTokenContextCeiling ?? 0;
-  const wanted = Math.max(Math.floor(maxContextTokens * ratio), legacyTotal);
-  const budget =
-    ceiling > 0
-      ? Math.min(
-          wanted,
-          Math.floor(maxContextTokens * ceiling) -
-            tokenCounts.length * FILE_CONTEXT_OVERHEAD_TOKENS,
-        )
-      : wanted;
+  const shape = {
+    fileCount: tokenCounts.length,
+    legacyTotal: legacyLimits.reduce((sum, limit) => sum + limit, 0),
+    ratio: fileConfig.fileTokenContextRatio ?? 0,
+    ceiling: fileConfig.fileTokenContextCeiling ?? 0,
+  };
   const needs =
     explicitLimit != null ? legacyLimits : tokenCounts.map((count) => Math.max(0, count));
-  return shareBudget(needs, budget);
+  const limits = shareBudget(needs, windowBudget({ contextTokens, ...shape }));
+  if (!recipientContextTokens || recipientContextTokens >= contextTokens) {
+    return limits;
+  }
+
+  const recipientLimits = shareBudget(
+    needs,
+    windowBudget({ contextTokens: recipientContextTokens, ...shape }),
+  );
+  return limits.map((limit, index) =>
+    Math.min(limit, Math.max(recipientLimits[index], legacyLimits[index])),
+  );
 }
 
 /**
@@ -163,8 +202,10 @@ export function allocateFileTokenLimits({
  * @param params.attachments - Array of file attachments
  * @param params.req - Express request object for config access
  * @param params.tokenCountFn - Function to count tokens in text
- * @param params.maxContextTokens - The smallest effective context window among the agents that
- *   receive this text; the turn's attachments share a budget sized from it
+ * @param params.maxContextTokens - The effective context window of the agent that answers the
+ *   turn; the turn's attachments share a budget sized from it
+ * @param params.recipientContextTokens - The smallest window among other agents that receive the
+ *   same text; it narrows each file down to the legacy limit, never below
  * @returns The formatted file context text, or undefined if no text found
  */
 export async function extractFileContext({
@@ -172,6 +213,7 @@ export async function extractFileContext({
   req,
   tokenCountFn,
   maxContextTokens,
+  recipientContextTokens,
 }: {
   attachments: readonly (Pick<TFile, 'text' | 'filename'> & {
     source?: string;
@@ -180,6 +222,7 @@ export async function extractFileContext({
   req?: ServerRequest;
   tokenCountFn: TokenCountFn;
   maxContextTokens?: number;
+  recipientContextTokens?: number;
 }): Promise<string | undefined> {
   if (!attachments || attachments.length === 0) {
     return undefined;
@@ -197,7 +240,12 @@ export async function extractFileContext({
   }
 
   const tokenCounts = await Promise.all(textFiles.map((file) => tokenCountFn(file.text)));
-  const tokenLimits = allocateFileTokenLimits({ tokenCounts, req, maxContextTokens });
+  const tokenLimits = allocateFileTokenLimits({
+    tokenCounts,
+    req,
+    maxContextTokens,
+    recipientContextTokens,
+  });
   if (!tokenLimits) {
     // If no token limit, return undefined (no processing)
     return undefined;

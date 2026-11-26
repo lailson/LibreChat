@@ -218,6 +218,51 @@ describe('allocateFileTokenLimits', () => {
     expect(limits?.[0]).toBeLessThanOrEqual(249_000 * 0.9);
   });
 
+  it('never cuts shared text below the legacy limit because a smaller agent shares the graph', () => {
+    /* A handoff whose model is outside the map runs on 30,400 tokens; on main the primary
+     * still read 100k of a 300k paste, and that agent's window used to cut it to 27,232. */
+    expect(
+      allocateFileTokenLimits({
+        tokenCounts: [300_000],
+        req: makeConfigReq(),
+        maxContextTokens: 1_000_000,
+        recipientContextTokens: 30_400,
+      }),
+    ).toEqual([100_000]);
+  });
+
+  it("keeps the smaller agent's share when it is above the legacy limit", () => {
+    expect(
+      allocateFileTokenLimits({
+        tokenCounts: [600_000],
+        req: makeConfigReq(),
+        maxContextTokens: 1_000_000,
+        recipientContextTokens: 400_000,
+      }),
+    ).toEqual([200_000]);
+  });
+
+  it('still caps the shared text at what the primary window holds', () => {
+    const limits = allocateFileTokenLimits({
+      tokenCounts: [200_000, 200_000],
+      req: makeConfigReq(),
+      maxContextTokens: 128_000,
+      recipientContextTokens: 30_400,
+    });
+    const total = (limits ?? []).reduce((sum, limit) => sum + limit, 0);
+    expect(total).toBeLessThanOrEqual(128_000 * 0.9 - 2 * FILE_CONTEXT_OVERHEAD_TOKENS);
+  });
+
+  it('sizes for the recipient window alone when the primary reports none', () => {
+    expect(
+      allocateFileTokenLimits({
+        tokenCounts: [300_000],
+        req: makeConfigReq(),
+        recipientContextTokens: 1_000_000,
+      }),
+    ).toEqual([300_000]);
+  });
+
   it('reads a ~200k-token paste whole on a 1M-token model', async () => {
     const file = {
       filename: 'pasted-text.txt',

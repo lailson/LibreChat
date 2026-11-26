@@ -10897,19 +10897,39 @@ describe('AgentClient - shared attachment context window', () => {
       artifactPromises: [],
     });
 
-  it('sizes the shared turn text for the smallest window in the graph', () => {
+  /** 300k tokens under this suite's four-characters-per-token counter. */
+  const paste = {
+    file_id: 'paste',
+    filename: 'pasted-text.txt',
+    source: 'text',
+    type: 'text/plain',
+    text: 'x'.repeat(1_200_000),
+  };
+
+  it('keeps the legacy 100k for the primary when a handoff runs on an unmapped model', async () => {
+    /* An agent whose model is outside the token map gets 30,400 tokens; on main the primary
+     * still read 100k of this paste, and that window used to cut it to 27,232. */
     const client = makeClient({
       maxContextTokens: 1_000_000,
-      agentConfigs: new Map([
-        ['haiku', { id: 'haiku', maxContextTokens: 180_000 }],
-        ['unknown', { id: 'unknown' }],
-      ]),
+      agentConfigs: new Map([['handoff', { id: 'handoff', maxContextTokens: 30_400 }]]),
     });
+    const message = { text: 'Summarize the paste.' };
 
-    expect(client.getFileContextWindow()).toBe(180_000);
+    await expect(client.getFileContextBudget(message)).resolves.toMatchObject({
+      maxContextTokens: 1_000_000,
+      recipientContextTokens: 30_400,
+    });
+    await client.addFileContextToMessage(message, [paste]);
+
+    /* The 100k limit, less the 2% undershoot `processTextWithTokenLimit` takes on main too. */
+    expect(message.fileContext).toContain(
+      'Only the beginning was included: 98000 of 300000 tokens',
+    );
   });
 
-  it("keeps the primary agent's window when it runs alone", () => {
-    expect(makeClient({ maxContextTokens: 1_000_000 }).getFileContextWindow()).toBe(1_000_000);
+  it("keeps the primary agent's window when it runs alone", async () => {
+    await expect(
+      makeClient({ maxContextTokens: 1_000_000 }).getFileContextBudget({ text: '' }),
+    ).resolves.toMatchObject({ maxContextTokens: 1_000_000, recipientContextTokens: undefined });
   });
 });
