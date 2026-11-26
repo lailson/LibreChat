@@ -10,7 +10,6 @@ import {
   isCodeWorkspaceSelections,
 } from 'librechat-data-provider';
 import type { Response as ServerResponse } from 'express';
-import type { UserFacingErrorDetails } from '../errors';
 import type {
   FunctionCallOutputItemParam,
   RequestValidationResult,
@@ -24,6 +23,7 @@ import type {
   Usage,
 } from './types';
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
+import type { UserFacingErrorDetails } from '../errors';
 import {
   writeDone,
   emitResponseCompleted,
