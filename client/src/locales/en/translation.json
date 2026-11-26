@@ -3446,6 +3446,6 @@
   "com_nav_weekly_extra_in_use": "Weekly limit reached; using extra credits.",
   "com_error_weekly_generic": "You have reached your weekly limit. Try again later.",
   "com_ui_effort_adjusted": "{{0}} is not supported by this model; {{1}} will be used",
-  "com_ui_sampling_reasoning_unavailable": "{{0}} is not supported by this model with reasoning enabled",
-  "com_ui_sampling_unavailable": "{{0}} is not supported by this model"
+  "com_ui_sampling_reasoning_unavailable": "This model does not accept {{0}} with reasoning enabled",
+  "com_ui_sampling_unavailable": "This model does not accept {{0}}"
 }

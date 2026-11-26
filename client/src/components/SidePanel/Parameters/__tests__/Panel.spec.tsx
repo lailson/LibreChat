@@ -195,7 +195,7 @@ it('explains and announces when a saved temperature becomes hidden', () => {
   expect(screen.getByRole('slider', { name: 'Temperature' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Enable reasoning' }));
   expect(screen.queryByRole('slider', { name: 'Temperature' })).not.toBeInTheDocument();
-  const message = 'Temperature is not supported by this model with reasoning enabled';
+  const message = 'This model does not accept Temperature with reasoning enabled';
   expect(screen.getByText(message)).toHaveClass('text-text-secondary');
   expect(announcePolite).toHaveBeenCalledWith({ message, isStatus: true });
   expect(readConversation().temperature).toBe(0.7);

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   getModelParameterCapabilities,
   modelAllowsSampling,
@@ -29,22 +29,31 @@ export default function Sampling({
     capabilities && savedEffort != null
       ? normalizeModelReasoningEffort(capabilities, savedEffort)
       : savedEffort;
-  const hidden = parameters.filter(({ key }) => {
-    if (!capabilities) return false;
-    if (key === 'temperature') return !modelAllowsSampling(capabilities.temperature, effort);
-    if (key === 'top_p' || key === 'topP') return !modelAllowsSampling(capabilities.topP, effort);
-    return false;
-  });
-  const notices = hidden.map(({ key, label }) => ({
-    key,
-    message: localize(
-      (key === 'temperature' ? capabilities?.temperature : capabilities?.topP) ===
-        'without-reasoning'
-        ? 'com_ui_sampling_reasoning_unavailable'
-        : 'com_ui_sampling_unavailable',
-      { 0: localize(label as Parameters<typeof localize>[0]) },
-    ),
-  }));
+  const hidden = useMemo(
+    () =>
+      parameters.filter(({ key }) => {
+        if (!capabilities) return false;
+        if (key === 'temperature') return !modelAllowsSampling(capabilities.temperature, effort);
+        if (key === 'top_p' || key === 'topP')
+          return !modelAllowsSampling(capabilities.topP, effort);
+        return false;
+      }),
+    [parameters, capabilities, effort],
+  );
+  const notices = useMemo(
+    () =>
+      hidden.map(({ key, label }) => ({
+        key,
+        message: localize(
+          (key === 'temperature' ? capabilities?.temperature : capabilities?.topP) ===
+            'without-reasoning'
+            ? 'com_ui_sampling_reasoning_unavailable'
+            : 'com_ui_sampling_unavailable',
+          { 0: localize(label as Parameters<typeof localize>[0]) },
+        ),
+      })),
+    [hidden, capabilities, localize],
+  );
   useEffect(() => {
     for (const { key, message } of notices) {
       if (previous.current.has(key) && conversation?.[key] != null) {

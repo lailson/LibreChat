@@ -72,7 +72,7 @@ it.each(['gpt-5.4-mini', 'gpt-5.6-luna'])(
       'Max is not supported by this model; Extra High will be used',
     );
     expect(
-      screen.getByText('Temperature is not supported by this model with reasoning enabled'),
+      screen.getByText('This model does not accept Temperature with reasoning enabled'),
     ).toBeInTheDocument();
     expect(JSON.parse(screen.getByTestId('values').textContent!)).toMatchObject({
       model_parameters: { reasoning_effort: 'max', temperature: 0.7 },

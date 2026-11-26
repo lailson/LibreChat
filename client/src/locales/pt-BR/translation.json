@@ -3446,6 +3446,6 @@
   "com_nav_weekly_extra_in_use": "Limite semanal atingido; usando saldo avulso.",
   "com_error_weekly_generic": "Você atingiu o limite semanal. Tente novamente mais tarde.",
   "com_ui_effort_adjusted": "{{0}} não é suportado por este modelo; será usado {{1}}",
-  "com_ui_sampling_reasoning_unavailable": "{{0}} não é aceita por este modelo com raciocínio ligado",
-  "com_ui_sampling_unavailable": "{{0}} não é aceita por este modelo"
+  "com_ui_sampling_reasoning_unavailable": "Este modelo não aceita {{0}} com o raciocínio ligado",
+  "com_ui_sampling_unavailable": "Este modelo não aceita {{0}}"
 }
