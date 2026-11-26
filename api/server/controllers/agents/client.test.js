@@ -3614,7 +3614,7 @@ describe('AgentClient - startup telemetry', () => {
       expect.arrayContaining([
         expect.objectContaining({
           type: ContentTypes.ERROR,
-          [ContentTypes.ERROR]: expect.stringContaining('total attachment size'),
+          [ContentTypes.ERROR]: expect.stringContaining('"limitType":"bytes"'),
         }),
       ]),
     );

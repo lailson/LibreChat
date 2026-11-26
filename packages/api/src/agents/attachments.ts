@@ -1,5 +1,6 @@
 import { logger } from '@librechat/data-schemas';
 import {
+  ErrorTypes,
   FileContext,
   FileSources,
   EModelEndpoint,
@@ -205,13 +206,9 @@ export class AgentAttachmentLimitError extends Error {
     readonly observed: number,
     readonly limit: number,
   ) {
-    const labels: Record<AgentAttachmentLimit, string> = {
-      count: 'attachment count',
-      bytes: 'total attachment size',
-      extracted_text: 'extracted document text',
-    };
+    /** A typed payload, so the UI renders localized copy instead of this English text. */
     super(
-      `This turn exceeds the configured ${labels[limitType]} limit (${observed} > ${limit}). Remove some attachments or use smaller files and try again.`,
+      JSON.stringify({ type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED, limitType, observed, limit }),
     );
     this.name = 'AgentAttachmentLimitError';
   }
@@ -223,9 +220,7 @@ export class AgentAttachmentPolicyError extends Error {
   readonly statusCode = 413;
 
   constructor() {
-    super(
-      'An attachment is not supported by every agent in this run. Remove it or use compatible agents and try again.',
-    );
+    super(JSON.stringify({ type: ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED }));
     this.name = 'AgentAttachmentPolicyError';
   }
 }

@@ -4121,6 +4121,15 @@ export enum ErrorTypes {
    * Google provider does not allow custom tools with built-in tools
    */
   GOOGLE_TOOL_CONFLICT = 'google_tool_conflict',
+  /**
+   * A turn's attachments exceed a configured count, size or extracted-text limit;
+   * the payload carries `limitType`, `observed` and `limit`
+   */
+  ATTACHMENT_LIMIT_EXCEEDED = 'attachment_limit_exceeded',
+  /**
+   * An attachment is not supported by every agent in the run
+   */
+  ATTACHMENT_POLICY_UNSUPPORTED = 'attachment_policy_unsupported',
   RESPONSES_API_REQUIRED = 'responses_api_required',
   /**
    * Google provider could not process a linked video (most often longer than the model accepts)

@@ -1,5 +1,5 @@
 import { logger } from '@librechat/data-schemas';
-import { EModelEndpoint, FileContext, FileSources } from 'librechat-data-provider';
+import { ErrorTypes, EModelEndpoint, FileContext, FileSources } from 'librechat-data-provider';
 import type { IMongoFile } from '@librechat/data-schemas';
 import type { ServerRequest } from '~/types';
 
@@ -781,5 +781,24 @@ describe('files that belong to a tool', () => {
         countRepeatedExtractedText: true,
       }),
     ).not.toThrow();
+  });
+});
+
+describe('attachment limit error payloads', () => {
+  it('carries a typed payload the UI can localize instead of English prose', () => {
+    const error = new AgentAttachmentLimitError('extracted_text', 1_451_999, 1_000_000);
+
+    expect(JSON.parse(error.message)).toEqual({
+      type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED,
+      limitType: 'extracted_text',
+      observed: 1_451_999,
+      limit: 1_000_000,
+    });
+  });
+
+  it('types the policy rejection the same way', () => {
+    expect(JSON.parse(new AgentAttachmentPolicyError().message)).toEqual({
+      type: ErrorTypes.ATTACHMENT_POLICY_UNSUPPORTED,
+    });
   });
 });
