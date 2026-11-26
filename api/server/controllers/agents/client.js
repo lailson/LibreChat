@@ -141,6 +141,7 @@ const {
   isAgentAttachmentLimitError,
   isAttachmentObjectNotFoundError,
   buildAgentScopedContext,
+  resolveRecipientContextWindow,
   buildAgentScopedAttachmentMap,
   resolveScopedTurnAttachments,
   buildAgentContextAttachmentsByAgentId,
@@ -1945,6 +1946,14 @@ class AgentClient extends BaseClient {
    */
   checkVisionRequest() {}
 
+  /** Every graph agent receives the turn's text, so it is sized for the smallest window. */
+  getFileContextWindow() {
+    return resolveRecipientContextWindow([
+      this.maxContextTokens,
+      ...[...(this.agentConfigs?.values() ?? [])].map((config) => config?.maxContextTokens),
+    ]);
+  }
+
   getSaveOptions() {
     let runOptions = {};
     try {
@@ -2485,6 +2494,9 @@ class AgentClient extends BaseClient {
         endpoint: this.options.agent?.endpoint ?? this.options.endpoint ?? EModelEndpoint.agents,
         endpointType: this.options.endpointType,
         endpointsByAgentId,
+        contextWindowsByAgentId: new Map(
+          allAgents.map(({ agent, agentId }) => [agentId, agent.maxContextTokens]),
+        ),
         tokenCountFn: (text) => countTokens(text),
       });
       void contextPromise.catch(() => {});

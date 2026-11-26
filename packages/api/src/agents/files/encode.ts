@@ -37,6 +37,8 @@ export interface RunFileEncodingAgent {
   /** How the child receives attachments, settled when its configuration was initialized. */
   deliveryRouting: TurnDeliveryRouting;
   fileConsumers?: TurnFileConsumers;
+  /** The child's effective context window; shared text is sized to fit it. */
+  maxContextTokens?: number;
 }
 
 export interface RunFileEncodingParams {
@@ -67,6 +69,7 @@ export interface RunFileMessageEncoderDeps {
     attachments: TFile[];
     req: ServerRequest;
     tokenCountFn: TokenCountFn;
+    maxContextTokens?: number;
   }) => Promise<string | undefined>;
 }
 
@@ -193,7 +196,12 @@ export function createRunFileMessageEncoder(
       encodeMedia(deps.encodeAudios, audios, { audios: [] }),
       encodeMedia(deps.encodeVideos, videos, { videos: [] }),
       textFiles.length > 0
-        ? deps.extractText({ attachments: textFiles, req: deps.req, tokenCountFn: countTokens })
+        ? deps.extractText({
+            attachments: textFiles,
+            req: deps.req,
+            tokenCountFn: countTokens,
+            maxContextTokens: agent.maxContextTokens,
+          })
         : Promise.resolve(undefined),
     ]);
     if (

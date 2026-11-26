@@ -506,4 +506,34 @@ describe('createRunFileMessageEncoder', () => {
     expect(harness.encodeDocuments).not.toHaveBeenCalled();
     expect(harness.extractText).not.toHaveBeenCalled();
   });
+
+  it("sizes shared text from the receiving child's own context window", async () => {
+    const harness = setup({
+      agents: {
+        large: { provider: 'openAI', maxContextTokens: 1_000_000 },
+        small: { provider: 'openAI', maxContextTokens: 200_000 },
+      },
+    });
+    const paste: TFile = {
+      ...pdf,
+      file_id: 'paste',
+      filename: 'pasted-text.txt',
+      type: 'text/plain',
+      source: FileSources.text,
+      llmDeliveryPath: undefined,
+      text: 'p'.repeat(300_000),
+    };
+
+    const [large, small] = await Promise.all([
+      harness.encode([paste], 'large'),
+      harness.encode([paste], 'small'),
+    ]);
+
+    expect(harness.extractText).toHaveBeenCalledWith(
+      expect.objectContaining({ maxContextTokens: 1_000_000 }),
+    );
+    expect(JSON.stringify(large[0].content)).toContain('p'.repeat(300_000));
+    expect(JSON.stringify(large[0].content)).not.toContain('[Attachment truncated:');
+    expect(JSON.stringify(small[0].content)).toContain('[Attachment truncated:');
+  });
 });

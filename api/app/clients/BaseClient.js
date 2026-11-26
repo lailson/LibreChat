@@ -1746,12 +1746,17 @@ class BaseClient {
       attachments: textAttachments,
       req: this.options?.req,
       tokenCountFn: (text) => countTokens(text),
-      maxContextTokens: this.maxContextTokens,
+      maxContextTokens: this.getFileContextWindow(),
     });
 
     if (fileContext) {
       message.fileContext = fileContext;
     }
+  }
+
+  /** The context window the turn's attachment text must fit; multi-agent clients narrow it. */
+  getFileContextWindow() {
+    return this.maxContextTokens;
   }
 
   getTextContextAttachments(attachments, fileConsumers) {

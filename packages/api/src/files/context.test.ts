@@ -10,6 +10,7 @@ import {
   extractFileContext,
   allocateFileTokenLimits,
   FILE_CONTEXT_OVERHEAD_TOKENS,
+  resolveRecipientContextWindow,
 } from './context';
 
 const makeReq = () =>
@@ -293,5 +294,17 @@ describe('turn budget against the real pruner', () => {
     expect(context).toHaveLength(1);
     expect(context[0].content).toContain('Summarize every attached file.');
     expectEveryFileMarked(fileContext, files);
+  });
+});
+
+describe('resolveRecipientContextWindow', () => {
+  it('sizes shared text for the smallest window among the agents that receive it', () => {
+    expect(resolveRecipientContextWindow([1_000_000, undefined, 180_000, 400_000])).toBe(180_000);
+  });
+
+  it('ignores unknown or invalid windows, and is undefined when none is known', () => {
+    expect(resolveRecipientContextWindow([0, -1, Number.NaN, 250_000])).toBe(250_000);
+    expect(resolveRecipientContextWindow([undefined, null])).toBeUndefined();
+    expect(resolveRecipientContextWindow([])).toBeUndefined();
   });
 });

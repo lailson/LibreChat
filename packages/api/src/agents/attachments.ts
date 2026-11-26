@@ -619,11 +619,14 @@ export async function buildAgentScopedContext({
   endpoint,
   endpointType,
   endpointsByAgentId,
+  contextWindowsByAgentId,
 }: {
   agentIds: string[];
   attachmentsByAgentId: AgentContextAttachmentsByAgentId<IMongoFile>;
   sharedRunAttachmentIds?: Set<string>;
   sharedAttachments?: IMongoFile[];
+  /** Each agent's effective context window; its scoped text is sized to fit it. */
+  contextWindowsByAgentId?: ReadonlyMap<string, number | undefined>;
   req?: ServerRequest;
   tokenCountFn?: TokenCountFn;
   endpoint?: string | null;
@@ -659,6 +662,7 @@ export async function buildAgentScopedContext({
         attachments,
         req,
         tokenCountFn,
+        maxContextTokens: contextWindowsByAgentId?.get(agentId),
       });
       return [agentId, context ?? ''] as const;
     }),

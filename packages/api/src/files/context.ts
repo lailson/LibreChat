@@ -74,6 +74,24 @@ export function getTruncationNotice({
 export const FILE_CONTEXT_OVERHEAD_TOKENS = 128;
 
 /**
+ * The context window that text shared by several agents must fit: the smallest known one among
+ * them, so a file sized for the largest model does not overflow a smaller one in the same graph.
+ * `undefined` when no recipient reports a window, which keeps the legacy per-file limit.
+ */
+export function resolveRecipientContextWindow(
+  windows: Iterable<number | null | undefined>,
+): number | undefined {
+  let smallest: number | undefined;
+  for (const window of windows) {
+    if (window == null || !Number.isFinite(window) || window <= 0) {
+      continue;
+    }
+    smallest = smallest == null ? window : Math.min(smallest, window);
+  }
+  return smallest;
+}
+
+/**
  * Max-min fair split: the smallest needs are met whole, and what is left goes in equal shares
  * to the larger ones, so a short note is never cut because a long paste shares its turn.
  */

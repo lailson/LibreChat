@@ -4,7 +4,7 @@ import type { IMongoFile } from '@librechat/data-schemas';
 import type { ServerRequest } from '~/types';
 
 jest.mock('@librechat/data-schemas', () => ({
-  logger: { info: jest.fn() },
+  logger: { info: jest.fn(), debug: jest.fn(), warn: jest.fn() },
 }));
 
 import {
@@ -468,6 +468,29 @@ describe('agent attachment helpers', () => {
     expect(scopedContext.get('agent-a')).toContain('Scoped private context');
     expect(scopedContext.get('agent-a')).not.toContain('Shared duplicate context');
     expect(scopedContext.has('agent-b')).toBe(false);
+  });
+
+  it("sizes each agent's scoped context from that agent's context window", async () => {
+    const paste = makeTextFile('scoped-paste', 'paste.txt', 'q'.repeat(300_000));
+    const req = { body: {}, config: {} } as unknown as ServerRequest;
+
+    const scopedContext = await buildAgentScopedContext({
+      agentIds: ['large', 'small'],
+      attachmentsByAgentId: new Map([
+        ['large', [paste]],
+        ['small', [paste]],
+      ]),
+      contextWindowsByAgentId: new Map([
+        ['large', 1_000_000],
+        ['small', 200_000],
+      ]),
+      req,
+      tokenCountFn: (text) => text.length,
+    });
+
+    expect(scopedContext.get('large')).toContain('q'.repeat(300_000));
+    expect(scopedContext.get('large')).not.toContain('[Attachment truncated:');
+    expect(scopedContext.get('small')).toContain('[Attachment truncated: "paste.txt"');
   });
 
   it('counts repeated extracted context once per agent injection', async () => {

@@ -8272,6 +8272,7 @@ describe('AgentClient - titleConvo', () => {
         name: 'Graph Member',
         instructions: 'Graph member instructions',
         provider: EModelEndpoint.openAI,
+        maxContextTokens: 180_000,
       };
       mockAgent.subagentGraphConfigs = [
         {
@@ -8301,6 +8302,8 @@ describe('AgentClient - titleConvo', () => {
       expect(mockBuildAgentScopedContext).toHaveBeenCalledWith(
         expect.objectContaining({ agentIds: ['primary-agent', 'graph-member'] }),
       );
+      const [{ contextWindowsByAgentId }] = mockBuildAgentScopedContext.mock.calls.at(-1);
+      expect(contextWindowsByAgentId.get('graph-member')).toBe(180_000);
       expect(graphMember.additional_instructions).toContain('Graph member context');
       expect(client.agentConfigs).toEqual(new Map());
     });
@@ -10869,5 +10872,44 @@ describe('seedContextMeta', () => {
 
     client.seedContextMeta(undefined);
     expect(client.contextMeta).toBeUndefined();
+  });
+});
+
+describe('AgentClient - shared attachment context window', () => {
+  const makeClient = ({ maxContextTokens, agentConfigs }) =>
+    new AgentClient({
+      req: {
+        user: { id: 'user-123' },
+        body: {},
+        config: { endpoints: { [EModelEndpoint.agents]: {} } },
+      },
+      res: {},
+      agent: {
+        id: 'agent-123',
+        endpoint: EModelEndpoint.openAI,
+        provider: EModelEndpoint.openAI,
+        model_parameters: { model: 'gpt-4' },
+      },
+      maxContextTokens,
+      agentConfigs,
+      contentParts: [],
+      collectedUsage: [],
+      artifactPromises: [],
+    });
+
+  it('sizes the shared turn text for the smallest window in the graph', () => {
+    const client = makeClient({
+      maxContextTokens: 1_000_000,
+      agentConfigs: new Map([
+        ['haiku', { id: 'haiku', maxContextTokens: 180_000 }],
+        ['unknown', { id: 'unknown' }],
+      ]),
+    });
+
+    expect(client.getFileContextWindow()).toBe(180_000);
+  });
+
+  it("keeps the primary agent's window when it runs alone", () => {
+    expect(makeClient({ maxContextTokens: 1_000_000 }).getFileContextWindow()).toBe(1_000_000);
   });
 });
