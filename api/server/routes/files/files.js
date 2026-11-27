@@ -1,6 +1,6 @@
 const fs = require('fs').promises;
 const express = require('express');
-const { logger, SystemCapabilities } = require('@librechat/data-schemas');
+const { logger, SystemCapabilities, ResourceCapabilityMap } = require('@librechat/data-schemas');
 const {
   logAxiosError,
   logUploadError,
@@ -15,6 +15,7 @@ const {
   sendUploadPolicyError,
   resolveUploadErrorMessage,
   resolveUploadErrorStatus,
+  canEditAgentFiles,
   verifyAgentUploadPermission,
   createCodeExecutionRouteKey,
   getCodeExecutionBaseUrl,
@@ -118,18 +119,16 @@ router.get('/agent/:agent_id', async (req, res) => {
       return res.status(200).json([]);
     }
 
-    if (agent.author.toString() !== userId) {
-      const hasEditPermission = await checkPermission({
-        userId,
-        role: req.user.role,
-        resourceType: ResourceType.AGENT,
-        resourceId: agent._id,
-        requiredPermission: PermissionBits.EDIT,
-      });
-
-      if (!hasEditPermission) {
-        return res.status(200).json([]);
-      }
+    const canEdit = await canEditAgentFiles(
+      { userId, userRole: req.user.role ?? '', agent },
+      {
+        checkPermission,
+        hasAgentCapability: () =>
+          hasCapability(req.user, ResourceCapabilityMap[ResourceType.AGENT]),
+      },
+    );
+    if (!canEdit) {
+      return res.status(200).json([]);
     }
 
     const agentFileIds = new Set();

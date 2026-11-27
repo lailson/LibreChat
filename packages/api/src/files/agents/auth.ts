@@ -97,6 +97,51 @@ export async function checkAgentUploadAuth(
   };
 }
 
+export interface AgentFilesAccessParams {
+  userId: string;
+  userRole: string;
+  agent: { _id: string | Types.ObjectId; author?: string | Types.ObjectId | null };
+}
+
+export interface AgentFilesAccessDeps {
+  checkPermission: AgentUploadAuthDeps['checkPermission'];
+  /** Global capability that waives the per-agent grant, as `canAccessResource` does for the
+   *  agent routes; without it the builder opens an agent its files then refuse to list. */
+  hasAgentCapability: () => Promise<boolean>;
+}
+
+/**
+ * Whether the caller may see the files attached to an agent it is editing: the agent's
+ * author, an EDIT grant on it, or the agent-management capability — the same criterion
+ * the agent edit routes apply, so the two cannot disagree about one user.
+ */
+export async function canEditAgentFiles(
+  { userId, userRole, agent }: AgentFilesAccessParams,
+  { checkPermission, hasAgentCapability }: AgentFilesAccessDeps,
+): Promise<boolean> {
+  if (agent.author?.toString() === userId) {
+    return true;
+  }
+
+  const hasPermission = await checkPermission({
+    userId,
+    role: userRole,
+    resourceType: ResourceType.AGENT,
+    resourceId: agent._id,
+    requiredPermission: PermissionBits.EDIT,
+  });
+  if (hasPermission) {
+    return true;
+  }
+
+  try {
+    return await hasAgentCapability();
+  } catch (error) {
+    logger.warn('[agentFilesAccess] capability check failed, denying bypass:', error);
+    return false;
+  }
+}
+
 /** @returns true if denied (response already sent), false if allowed */
 export async function verifyAgentUploadPermission({
   req,

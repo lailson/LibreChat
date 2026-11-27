@@ -59,6 +59,34 @@ const createForm = (): AgentForm => ({
 });
 
 describe('composeAgentUpdatePayload', () => {
+  it('never sends file attachments, so a file shown as unavailable keeps its id on save', () => {
+    const form = createForm();
+    form.agent = {
+      id: 'agent_123',
+      label: 'Agent',
+      value: 'agent_123',
+      tool_resources: { context: { file_ids: ['missing-file'] } },
+      context_files: [
+        [
+          'missing-file',
+          {
+            file_id: 'missing-file',
+            filename: 'Unavailable file',
+            type: '',
+            size: 1,
+            progress: 1,
+            filepath: EModelEndpoint.agents,
+          },
+        ],
+      ],
+    } as unknown as AgentForm['agent'];
+
+    const { payload } = composeAgentUpdatePayload(form, 'agent_123');
+
+    expect(payload).not.toHaveProperty('tool_resources');
+    expect(JSON.stringify(payload)).not.toContain('missing-file');
+  });
+
   it('includes avatar: null when resetting a persistent agent', () => {
     const form = createForm();
     form.avatar_action = 'reset';

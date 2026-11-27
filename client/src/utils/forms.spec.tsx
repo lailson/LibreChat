@@ -22,3 +22,21 @@ describe('getDefaultAgentFormValues', () => {
     );
   });
 });
+
+describe('processAgentOption context files', () => {
+  it('merges legacy ocr ids without growing the agent stored context ids', () => {
+    const agent = {
+      id: 'agent_legacy',
+      tool_resources: {
+        context: { file_ids: ['ctx-1'] },
+        ocr: { file_ids: ['ocr-1'] },
+      },
+    } as unknown as Agent;
+
+    processAgentOption({ agent, fileMap: {} });
+    const option = processAgentOption({ agent, fileMap: {} });
+
+    expect(option.context_files?.map(([id]) => id)).toEqual(['ctx-1', 'ocr-1']);
+    expect(agent.tool_resources?.context?.file_ids).toEqual(['ctx-1']);
+  });
+});

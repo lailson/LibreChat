@@ -388,6 +388,67 @@ describe('File Routes - Agent Files Endpoint', () => {
       expect(response.body.map((f) => f.file_id)).toContain(fileId1);
       expect(response.body.map((f) => f.file_id)).toContain(fileId3);
     });
+
+    describe('capability bypass', () => {
+      const appAs = (userId, role) => {
+        const roleApp = express();
+        roleApp.use(express.json());
+        roleApp.use((req, res, next) => {
+          req.user = { id: userId.toString(), role };
+          req.app = { locals: {} };
+          next();
+        });
+        roleApp.use('/files', router);
+        return roleApp;
+      };
+
+      beforeEach(async () => {
+        await createAgent({
+          id: agentId,
+          name: 'Test Agent',
+          provider: 'openai',
+          model: 'gpt-4',
+          author: authorId,
+          tool_resources: { context: { file_ids: [fileId1, fileId2] } },
+        });
+      });
+
+      afterEach(async () => {
+        await SystemGrant.deleteMany({});
+      });
+
+      it('returns the files to a MANAGE_AGENTS holder with no ACL on the agent', async () => {
+        await SystemGrant.create({
+          principalType: PrincipalType.ROLE,
+          principalId: SystemRoles.ADMIN,
+          capability: SystemCapabilities.MANAGE_AGENTS,
+          grantedAt: new Date(),
+        });
+
+        const response = await request(appAs(otherUserId, SystemRoles.ADMIN)).get(
+          `/files/agent/${agentId}`,
+        );
+
+        expect(response.status).toBe(200);
+        expect(response.body.map((f) => f.filename).sort()).toEqual(['file1.txt', 'file2.txt']);
+      });
+
+      it('still returns [] to a user with neither the ACL nor the capability', async () => {
+        await SystemGrant.create({
+          principalType: PrincipalType.ROLE,
+          principalId: SystemRoles.ADMIN,
+          capability: SystemCapabilities.MANAGE_AGENTS,
+          grantedAt: new Date(),
+        });
+
+        const response = await request(appAs(otherUserId, SystemRoles.USER)).get(
+          `/files/agent/${agentId}`,
+        );
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual([]);
+      });
+    });
   });
 
   describe('POST /files - Agent File Upload Permission Check', () => {
