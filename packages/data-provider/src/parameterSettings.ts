@@ -18,6 +18,7 @@ import {
   anthropicSettings,
 } from './types';
 import {
+  getGoogleThinkingLevels,
   getModelParameterCapabilities,
   modelAllowsSampling,
   normalizeModelReasoningEffort,
@@ -1430,6 +1431,20 @@ function applyModelCapabilities(
   model?: string,
   reasoningEffort?: string | null,
 ): SettingsConfiguration {
+  const thinkingLevels = getGoogleThinkingLevels(model);
+  if (thinkingLevels) {
+    settings = settings.map((setting) =>
+      setting.key === 'thinkingLevel'
+        ? {
+            ...setting,
+            options: (setting.options ?? [ThinkingLevel.unset, ...thinkingLevels]).filter(
+              (option) =>
+                option === ThinkingLevel.unset || thinkingLevels.some((level) => level === option),
+            ),
+          }
+        : setting,
+    );
+  }
   const capabilities = getModelParameterCapabilities(model);
   if (capabilities) {
     const effort =

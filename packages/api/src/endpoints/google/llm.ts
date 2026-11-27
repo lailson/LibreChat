@@ -1,6 +1,12 @@
 import { Providers } from '@librechat/agents';
 import { logger } from '@librechat/data-schemas';
-import { googleSettings, AuthKeys, removeNullishValues } from 'librechat-data-provider';
+import {
+  AuthKeys,
+  googleSettings,
+  removeNullishValues,
+  getGoogleThinkingLevels,
+  normalizeGoogleThinkingLevel as normalizeModelThinkingLevel,
+} from 'librechat-data-provider';
 import type { GoogleClientOptions, VertexAIClientOptions } from '@librechat/agents';
 import type { GoogleAIToolType } from '@librechat/agents/langchain/google-common';
 import type * as t from '~/types';
@@ -304,6 +310,30 @@ function applyGeminiFlashOverrides({
   if (provider === Providers.VERTEXAI && !shouldDropIncludeThoughts) {
     (config as VertexAIClientOptions).includeThoughts = true;
   }
+}
+
+/**
+ * Replaces a `thinkingLevel` the model rejects (Gemini 4 and `minimal`) with the
+ * nearest accepted one, after `dropParams` so saved agents and conversations
+ * stop receiving a 400. Copies the nested config; unknown models are untouched.
+ * The log names the parameter only, never the submitted value.
+ */
+function normalizeUnsupportedThinkingLevel(config: GoogleClientOptions | VertexAIClientOptions) {
+  const target = config as { model?: unknown; thinkingConfig?: GoogleThinkingConfig };
+  const level = target.thinkingConfig?.thinkingLevel;
+  if (!level || typeof target.model !== 'string') {
+    return;
+  }
+  const levels = getGoogleThinkingLevels(target.model);
+  const normalized = levels ? normalizeModelThinkingLevel(levels, level) : undefined;
+  const wireLevel = normalized?.toUpperCase() as GoogleThinkingLevel | undefined;
+  if (!wireLevel || wireLevel === level) {
+    return;
+  }
+  target.thinkingConfig = { ...target.thinkingConfig, thinkingLevel: wireLevel };
+  logger.info('[Google] Normalized unsupported model parameters', {
+    parameters: ['thinkingLevel'],
+  });
 }
 
 function isAllowedVertexEndpoint(endpoint: string): boolean {
@@ -724,6 +754,7 @@ export function getGoogleConfig(
     thinking,
     dropParams: Array.isArray(options.dropParams) ? options.dropParams : undefined,
   });
+  normalizeUnsupportedThinkingLevel(llmConfig);
 
   if (provider === Providers.VERTEXAI && shouldSyncVertexEndpoint && !hasCustomVertexEndpoint) {
     applyVertexMultiRegionEndpoint(llmConfig as VertexAIClientOptions & { endpoint?: string });

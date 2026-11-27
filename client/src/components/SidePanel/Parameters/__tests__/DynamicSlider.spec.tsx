@@ -1,5 +1,5 @@
 import React from 'react';
-import { ReasoningEffort } from 'librechat-data-provider';
+import { ReasoningEffort, ThinkingLevel } from 'librechat-data-provider';
 import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
 import type { TSetOption, SettingRange } from 'librechat-data-provider';
 import DynamicSlider from '../DynamicSlider';
@@ -173,4 +173,49 @@ it('shows the effective mini effort without saving and lets Home select Auto', a
   expect(commit).not.toHaveBeenCalled();
   fireEvent.keyDown(slider, { key: 'Home' });
   await waitFor(() => expect(commit).toHaveBeenCalledWith(''));
+});
+
+it('shows the effective Gemini 4 thinking level for a saved minimal without saving', async () => {
+  const commit = jest.fn();
+  render(
+    <ChatContext.Provider value={chatContextValue}>
+      <DynamicSlider
+        settingKey="thinkingLevel"
+        label="Thinking Level"
+        defaultValue=""
+        options={['', 'low', 'medium', 'high']}
+        enumMappings={{ '': 'Auto', minimal: 'Minimal', low: 'Low' }}
+        conversation={{ model: 'gemini-4-carbon', thinkingLevel: ThinkingLevel.minimal }}
+        setOption={() => commit}
+      />
+    </ChatContext.Provider>,
+  );
+  const slider = screen.getByRole('slider');
+  expect(slider).toHaveAttribute('aria-valuenow', '1');
+  expect(slider).toHaveAttribute('aria-valuetext', 'Low');
+  expect(slider).toHaveAccessibleDescription(
+    'Minimal is not supported by this model; Low will be used',
+  );
+  expect(commit).not.toHaveBeenCalled();
+  fireEvent.keyDown(slider, { key: 'Home' });
+  await waitFor(() => expect(commit).toHaveBeenCalledWith(''));
+});
+
+it('keeps a saved minimal untouched where the Gemini model accepts it', () => {
+  render(
+    <ChatContext.Provider value={chatContextValue}>
+      <DynamicSlider
+        settingKey="thinkingLevel"
+        label="Thinking Level"
+        defaultValue=""
+        options={['', 'minimal', 'low', 'medium', 'high']}
+        enumMappings={{ '': 'Auto', minimal: 'Minimal', low: 'Low' }}
+        conversation={{ model: 'gemini-3-flash-preview', thinkingLevel: ThinkingLevel.minimal }}
+        setOption={() => jest.fn()}
+      />
+    </ChatContext.Provider>,
+  );
+  const slider = screen.getByRole('slider');
+  expect(slider).toHaveAttribute('aria-valuetext', 'Minimal');
+  expect(slider).not.toHaveAttribute('aria-describedby');
 });

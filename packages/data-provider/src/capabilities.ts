@@ -1,4 +1,4 @@
-import { ReasoningEffort } from './schemas';
+import { ReasoningEffort, ThinkingLevel } from './schemas';
 import { gpt6Tier } from './families';
 
 type SamplingSupport = boolean | 'unknown' | 'without-reasoning';
@@ -81,4 +81,48 @@ export function modelAllowsSampling(support: SamplingSupport, effort?: string | 
     return effort == null || effort === ReasoningEffort.unset || effort === ReasoningEffort.none;
   }
   return support !== false;
+}
+
+const withoutMinimal = [ThinkingLevel.low, ThinkingLevel.medium, ThinkingLevel.high] as const;
+
+/** Google `thinkingLevel` values per model family, as of 2026-11-27. Models
+ * outside the table keep their existing behavior.
+ * - Gemini 4: "MINIMAL ... Not supported on Gemini 4 models"; sending it
+ *   "Returns an HTTP 400 error" with the replacement "Use LOW"
+ *   (https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/thinking,
+ *   .../models/start/get-started-with-gemini-4). Live matrix D09-1, run 45911847381,
+ *   reproduced the 400 on Carbon, Hydrogen and Neon.
+ * - Gemini 3.7/3.8 Flash: the server already substitutes minimal with low
+ *   (`geminiFlashThinkingRules` in packages/api). */
+const googleThinkingLevels: ReadonlyArray<[RegExp, readonly ThinkingLevel[]]> = [
+  [/^gemini-4(?:$|-)/, withoutMinimal],
+  [/^gemini-3\.[78]-flash(?:$|-)/, withoutMinimal],
+];
+
+/** Accepted levels, without the unset sentinel, or undefined when unknown. */
+export function getGoogleThinkingLevels(
+  model?: string | null,
+): readonly ThinkingLevel[] | undefined {
+  const name = model
+    ?.toLowerCase()
+    .split('/')
+    .pop()
+    ?.replace(/@[^@]+$/, '');
+  if (!name) return undefined;
+  return googleThinkingLevels.find(([pattern]) => pattern.test(name))?.[1];
+}
+
+/** Maps a saved level (either case) to the nearest accepted one. Unknown values
+ * return undefined so callers keep their existing handling. */
+export function normalizeGoogleThinkingLevel(
+  levels: readonly ThinkingLevel[],
+  level: string,
+): ThinkingLevel | undefined {
+  if (level === ThinkingLevel.unset) return ThinkingLevel.unset;
+  const value = level.toLowerCase();
+  const accepted = levels.find((candidate) => candidate === value);
+  if (accepted != null) return accepted;
+  return value === ThinkingLevel.minimal
+    ? levels.find((candidate) => candidate === ThinkingLevel.low)
+    : undefined;
 }
