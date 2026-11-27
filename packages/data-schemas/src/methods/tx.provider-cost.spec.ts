@@ -208,6 +208,14 @@ describe('o preço da frota contra o custo do provedor', () => {
     expect(mentindo).toEqual([]);
   });
 
+  it('não carrega no fixture o que a tabela diz não servido', () => {
+    const naoServidos = new Set(custo.models.filter((m) => m.served === false).map((m) => m.key));
+    const mentindo = FLEET_MODELS.filter((f) => naoServidos.has(f.model)).map(
+      (f) => `${f.model}: em FLEET_MODELS, e served false na tabela`,
+    );
+    expect(mentindo).toEqual([]);
+  });
+
   it('compara de verdade — um conjunto vazio não é aprovação', () => {
     // Pisos separados: o yaml tem linhas `served: false` que o fixture não carrega.
     expect(FLEET_MODELS.length).toBeGreaterThanOrEqual(31);

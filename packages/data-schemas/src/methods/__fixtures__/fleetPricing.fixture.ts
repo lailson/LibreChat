@@ -227,6 +227,15 @@ export const FLEET_MODELS: FleetModel[] = [
     completion: 0.6402,
     cache: { write: 0.16005, read: 0.003201 },
   },
+  // Back on the menu 2026-11-27: the provider kept V4 Pro (DeepSeek-V4-Pro-0813)
+  // instead of routing it to Flash. Same weighting as Flash above.
+  {
+    model: 'deepseek-v4-pro',
+    endpoint: 'Deepseek',
+    prompt: 0.70422,
+    completion: 2.11266,
+    cache: { write: 0.70422, read: 0.023474 },
+  },
 
   // --- xAI ------------------------------------------------------------------
   // `write` sai do gêmeo em 2026-09-10, junto com o degrau: declarado, ele
@@ -350,6 +359,15 @@ export const FLEET_MODELS: FleetModel[] = [
   // proxy for prompt and completion and refusing it for the cache read would
   // have billed cached tokens at the full input rate through the fallback — 12x —
   // while the commit that introduced it argues that overcharging earns nothing.
+  // Served again 2026-11-27. The pin sits above today's cost; moving it is the
+  // owner's call (provider-costs.yaml carries the reading).
+  {
+    model: 'deepseek/deepseek-v4-pro',
+    endpoint: 'OpenRouter',
+    prompt: 0.95526,
+    completion: 1.91052,
+    cache: { write: 0.95526, read: 0.079605 },
+  },
   {
     model: 'openrouter/auto',
     endpoint: 'OpenRouter',
