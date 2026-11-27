@@ -97,6 +97,16 @@ export const FLEET_MODELS: FleetModel[] = [
     completion: 1.2,
     cache: { write: 0.25, read: 0.02 },
   },
+  // Fleet default since 2026-11-27 (labschat-ansible#587). Read the same day on
+  // developers.openai.com/api/docs/pricing, standard tier; long context in
+  // PREMIUM_TIERS.
+  {
+    model: 'gpt-6-luna',
+    endpoint: 'openAI',
+    prompt: 0.1,
+    completion: 0.5,
+    cache: { write: 0.125, read: 0.01 },
+  },
   { model: 'gpt-5-mini', endpoint: 'openAI', prompt: 0.25, completion: 2 },
   { model: 'gpt-5', endpoint: 'openAI', prompt: 1.25, completion: 10 },
 
@@ -437,6 +447,13 @@ export const PREMIUM_TIERS: PremiumTier[] = [
     threshold: 272000,
     prompt: 0.4,
     completion: 1.8,
+  },
+  {
+    model: 'gpt-6-luna',
+    endpoint: 'openAI',
+    threshold: 272000,
+    prompt: 0.2,
+    completion: 0.75,
   },
   {
     model: 'gemini-2.5-pro',
