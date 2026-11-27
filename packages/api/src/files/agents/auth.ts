@@ -115,24 +115,30 @@ export interface AgentFilesAgent {
   tenantId?: string | null;
 }
 
+/** Tenant values that mean "no tenant": a missing field, a stored `null` or an empty string. */
+const ABSENT_TENANT_VALUES: ReadonlyArray<null | ''> = [null, ''];
+
 /**
- * Whether two records belong to the same tenant, an absent tenant matching only another
- * absent one. Without strict isolation the request context may carry no tenant, so a
- * cross-tenant bypass has to compare the records themselves instead of trusting the scope.
+ * Whether two records belong to the same tenant, any absent tenant (missing, `null` or `''`)
+ * matching only another absent one. Without strict isolation the request context may carry
+ * no tenant, so a cross-tenant bypass has to compare the records themselves instead of
+ * trusting the scope.
  */
 export function isSameTenant(a?: string | null, b?: string | null): boolean {
   return (a || null) === (b || null);
 }
 
 /**
- * Explicit tenant clause for files reached through an agent: the agent's own tenant, or
- * untenanted files for an untenanted agent. Applied on top of the request scope rather than
- * instead of it, so a lost or permissive scope cannot widen the listing.
+ * Explicit tenant clause for files reached through an agent, with the same notion of absence
+ * as {@link isSameTenant}: the agent's own tenant, or for an untenanted agent every file whose
+ * tenant is missing, `null` or `''` (a `null` in `$in` also matches the missing field). It
+ * matters when the request has no scope or a permissive one; when a scope exists the
+ * isolation plugin's `where({ tenantId })` replaces this key with the scope's tenant.
  */
 export function agentTenantFileFilter(agent: Pick<AgentFilesAgent, 'tenantId'>): {
-  tenantId: string | { $exists: false };
+  tenantId: string | { $in: Array<null | ''> };
 } {
-  return { tenantId: agent.tenantId || { $exists: false } };
+  return { tenantId: agent.tenantId || { $in: [...ABSENT_TENANT_VALUES] } };
 }
 
 /**

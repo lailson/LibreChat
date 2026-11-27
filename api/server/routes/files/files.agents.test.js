@@ -394,6 +394,42 @@ describe('File Routes - Agent Files Endpoint', () => {
       expect(response.body.map((f) => f.file_id)).toContain(fileId3);
     });
 
+    it('lists legacy files stored with a missing or null tenant for an untenanted agent', async () => {
+      const foreignFileId = uuidv4();
+      await tenantStorage.run({ tenantId: 'tenant-b' }, () =>
+        createFile({
+          user: authorId,
+          file_id: foreignFileId,
+          filename: 'foreign.txt',
+          filepath: '/uploads/foreign.txt',
+          bytes: 10,
+          type: 'text/plain',
+        }),
+      );
+      await File.collection.updateOne({ file_id: fileId2 }, { $set: { tenantId: null } });
+      await createAgent({
+        id: agentId,
+        name: 'Legacy Agent',
+        provider: 'openai',
+        model: 'gpt-4',
+        author: otherUserId,
+        tool_resources: { context: { file_ids: [fileId1, fileId2, foreignFileId] } },
+      });
+
+      const authorApp = express();
+      authorApp.use((req, res, next) => {
+        req.user = { id: otherUserId.toString() };
+        req.app = { locals: {} };
+        next();
+      });
+      authorApp.use('/files', router);
+
+      const response = await request(authorApp).get(`/files/agent/${agentId}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.map((f) => f.file_id).sort()).toEqual([fileId1, fileId2].sort());
+    });
+
     describe('capability bypass', () => {
       const appAs = (userId, role) => {
         const roleApp = express();

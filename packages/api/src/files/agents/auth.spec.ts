@@ -1,7 +1,10 @@
+import mongoose from 'mongoose';
+import { MongoMemoryServer } from 'mongodb-memory-server';
 import { ResourceCapabilityMap } from '@librechat/data-schemas';
 import { SystemRoles, ResourceType, PermissionBits } from 'librechat-data-provider';
 import type { IUser } from '@librechat/data-schemas';
 import {
+  isSameTenant,
   checkAgentUploadAuth,
   canManageAgentFiles,
   agentTenantFileFilter,
@@ -348,11 +351,50 @@ describe('canManageAgentFiles', () => {
 });
 
 describe('agentTenantFileFilter', () => {
-  it("scopes to the agent's tenant", () => {
-    expect(agentTenantFileFilter({ tenantId: 'tenant-a' })).toEqual({ tenantId: 'tenant-a' });
+  let mongoServer: MongoMemoryServer;
+  let connection: mongoose.Connection;
+  let files: mongoose.mongo.Collection;
+
+  beforeAll(async () => {
+    mongoServer = await MongoMemoryServer.create();
+    connection = await mongoose.createConnection(mongoServer.getUri()).asPromise();
+    files = connection.collection('agent_tenant_filter_files');
+    await files.insertMany([
+      { file_id: 'missing' },
+      { file_id: 'null', tenantId: null },
+      { file_id: 'empty', tenantId: '' },
+      { file_id: 'a', tenantId: 'tenant-a' },
+      { file_id: 'b', tenantId: 'tenant-b' },
+    ]);
   });
 
-  it('scopes an untenanted agent to untenanted files', () => {
-    expect(agentTenantFileFilter({})).toEqual({ tenantId: { $exists: false } });
+  afterAll(async () => {
+    await connection.close();
+    await mongoServer.stop();
+  });
+
+  const select = async (tenantId?: string | null) => {
+    const found = await files.find(agentTenantFileFilter({ tenantId })).toArray();
+    return found.map((doc) => doc.file_id).sort();
+  };
+
+  it("selects only the agent's tenant", async () => {
+    await expect(select('tenant-a')).resolves.toEqual(['a']);
+  });
+
+  it('selects every absent-tenant file, missing, null or empty, for an untenanted agent', async () => {
+    await expect(select(undefined)).resolves.toEqual(['empty', 'missing', 'null']);
+    await expect(select(null)).resolves.toEqual(['empty', 'missing', 'null']);
+  });
+
+  it('agrees with isSameTenant on every stored shape', async () => {
+    const all = await files.find({}).toArray();
+    for (const agentTenant of [undefined, null, '', 'tenant-a']) {
+      const expected = all
+        .filter((doc) => isSameTenant(doc.tenantId as string | null | undefined, agentTenant))
+        .map((doc) => doc.file_id)
+        .sort();
+      await expect(select(agentTenant)).resolves.toEqual(expected);
+    }
   });
 });

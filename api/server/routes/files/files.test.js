@@ -1059,6 +1059,40 @@ describe('File Routes - Delete with Agent Access', () => {
       expect(updatedAgent.tool_resources.context.file_ids).toEqual([fileId]);
     });
 
+    it("only unlinks another tenant's File attached to an authorized agent, even the caller's own", async () => {
+      requestTenantId = 'tenant-a';
+      const foreignFileId = uuidv4();
+      await tenantStorage.run({ tenantId: 'tenant-b' }, () =>
+        createFile({
+          user: otherUserId,
+          file_id: foreignFileId,
+          filename: 'foreign.txt',
+          filepath: '/uploads/foreign.txt',
+          bytes: 10,
+          type: 'text/plain',
+        }),
+      );
+      const agent = await tenantStorage.run({ tenantId: 'tenant-a' }, () =>
+        createAgent({
+          id: uuidv4(),
+          name: 'Tenant A Agent',
+          provider: 'openai',
+          model: 'gpt-4',
+          author: otherUserId,
+          tool_resources: { context: { file_ids: [foreignFileId] } },
+        }),
+      );
+
+      const response = await removeFromAgent(agent, [{ file_id: foreignFileId }]);
+
+      expect(response.status).toBe(200);
+      expect(response.body.message).toBe('File associations removed successfully from agent');
+      expect(processDeleteRequest).not.toHaveBeenCalled();
+      const updatedAgent = await Agent.findOne({ id: agent.id }).lean();
+      expect(updatedAgent.tool_resources.context.file_ids).toEqual([]);
+      expect(await File.findOne({ file_id: foreignFileId }).lean()).not.toBeNull();
+    });
+
     it('refuses a user with neither the ACL nor the capability', async () => {
       const agent = await attachedAgent();
       await grantManageAgents();
