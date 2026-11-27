@@ -127,6 +127,24 @@ models:
       cache_read: 0.04
       cache_write: 0.5
       source_note: 'Valores preservados pela decisão #400 em 2026-11-20; nao recalcular pelo prompt base corrigido'
+  - key: gpt-6-luna
+    endpoint: openAI
+    regime: builtin
+    prompt: 0.1
+    completion: 0.5
+    source: https://developers.openai.com/api/docs/pricing
+    checked_at: '2026-11-27'
+    served: true
+    source_note: modelo padrao da frota desde 2026-11-27 (labschat-ansible#587); tier standard
+    cache_read: 0.01
+    cache_write: 0.125
+    premium_tier:
+      threshold: 272000
+      prompt: 0.2
+      completion: 0.75
+      cache_read: 0.02
+      cache_write: 0.25
+      source_note: contexto longo (acima de 272K tokens de entrada) da mesma pagina, tier standard
   - key: vertex/gemini-4-argon@eu
     endpoint: LabsChat.Ai
     regime: requesty
