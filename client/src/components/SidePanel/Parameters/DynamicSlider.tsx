@@ -3,6 +3,8 @@ import { Label, Slider, HoverCard, Input, InputNumber, HoverCardTrigger } from '
 import {
   OptionTypes,
   clampSettingRange,
+  getGoogleThinkingLevels,
+  normalizeGoogleThinkingLevel,
   getModelParameterCapabilities,
   normalizeModelReasoningEffort,
 } from 'librechat-data-provider';
@@ -67,14 +69,22 @@ function DynamicSlider({
     return inputValue;
   }, [conversation, defaultValue, settingKey, inputValue, isEnum]);
 
-  const capabilities =
-    settingKey === 'reasoning_effort'
-      ? getModelParameterCapabilities(conversation?.model)
-      : undefined;
-  const effectiveValue =
-    capabilities && typeof selectedValue === 'string'
-      ? (normalizeModelReasoningEffort(capabilities, selectedValue) ?? defaultValue)
-      : selectedValue;
+  const effectiveValue = useMemo(() => {
+    if (typeof selectedValue !== 'string') return selectedValue;
+    if (settingKey === 'reasoning_effort') {
+      const capabilities = getModelParameterCapabilities(conversation?.model);
+      return capabilities
+        ? (normalizeModelReasoningEffort(capabilities, selectedValue) ?? defaultValue)
+        : selectedValue;
+    }
+    if (settingKey === 'thinkingLevel') {
+      const levels = getGoogleThinkingLevels(conversation?.model);
+      return levels
+        ? (normalizeGoogleThinkingLevel(levels, selectedValue) ?? defaultValue)
+        : selectedValue;
+    }
+    return selectedValue;
+  }, [conversation?.model, defaultValue, selectedValue, settingKey]);
   const adjusted = effectiveValue !== selectedValue;
 
   const enumToNumeric = useMemo(() => {

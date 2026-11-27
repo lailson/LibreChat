@@ -279,3 +279,31 @@ it('intersects administrator efforts and preserves administrator Responses defau
   expect(result.find((s) => s.key === 'reasoning_effort')?.options).toEqual(['', 'low', 'max']);
   expect(result.find((s) => s.key === 'useResponsesApi')?.default).toBe(false);
 });
+
+describe('Google thinking level capabilities #574', () => {
+  const levels = (model: string, overrides: Partial<SettingDefinition>[] = []) =>
+    resolveModelParameterSettings(googleParams, overrides, EModelEndpoint.google, model).find(
+      (setting) => setting.key === 'thinkingLevel',
+    )?.options;
+
+  it.each(['gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-3.7-flash'])(
+    'does not offer minimal on %s',
+    (model) => {
+      expect(levels(model)).toEqual(['', 'low', 'medium', 'high']);
+    },
+  );
+
+  it('keeps minimal where the model accepts it', () => {
+    expect(levels('gemini-3-flash-preview')).toContain('minimal');
+  });
+
+  it('does not let administrator definitions reintroduce minimal', () => {
+    const thinkingLevel = googleParams.find((setting) => setting.key === 'thinkingLevel')!;
+    expect(levels('gemini-4-carbon', [{ ...thinkingLevel, default: 'high' }])).toEqual([
+      '',
+      'low',
+      'medium',
+      'high',
+    ]);
+  });
+});

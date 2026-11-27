@@ -244,3 +244,29 @@ it('preserves custom Anthropic settings while applying overrides only to visible
   const stored = { ...defaults, temperature: 0.7, thinking: false, web_search: true };
   expect(pruneAgentModelParameters(stored, settings)).toBe(stored);
 });
+
+it.each(['gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon'])(
+  'does not offer minimal thinking to %s agents and keeps the saved value',
+  (model) => {
+    const settings = resolveAgentParameterSettings({
+      model,
+      provider: EModelEndpoint.google,
+      webSearchAllowed: true,
+    });
+    expect(
+      settings.visibleParameters.find((param) => param.key === 'thinkingLevel')?.options,
+    ).toEqual(['', 'low', 'medium', 'high']);
+    const stored = {
+      model,
+      thinkingLevel: 'minimal',
+      temperature: null,
+      maxContextTokens: null,
+      max_context_tokens: null,
+      max_output_tokens: null,
+      top_p: null,
+      frequency_penalty: null,
+      presence_penalty: null,
+    };
+    expect(pruneAgentModelParameters(stored, settings)).toEqual(stored);
+  },
+);

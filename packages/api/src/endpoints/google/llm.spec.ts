@@ -2056,3 +2056,77 @@ describe('knownGoogleParams', () => {
     });
   });
 });
+
+describe('Gemini 4 thinkingLevel normalization #574', () => {
+  const credentials = { [AuthKeys.GOOGLE_API_KEY]: 'test-api-key' };
+  const thinkingConfig = (config: unknown) =>
+    (config as { thinkingConfig?: Record<string, unknown> }).thinkingConfig;
+
+  it.each(['gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon'])(
+    'substitutes a saved minimal with low for %s',
+    (model) => {
+      const result = getGoogleConfig(credentials, {
+        modelOptions: { model, thinking: true, thinkingLevel: ThinkingLevel.minimal },
+      });
+      expect(thinkingConfig(result.llmConfig)).toEqual({
+        includeThoughts: true,
+        thinkingLevel: 'LOW',
+      });
+    },
+  );
+
+  it('normalizes on Vertex for a regional Gemini 4 id', () => {
+    const result = getGoogleConfig(
+      { [AuthKeys.GOOGLE_SERVICE_KEY]: { project_id: 'p', client_email: 'e', private_key: 'k' } },
+      {
+        modelOptions: {
+          model: 'vertex/gemini-4-argon@eu',
+          thinking: true,
+          thinkingLevel: ThinkingLevel.minimal,
+        },
+      },
+    );
+    expect(result.provider).toBe(Providers.VERTEXAI);
+    expect(thinkingConfig(result.llmConfig)?.thinkingLevel).toBe('LOW');
+  });
+
+  it.each([ThinkingLevel.low, ThinkingLevel.medium, ThinkingLevel.high])(
+    'forwards accepted level %s unchanged',
+    (level) => {
+      const result = getGoogleConfig(credentials, {
+        modelOptions: { model: 'gemini-4-neon', thinking: true, thinkingLevel: level },
+      });
+      expect(thinkingConfig(result.llmConfig)?.thinkingLevel).toBe(level.toUpperCase());
+    },
+  );
+
+  it('leaves the level to the provider default when unset', () => {
+    const result = getGoogleConfig(credentials, {
+      modelOptions: { model: 'gemini-4-carbon', thinking: true },
+    });
+    expect(thinkingConfig(result.llmConfig)).toEqual({ includeThoughts: true });
+  });
+
+  it('respects dropParams removing thinkingConfig', () => {
+    const result = getGoogleConfig(credentials, {
+      modelOptions: {
+        model: 'gemini-4-carbon',
+        thinking: true,
+        thinkingLevel: ThinkingLevel.minimal,
+      },
+      dropParams: ['thinkingConfig'],
+    });
+    expect(thinkingConfig(result.llmConfig)).toBeUndefined();
+  });
+
+  it('keeps minimal for models that accept it', () => {
+    const result = getGoogleConfig(credentials, {
+      modelOptions: {
+        model: 'gemini-3-flash-preview',
+        thinking: true,
+        thinkingLevel: ThinkingLevel.minimal,
+      },
+    });
+    expect(thinkingConfig(result.llmConfig)?.thinkingLevel).toBe('MINIMAL');
+  });
+});
