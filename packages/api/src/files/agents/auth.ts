@@ -98,7 +98,7 @@ export async function checkAgentUploadAuth(
   };
 }
 
-export interface AgentFilesListDeps {
+export interface AgentFilesAccessDeps {
   checkPermission: (params: {
     userId: string;
     role?: string;
@@ -109,16 +109,45 @@ export interface AgentFilesListDeps {
   hasCapability: (user: IUser, capability: SystemCapability) => Promise<boolean>;
 }
 
+export interface AgentFilesAgent {
+  _id: string | Types.ObjectId;
+  author?: string | Types.ObjectId | null;
+  tenantId?: string | null;
+}
+
 /**
- * Whether the caller may list the files attached to an agent it is editing: the agent's
- * author, an EDIT grant on it, or the agent-management capability — the criterion the agent
- * edit routes apply, so the builder never opens an agent whose files then refuse to list.
+ * Whether two records belong to the same tenant, an absent tenant matching only another
+ * absent one. Without strict isolation the request context may carry no tenant, so a
+ * cross-tenant bypass has to compare the records themselves instead of trusting the scope.
+ */
+export function isSameTenant(a?: string | null, b?: string | null): boolean {
+  return (a || null) === (b || null);
+}
+
+/**
+ * Explicit tenant clause for files reached through an agent: the agent's own tenant, or
+ * untenanted files for an untenanted agent. Applied on top of the request scope rather than
+ * instead of it, so a lost or permissive scope cannot widen the listing.
+ */
+export function agentTenantFileFilter(agent: Pick<AgentFilesAgent, 'tenantId'>): {
+  tenantId: string | { $exists: false };
+} {
+  return { tenantId: agent.tenantId || { $exists: false } };
+}
+
+/**
+ * Whether the caller may list and unlink the files attached to an agent it is editing: the
+ * agent's author, an EDIT grant on it, or the agent-management capability — the criterion the
+ * agent edit routes apply, so the builder never opens an agent whose files it then cannot
+ * list or remove. The capability waives the per-agent grant only inside the caller's own
+ * tenant: a global grant held by an account of another tenant, or by one with no tenant,
+ * never reaches a tenant's agent.
  * `user.role` is passed through untouched: an absent role lets the ACL resolve it itself.
  */
-export async function canListAgentFiles(
+export async function canManageAgentFiles(
   user: IUser,
-  agent: { _id: string | Types.ObjectId; author?: string | Types.ObjectId | null },
-  deps: AgentFilesListDeps,
+  agent: AgentFilesAgent,
+  deps: AgentFilesAccessDeps,
 ): Promise<boolean> {
   if (agent.author?.toString() === user.id) {
     return true;
@@ -131,7 +160,13 @@ export async function canListAgentFiles(
     resourceId: agent._id,
     requiredPermission: PermissionBits.EDIT,
   });
-  return hasPermission || (await hasManageAgentsCapability(user, deps));
+  if (hasPermission) {
+    return true;
+  }
+  if (!isSameTenant(user.tenantId, agent.tenantId)) {
+    return false;
+  }
+  return await hasManageAgentsCapability(user, deps);
 }
 
 /**

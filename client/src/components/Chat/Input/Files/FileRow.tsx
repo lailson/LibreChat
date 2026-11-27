@@ -154,7 +154,10 @@ export default function FileRow({
               }
               deleteFile({ file, setFiles });
             };
-            const isImage = file.type?.startsWith('image') ?? false;
+            /** An image listed without a location (another uploader's file in the agent
+             * builder) has nothing to preview, so it falls back to the type-icon chip. */
+            const imageUrl = getCachedPreview(file.file_id) ?? file.preview ?? file.filepath;
+            const isImage = (file.type?.startsWith('image') ?? false) && Boolean(imageUrl);
             /** An upload still in flight has no stored text to open yet, and without a paste
              * marker the chip is an ordinary attachment however it is named. An action already
              * in flight against the chip hides both affordances until it settles. */
@@ -176,7 +179,7 @@ export default function FileRow({
               >
                 {isImage ? (
                   <Image
-                    url={getCachedPreview(file.file_id) ?? file.preview ?? file.filepath}
+                    url={imageUrl}
                     onDelete={handleDelete}
                     progress={file.progress}
                     source={file.source}

@@ -1,7 +1,12 @@
 import { ResourceCapabilityMap } from '@librechat/data-schemas';
 import { SystemRoles, ResourceType, PermissionBits } from 'librechat-data-provider';
 import type { IUser } from '@librechat/data-schemas';
-import { canListAgentFiles, checkAgentUploadAuth, verifyAgentUploadPermission } from './auth';
+import {
+  checkAgentUploadAuth,
+  canManageAgentFiles,
+  agentTenantFileFilter,
+  verifyAgentUploadPermission,
+} from './auth';
 
 jest.mock('@librechat/data-schemas', () => ({
   logger: { warn: jest.fn(), error: jest.fn() },
@@ -244,12 +249,12 @@ describe('verifyAgentUploadPermission', () => {
   });
 });
 
-describe('canListAgentFiles', () => {
+describe('canManageAgentFiles', () => {
   const agent = { _id: 'agent-object-id', author: 'owner-id' };
   const checkPermission = jest.fn();
   const hasCapability = jest.fn();
   const ask = (id: string, role?: string) =>
-    canListAgentFiles({ id, role } as IUser, agent, { checkPermission, hasCapability });
+    canManageAgentFiles({ id, role } as IUser, agent, { checkPermission, hasCapability });
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -297,9 +302,57 @@ describe('canListAgentFiles', () => {
     await expect(ask('stranger-id')).resolves.toBe(false);
   });
 
+  describe('tenant boundary of the capability bypass', () => {
+    const askAs = (tenantId: string | undefined, agentTenantId: string | undefined) =>
+      canManageAgentFiles(
+        { id: 'admin-id', role: SystemRoles.ADMIN, tenantId } as IUser,
+        { ...agent, tenantId: agentTenantId },
+        { checkPermission, hasCapability },
+      );
+
+    beforeEach(() => hasCapability.mockResolvedValue(true));
+
+    it('allows the bypass inside the caller tenant', async () => {
+      await expect(askAs('tenant-a', 'tenant-a')).resolves.toBe(true);
+    });
+
+    it('allows the bypass when neither side has a tenant', async () => {
+      await expect(askAs(undefined, undefined)).resolves.toBe(true);
+    });
+
+    it("denies the bypass on another tenant's agent", async () => {
+      await expect(askAs('tenant-a', 'tenant-b')).resolves.toBe(false);
+      expect(hasCapability).not.toHaveBeenCalled();
+    });
+
+    it('denies the bypass to an account with no tenant on a tenant agent', async () => {
+      await expect(askAs(undefined, 'tenant-b')).resolves.toBe(false);
+    });
+
+    it('denies the bypass to a tenant account on an untenanted agent', async () => {
+      await expect(askAs('tenant-a', undefined)).resolves.toBe(false);
+    });
+
+    it('keeps an ACL grant valid regardless of tenant', async () => {
+      checkPermission.mockResolvedValue(true);
+
+      await expect(askAs('tenant-a', 'tenant-b')).resolves.toBe(true);
+    });
+  });
+
   it('denies the bypass when the capability lookup fails', async () => {
     hasCapability.mockRejectedValue(new Error('principals unavailable'));
 
     await expect(ask('stranger-id')).resolves.toBe(false);
+  });
+});
+
+describe('agentTenantFileFilter', () => {
+  it("scopes to the agent's tenant", () => {
+    expect(agentTenantFileFilter({ tenantId: 'tenant-a' })).toEqual({ tenantId: 'tenant-a' });
+  });
+
+  it('scopes an untenanted agent to untenanted files', () => {
+    expect(agentTenantFileFilter({})).toEqual({ tenantId: { $exists: false } });
   });
 });

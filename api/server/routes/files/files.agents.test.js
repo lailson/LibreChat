@@ -587,6 +587,46 @@ describe('File Routes - Agent Files Endpoint', () => {
         expect(response.body.map((f) => f.file_id)).toEqual([tenantAFileId]);
       });
 
+      /** No `tenantStorage.run`: the non-strict default with a lost or absent request scope. */
+      const unscopedAdminApp = (userId, tenantId) => {
+        const unscopedApp = express();
+        unscopedApp.use(express.json());
+        unscopedApp.use((req, res, next) => {
+          req.user = { id: userId.toString(), role: SystemRoles.ADMIN, tenantId };
+          req.app = { locals: {} };
+          next();
+        });
+        unscopedApp.use('/files', router);
+        return unscopedApp;
+      };
+
+      it("gives a tenant A admin nothing from tenant B's agent without a request scope", async () => {
+        const response = await request(unscopedAdminApp(otherUserId, TENANT_A)).get(
+          `/files/agent/${tenantBAgentId}`,
+        );
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual([]);
+      });
+
+      it("gives an account with no tenant nothing from a tenant's agent", async () => {
+        const response = await request(unscopedAdminApp(otherUserId, undefined)).get(
+          `/files/agent/${tenantBAgentId}`,
+        );
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual([]);
+      });
+
+      it('lists a same-tenant agent without a request scope, dropping the foreign file', async () => {
+        const response = await request(unscopedAdminApp(otherUserId, TENANT_A)).get(
+          `/files/agent/${agentId}`,
+        );
+
+        expect(response.status).toBe(200);
+        expect(response.body.map((f) => f.file_id)).toEqual([tenantAFileId]);
+      });
+
       it("lists tenant B's agent files to a tenant B admin", async () => {
         const response = await request(tenantAdminApp(otherUserId, TENANT_B)).get(
           `/files/agent/${tenantBAgentId}`,
