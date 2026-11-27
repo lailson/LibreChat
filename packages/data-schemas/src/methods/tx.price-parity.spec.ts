@@ -279,8 +279,9 @@ describe('fork price parity with 0.8.4', () => {
     // mesmas razões da lista de preços abaixo; escrita = entrada, por convenção.
     'z-ai/glm-5.2': { write: 1.4, read: 0.26 },
     'moonshotai/kimi-k2.7-code': { write: 0.95, read: 0.19 },
-    'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.079605 },
-    'openrouter/auto': { write: 0.95526, read: 0.079605 },
+    // 2026-11-27, D5: cache read ao custo do Relace (ZDR), 0,20; o pin cobrava 0,079605.
+    'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.2 },
+    'openrouter/auto': { write: 0.95526, read: 0.2 },
     'deepseek/deepseek-v4-flash': { write: 0.091, read: 0.0182 },
     // Fonte e histórico em pricing/provider-costs.yaml.
     '~deepseek/deepseek-v4-flash-latest': { write: 0.0434, read: 0.035 },
