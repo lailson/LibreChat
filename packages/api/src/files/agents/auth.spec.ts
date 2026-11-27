@@ -1,8 +1,11 @@
-import { SystemRoles, PermissionBits } from 'librechat-data-provider';
-import { canEditAgentFiles, checkAgentUploadAuth, verifyAgentUploadPermission } from './auth';
+import { ResourceCapabilityMap } from '@librechat/data-schemas';
+import { SystemRoles, ResourceType, PermissionBits } from 'librechat-data-provider';
+import type { IUser } from '@librechat/data-schemas';
+import { canListAgentFiles, checkAgentUploadAuth, verifyAgentUploadPermission } from './auth';
 
 jest.mock('@librechat/data-schemas', () => ({
   logger: { warn: jest.fn(), error: jest.fn() },
+  ResourceCapabilityMap: jest.requireActual('@librechat/data-schemas').ResourceCapabilityMap,
 }));
 
 describe('checkAgentUploadAuth', () => {
@@ -241,45 +244,53 @@ describe('verifyAgentUploadPermission', () => {
   });
 });
 
-describe('canEditAgentFiles', () => {
+describe('canListAgentFiles', () => {
   const agent = { _id: 'agent-object-id', author: 'owner-id' };
   const checkPermission = jest.fn();
-  const hasAgentCapability = jest.fn();
-  const ask = (userId: string) =>
-    canEditAgentFiles(
-      { userId, userRole: SystemRoles.USER, agent },
-      { checkPermission, hasAgentCapability },
-    );
+  const hasCapability = jest.fn();
+  const ask = (id: string, role?: string) =>
+    canListAgentFiles({ id, role } as IUser, agent, { checkPermission, hasCapability });
 
   beforeEach(() => {
     jest.clearAllMocks();
     checkPermission.mockResolvedValue(false);
-    hasAgentCapability.mockResolvedValue(false);
+    hasCapability.mockResolvedValue(false);
   });
 
   it('allows the author without consulting the ACL or the capability', async () => {
     await expect(ask('owner-id')).resolves.toBe(true);
     expect(checkPermission).not.toHaveBeenCalled();
-    expect(hasAgentCapability).not.toHaveBeenCalled();
+    expect(hasCapability).not.toHaveBeenCalled();
   });
 
   it('asks the ACL for edit permission on the agent', async () => {
     checkPermission.mockResolvedValue(true);
 
-    await expect(ask('editor-id')).resolves.toBe(true);
+    await expect(ask('editor-id', SystemRoles.USER)).resolves.toBe(true);
     expect(checkPermission).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: 'editor-id',
+        role: SystemRoles.USER,
         resourceId: 'agent-object-id',
         requiredPermission: PermissionBits.EDIT,
       }),
     );
   });
 
-  it('allows a holder of the agent-management capability with no ACL entry', async () => {
-    hasAgentCapability.mockResolvedValue(true);
+  it('passes an absent role through so the ACL can resolve it from the database', async () => {
+    await ask('editor-id');
 
-    await expect(ask('admin-id')).resolves.toBe(true);
+    expect(checkPermission).toHaveBeenCalledWith(expect.objectContaining({ role: undefined }));
+  });
+
+  it('allows a holder of the agent-management capability with no ACL entry', async () => {
+    hasCapability.mockResolvedValue(true);
+
+    await expect(ask('admin-id', SystemRoles.ADMIN)).resolves.toBe(true);
+    expect(hasCapability).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'admin-id' }),
+      ResourceCapabilityMap[ResourceType.AGENT],
+    );
   });
 
   it('denies a user with neither the ACL nor the capability', async () => {
@@ -287,7 +298,7 @@ describe('canEditAgentFiles', () => {
   });
 
   it('denies the bypass when the capability lookup fails', async () => {
-    hasAgentCapability.mockRejectedValue(new Error('principals unavailable'));
+    hasCapability.mockRejectedValue(new Error('principals unavailable'));
 
     await expect(ask('stranger-id')).resolves.toBe(false);
   });

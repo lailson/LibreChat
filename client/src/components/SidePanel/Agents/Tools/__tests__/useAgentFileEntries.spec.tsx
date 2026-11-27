@@ -116,4 +116,15 @@ describe('useAgentFileEntries', () => {
     expect(result.current.contextFiles[0][1].filename).toBe('cardapio.md');
     expect(result.current.contextFiles[0][1].type).toBe('text/markdown');
   });
+
+  it("keeps the user's own record, which can preview, over the reduced agent listing", () => {
+    const { filepath: _filepath, ...listed } = storedFile;
+    mockAgentFiles.data = [listed as TFile];
+    mockFileMap = { [FILE_ID]: storedFile };
+
+    const { result } = render(contextAgent);
+
+    expect(result.current.contextFiles[0][1].filepath).toBe('/uploads/temp/cardapio.md');
+    expect(result.current.contextFiles[0][1].preview).toBe('/uploads/temp/cardapio.md');
+  });
 });

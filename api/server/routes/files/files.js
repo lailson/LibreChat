@@ -1,6 +1,6 @@
 const fs = require('fs').promises;
 const express = require('express');
-const { logger, SystemCapabilities, ResourceCapabilityMap } = require('@librechat/data-schemas');
+const { logger, SystemCapabilities } = require('@librechat/data-schemas');
 const {
   logAxiosError,
   logUploadError,
@@ -15,7 +15,8 @@ const {
   sendUploadPolicyError,
   resolveUploadErrorMessage,
   resolveUploadErrorStatus,
-  canEditAgentFiles,
+  canListAgentFiles,
+  AGENT_FILE_LIST_PROJECTION,
   verifyAgentUploadPermission,
   createCodeExecutionRouteKey,
   getCodeExecutionBaseUrl,
@@ -108,7 +109,6 @@ router.get('/', async (req, res) => {
 router.get('/agent/:agent_id', async (req, res) => {
   try {
     const { agent_id } = req.params;
-    const userId = req.user.id;
 
     if (!agent_id) {
       return res.status(400).json({ error: 'Agent ID is required' });
@@ -119,14 +119,7 @@ router.get('/agent/:agent_id', async (req, res) => {
       return res.status(200).json([]);
     }
 
-    const canEdit = await canEditAgentFiles(
-      { userId, userRole: req.user.role ?? '', agent },
-      {
-        checkPermission,
-        hasAgentCapability: () =>
-          hasCapability(req.user, ResourceCapabilityMap[ResourceType.AGENT]),
-      },
-    );
+    const canEdit = await canListAgentFiles(req.user, agent, { checkPermission, hasCapability });
     if (!canEdit) {
       return res.status(200).json([]);
     }
@@ -144,9 +137,11 @@ router.get('/agent/:agent_id', async (req, res) => {
       return res.status(200).json([]);
     }
 
-    const files = await db.getFiles({ file_id: { $in: [...agentFileIds] } }, null, {
-      text: 0,
-    });
+    const files = await db.getFiles(
+      { file_id: { $in: [...agentFileIds] } },
+      null,
+      AGENT_FILE_LIST_PROJECTION,
+    );
 
     res.status(200).json(files);
   } catch (error) {

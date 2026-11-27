@@ -146,8 +146,10 @@ export function useAgentFileEntries(): AgentFileEntries {
       return { contextFiles: NO_FILES, knowledgeFiles: NO_FILES, codeFiles: NO_FILES };
     }
     const mergedFileMap: Record<string, TFile | undefined> = { ...fileMap };
+    /** The agent files listing carries display fields only (no `filepath`), so the user's own
+     *  full record, which can preview an image, wins over it. */
     for (const file of agentFiles ?? []) {
-      if (file.file_id) {
+      if (file.file_id && fileMap?.[file.file_id] == null) {
         mergedFileMap[file.file_id] = file;
       }
     }

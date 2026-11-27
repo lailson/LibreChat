@@ -6,10 +6,11 @@ import {
   isMessageFileUpload,
   isEphemeralAgentId,
 } from 'librechat-data-provider';
-import type { IUser } from '@librechat/data-schemas';
+import type { IUser, SystemCapability } from '@librechat/data-schemas';
 import type { Response } from 'express';
 import type { Types } from 'mongoose';
 import type { ServerRequest } from '~/types';
+import { hasManageAgentsCapability } from '~/agents/reads';
 
 export type AgentUploadAuthResult =
   | { allowed: true }
@@ -97,50 +98,67 @@ export async function checkAgentUploadAuth(
   };
 }
 
-export interface AgentFilesAccessParams {
-  userId: string;
-  userRole: string;
-  agent: { _id: string | Types.ObjectId; author?: string | Types.ObjectId | null };
-}
-
-export interface AgentFilesAccessDeps {
-  checkPermission: AgentUploadAuthDeps['checkPermission'];
-  /** Global capability that waives the per-agent grant, as `canAccessResource` does for the
-   *  agent routes; without it the builder opens an agent its files then refuse to list. */
-  hasAgentCapability: () => Promise<boolean>;
+export interface AgentFilesListDeps {
+  checkPermission: (params: {
+    userId: string;
+    role?: string;
+    resourceType: ResourceType;
+    resourceId: string | Types.ObjectId;
+    requiredPermission: number;
+  }) => Promise<boolean>;
+  hasCapability: (user: IUser, capability: SystemCapability) => Promise<boolean>;
 }
 
 /**
- * Whether the caller may see the files attached to an agent it is editing: the agent's
- * author, an EDIT grant on it, or the agent-management capability — the same criterion
- * the agent edit routes apply, so the two cannot disagree about one user.
+ * Whether the caller may list the files attached to an agent it is editing: the agent's
+ * author, an EDIT grant on it, or the agent-management capability — the criterion the agent
+ * edit routes apply, so the builder never opens an agent whose files then refuse to list.
+ * `user.role` is passed through untouched: an absent role lets the ACL resolve it itself.
  */
-export async function canEditAgentFiles(
-  { userId, userRole, agent }: AgentFilesAccessParams,
-  { checkPermission, hasAgentCapability }: AgentFilesAccessDeps,
+export async function canListAgentFiles(
+  user: IUser,
+  agent: { _id: string | Types.ObjectId; author?: string | Types.ObjectId | null },
+  deps: AgentFilesListDeps,
 ): Promise<boolean> {
-  if (agent.author?.toString() === userId) {
+  if (agent.author?.toString() === user.id) {
     return true;
   }
 
-  const hasPermission = await checkPermission({
-    userId,
-    role: userRole,
+  const hasPermission = await deps.checkPermission({
+    userId: user.id,
+    role: user.role,
     resourceType: ResourceType.AGENT,
     resourceId: agent._id,
     requiredPermission: PermissionBits.EDIT,
   });
-  if (hasPermission) {
-    return true;
-  }
-
-  try {
-    return await hasAgentCapability();
-  } catch (error) {
-    logger.warn('[agentFilesAccess] capability check failed, denying bypass:', error);
-    return false;
-  }
+  return hasPermission || (await hasManageAgentsCapability(user, deps));
 }
+
+/**
+ * Fields the agent files listing may return. Editors and capability holders see files other
+ * people uploaded, so the listing names them and nothing more: no `filepath` (on S3 a signed
+ * URL that reads the object past the file-access check), `storageKey`, `user`, `metadata` or
+ * `text`. Content stays behind the download route and its own access check.
+ */
+export const AGENT_FILE_LIST_FIELDS = [
+  'file_id',
+  'filename',
+  'type',
+  'bytes',
+  'source',
+  'context',
+  'embedded',
+  'width',
+  'height',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+/** Inclusion projection for {@link AGENT_FILE_LIST_FIELDS}; `_id` is excluded explicitly. */
+export const AGENT_FILE_LIST_PROJECTION: Readonly<Record<string, 0 | 1>> = Object.freeze({
+  _id: 0,
+  ...Object.fromEntries(AGENT_FILE_LIST_FIELDS.map((field) => [field, 1])),
+});
 
 /** @returns true if denied (response already sent), false if allowed */
 export async function verifyAgentUploadPermission({

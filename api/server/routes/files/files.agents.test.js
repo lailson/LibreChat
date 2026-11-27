@@ -4,7 +4,12 @@ const request = require('supertest');
 const mongoose = require('mongoose');
 const { v4: uuidv4 } = require('uuid');
 const { MongoMemoryServer } = require('mongodb-memory-server');
-const { createMethods, logger, SystemCapabilities } = require('@librechat/data-schemas');
+const {
+  logger,
+  createMethods,
+  tenantStorage,
+  SystemCapabilities,
+} = require('@librechat/data-schemas');
 const {
   SystemRoles,
   AccessRoleIds,
@@ -82,7 +87,7 @@ jest.mock('fs', () => {
 });
 
 const { processAgentFileUpload } = require('~/server/services/Files/process');
-const { UninspectableFileError } = require('@librechat/api');
+const { UninspectableFileError, AGENT_FILE_LIST_FIELDS } = require('@librechat/api');
 
 // Import the router
 const router = require('~/server/routes/files/files');
@@ -433,6 +438,46 @@ describe('File Routes - Agent Files Endpoint', () => {
         expect(response.body.map((f) => f.filename).sort()).toEqual(['file1.txt', 'file2.txt']);
       });
 
+      it('returns only display fields, never storage locators or owner data', async () => {
+        await SystemGrant.create({
+          principalType: PrincipalType.ROLE,
+          principalId: SystemRoles.ADMIN,
+          capability: SystemCapabilities.MANAGE_AGENTS,
+          grantedAt: new Date(),
+        });
+        await File.updateOne(
+          { file_id: fileId1 },
+          {
+            $set: {
+              filepath: 'https://bucket.s3.amazonaws.com/k?X-Amz-Signature=secret',
+              storageKey: 'uploads/author/file1.txt',
+              metadata: { fileIdentifier: 'secret-identifier' },
+              text: 'confidential body',
+            },
+          },
+        );
+
+        const response = await request(appAs(otherUserId, SystemRoles.ADMIN)).get(
+          `/files/agent/${agentId}`,
+        );
+
+        expect(response.status).toBe(200);
+        expect(response.body).toHaveLength(2);
+        const allowed = new Set(AGENT_FILE_LIST_FIELDS);
+        for (const file of response.body) {
+          expect(Object.keys(file).filter((key) => !allowed.has(key))).toEqual([]);
+          expect(file).toEqual(
+            expect.objectContaining({ file_id: expect.any(String), filename: expect.any(String) }),
+          );
+        }
+        const body = JSON.stringify(response.body);
+        expect(body).not.toContain('X-Amz-Signature');
+        expect(body).not.toContain('uploads/author');
+        expect(body).not.toContain('secret-identifier');
+        expect(body).not.toContain('confidential body');
+        expect(body).not.toContain(authorId.toString());
+      });
+
       it('still returns [] to a user with neither the ACL nor the capability', async () => {
         await SystemGrant.create({
           principalType: PrincipalType.ROLE,
@@ -447,6 +492,108 @@ describe('File Routes - Agent Files Endpoint', () => {
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual([]);
+      });
+    });
+
+    describe('tenant isolation', () => {
+      const TENANT_A = 'tenant-a';
+      const TENANT_B = 'tenant-b';
+      const inTenant = (tenantId, fn) => tenantStorage.run({ tenantId }, fn);
+
+      const tenantAdminApp = (userId, tenantId) => {
+        const tenantApp = express();
+        tenantApp.use(express.json());
+        tenantApp.use((req, res, next) => {
+          req.user = { id: userId.toString(), role: SystemRoles.ADMIN, tenantId };
+          req.app = { locals: {} };
+          tenantStorage.run({ tenantId }, () => next());
+        });
+        tenantApp.use('/files', router);
+        return tenantApp;
+      };
+
+      let tenantBAgentId;
+      let tenantAFileId;
+      let tenantBFileId;
+
+      beforeEach(async () => {
+        await SystemGrant.create({
+          principalType: PrincipalType.ROLE,
+          principalId: SystemRoles.ADMIN,
+          capability: SystemCapabilities.MANAGE_AGENTS,
+          grantedAt: new Date(),
+        });
+        tenantBAgentId = uuidv4();
+        tenantAFileId = uuidv4();
+        tenantBFileId = uuidv4();
+
+        await inTenant(TENANT_B, async () => {
+          await createFile({
+            user: authorId,
+            file_id: tenantBFileId,
+            filename: 'tenant-b.txt',
+            filepath: '/uploads/tenant-b.txt',
+            bytes: 10,
+            type: 'text/plain',
+          });
+          await createAgent({
+            id: tenantBAgentId,
+            name: 'Tenant B Agent',
+            provider: 'openai',
+            model: 'gpt-4',
+            author: authorId,
+            tool_resources: { context: { file_ids: [tenantBFileId] } },
+          });
+        });
+        await inTenant(TENANT_A, async () => {
+          await createFile({
+            user: authorId,
+            file_id: tenantAFileId,
+            filename: 'tenant-a.txt',
+            filepath: '/uploads/tenant-a.txt',
+            bytes: 10,
+            type: 'text/plain',
+          });
+          await createAgent({
+            id: agentId,
+            name: 'Tenant A Agent',
+            provider: 'openai',
+            model: 'gpt-4',
+            author: authorId,
+            tool_resources: { context: { file_ids: [tenantAFileId, tenantBFileId] } },
+          });
+        });
+      });
+
+      afterEach(async () => {
+        await SystemGrant.deleteMany({});
+      });
+
+      it("does not give a tenant A admin the files of tenant B's agent", async () => {
+        const response = await request(tenantAdminApp(otherUserId, TENANT_A)).get(
+          `/files/agent/${tenantBAgentId}`,
+        );
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual([]);
+      });
+
+      it('drops a tenant B file id referenced by a tenant A agent', async () => {
+        const response = await request(tenantAdminApp(otherUserId, TENANT_A)).get(
+          `/files/agent/${agentId}`,
+        );
+
+        expect(response.status).toBe(200);
+        expect(response.body.map((f) => f.file_id)).toEqual([tenantAFileId]);
+      });
+
+      it("lists tenant B's agent files to a tenant B admin", async () => {
+        const response = await request(tenantAdminApp(otherUserId, TENANT_B)).get(
+          `/files/agent/${tenantBAgentId}`,
+        );
+
+        expect(response.status).toBe(200);
+        expect(response.body.map((f) => f.file_id)).toEqual([tenantBFileId]);
       });
     });
   });
