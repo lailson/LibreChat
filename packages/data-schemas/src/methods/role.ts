@@ -201,7 +201,9 @@ export function createRoleMethods(
       const block = defaultPerms[permType as keyof typeof defaultPerms] as
         | Record<string, unknown>
         | undefined;
-      if (value === true && block?.[field] === false) {
+      // A key missing from the code default counts as denied there. validatePolicy keeps only
+      // schema keys, which all have defaults today; this covers a key added without one.
+      if (value === true && block?.[field] !== true) {
         aboveDefault.push(`${permType}.${field}`);
       }
     };
@@ -312,34 +314,35 @@ export function createRoleMethods(
       }
       const Role = mongoose.models.Role;
       const tenantId = getTenantId();
-      let query = Role.findOne({ name: roleName, ...basePartitionFilter() });
-      if (fieldsToSelect) {
-        query = query.select(fieldsToSelect);
-      }
-      const role = await query.lean().exec();
+      const readRole = () => {
+        let query = Role.findOne({ name: roleName, ...basePartitionFilter() });
+        if (fieldsToSelect) {
+          query = query.select(fieldsToSelect);
+        }
+        return query.lean().exec();
+      };
+      let role = await readRole();
 
       const isBase = !tenantId || tenantId === SYSTEM_TENANT_ID;
       if (!role && systemRoleValues.has(roleName) && !(isBase && (await isTenantPartitioned()))) {
-        let newRole;
         try {
-          newRole = await new Role(await getInitialRole(roleName as SystemRoles, tenantId)).save();
+          const newRole = await new Role(
+            await getInitialRole(roleName as SystemRoles, tenantId),
+          ).save();
+          if (cache) {
+            await cache.set(scopedCacheKey(roleName), newRole);
+          }
+          return newRole.toObject() as IRole;
         } catch (error) {
           if (!isDuplicateKeyError(error)) {
             throw error;
           }
-          // Another replica or request created it after our read: return theirs.
-          const created = await Role.findOne({ name: roleName, ...basePartitionFilter() })
-            .lean()
-            .exec();
-          if (!created) {
+          // Another replica or request created it after our read: serve theirs like any read.
+          role = await readRole();
+          if (!role) {
             throw error;
           }
-          return created as unknown as IRole;
         }
-        if (cache) {
-          await cache.set(scopedCacheKey(roleName), newRole);
-        }
-        return newRole.toObject() as IRole;
       }
       if (cache) {
         await cache.set(scopedCacheKey(roleName), role);

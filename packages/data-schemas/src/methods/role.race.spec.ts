@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { roleDefaults, SystemRoles } from 'librechat-data-provider';
 import { getTenantId, runAsSystem, tenantStorage } from '~/config/tenantContext';
+import { _resetStrictCache } from '~/models/plugins/tenantIsolation';
 import { createRoleMethods } from './role';
 import { createModels } from '~/models';
 import logger from '~/config/winston';
@@ -18,6 +19,8 @@ describe('tenant role creation', () => {
     );
 
   beforeAll(async () => {
+    delete process.env.TENANT_ISOLATION_STRICT;
+    _resetStrictCache();
     server = await MongoMemoryServer.create();
     await mongoose.connect(server.getUri());
     createModels(mongoose);
@@ -77,18 +80,67 @@ describe('tenant role creation', () => {
   });
 
   it('survives concurrent provisioning of the same new tenant', async () => {
+    const Role = mongoose.models.Role;
+    const save = Role.prototype.save;
+    const replicas = 6;
+    const waiting: Array<() => void> = [];
+    let released = false;
+    let collisions = 0;
+    jest.spyOn(Role.prototype, 'save').mockImplementation(async function (
+      this: InstanceType<typeof Role>,
+      ...args: unknown[]
+    ) {
+      // Hold every replica's first create until all of them have read "absent", then release.
+      if (!released && this.isNew && this.get('name') === 'ADMIN') {
+        await new Promise<void>((release) => {
+          waiting.push(release);
+          if (waiting.length === replicas) {
+            released = true;
+            waiting.forEach((go) => go());
+          }
+        });
+      }
+      try {
+        return await save.apply(this, args);
+      } catch (error) {
+        // Only ADMIN is held at the barrier; USER may collide too, depending on scheduling.
+        if ((error as { code?: number }).code === 11000 && this.get('name') === 'ADMIN') {
+          collisions++;
+        }
+        throw error;
+      }
+    });
+
     await expect(
-      Promise.all(Array.from({ length: 6 }, () => methods.ensureRolesForTenant('c'))),
-    ).resolves.toHaveLength(6);
+      Promise.all(Array.from({ length: replicas }, () => methods.ensureRolesForTenant('c'))),
+    ).resolves.toHaveLength(replicas);
+    expect(collisions).toBe(replicas - 1);
     expect(await roles().countDocuments({ tenantId: 'c' })).toBe(2);
   });
 
   it('still fails on a duplicate key that is not the tenant role', async () => {
     const Role = mongoose.models.Role;
     const duplicate = Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
-    jest.spyOn(Role.prototype, 'save').mockRejectedValue(duplicate);
-    jest.spyOn(Role, 'findOne');
+    const save = jest.spyOn(Role.prototype, 'save').mockRejectedValue(duplicate);
     await expect(methods.ensureRolesForTenant('d')).rejects.toThrow('E11000');
+    // The first duplicate rereads and retries once; the second one is not another replica's role.
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it('caches and returns the role another replica created, like a normal read', async () => {
+    const store = new Map<string, unknown>();
+    const cache = {
+      get: jest.fn(async (key: string) => store.get(key)),
+      set: jest.fn(async (key: string, value: unknown) => void store.set(key, value)),
+    };
+    const cached = createRoleMethods(mongoose, { getCache: () => cache });
+    loseNextCreate('a');
+
+    const role = await tenantStorage.run({ tenantId: 'a' }, () => cached.getRoleByName('USER'));
+
+    expect(role).toMatchObject({ name: 'USER', tenantId: 'a', description: 'other replica' });
+    expect(role).not.toBeInstanceOf(mongoose.Document);
+    expect(cache.set).toHaveBeenCalledWith(expect.any(String), role);
   });
 
   describe.each([
