@@ -92,7 +92,7 @@ export function createRoleMethods(
     roleName: string,
     options?: { limit?: number; offset?: number },
   ) => Promise<IUser[]>;
-  countUsersByRole: (roleName: string) => Promise<number>;
+  countUsersByRole: (roleName: string, options?: { tenantId?: string | null }) => Promise<number>;
 } {
   const policy = createRolePolicyMethods(mongoose, deps);
 
@@ -809,13 +809,15 @@ export function createRoleMethods(
   async function updateUsersByRole(oldRole: string, newRole: string): Promise<void> {
     const User = mongoose.models.User as Model<IUser>;
     const affectedUserIds = await findUserIdsByRole(oldRole);
-    await User.updateMany({ role: oldRole }, { $set: { role: newRole } });
+    await User.updateMany({ role: oldRole, ...basePartitionFilter() }, { $set: { role: newRole } });
     await invalidateAuthUserDocCache(affectedUserIds);
   }
 
   async function findUserIdsByRole(roleName: string): Promise<string[]> {
     const User = mongoose.models.User as Model<IUser>;
-    const users = await User.find({ role: roleName }).select('_id').lean();
+    const users = await User.find({ role: roleName, ...basePartitionFilter() })
+      .select('_id')
+      .lean();
     return users.map((u) => u._id.toString());
   }
 
@@ -870,9 +872,19 @@ export function createRoleMethods(
       .lean<IUser[]>();
   }
 
-  async function countUsersByRole(roleName: string): Promise<number> {
+  /**
+   * Counts a role's members. A `tenantId` (`null` for the base) counts that partition only, as
+   * the last-admin guard needs; without it the count matches `listUsersByRole`, which still
+   * spans tenants when no context is active.
+   */
+  async function countUsersByRole(
+    roleName: string,
+    options?: { tenantId?: string | null },
+  ): Promise<number> {
     const User = mongoose.models.User as Model<IUser>;
-    return await User.countDocuments({ role: roleName });
+    const partition =
+      options && 'tenantId' in options ? { tenantId: options.tenantId ?? null } : {};
+    return await User.countDocuments({ role: roleName, ...partition });
   }
 
   return {

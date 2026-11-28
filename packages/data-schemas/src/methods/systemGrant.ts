@@ -137,7 +137,7 @@ export function createSystemGrantMethods(mongoose: typeof import('mongoose')): {
   deleteGrantsForPrincipal: (
     principalType: PrincipalType,
     principalId: string | Types.ObjectId,
-    options?: { tenantId?: string; session?: ClientSession },
+    options?: { tenantId?: string | null; session?: ClientSession },
   ) => Promise<ISystemGrant[]>;
 } {
   function tenantCondition(tenantId?: string): FilterQuery<ISystemGrant> {
@@ -572,7 +572,9 @@ export function createSystemGrantMethods(mongoose: typeof import('mongoose')): {
   async function deleteGrantsForPrincipal(
     principalType: PrincipalType,
     principalId: string | Types.ObjectId,
-    options?: { tenantId?: string; session?: ClientSession },
+    /** A tenant removes that tenant's grants; `null` only platform grants (stored without a
+     *  tenantId); omitted, the principal's grants in every tenant. */
+    options?: { tenantId?: string | null; session?: ClientSession },
   ): Promise<ISystemGrant[]> {
     const SystemGrant = mongoose.models.SystemGrant as Model<ISystemGrant>;
     const normalizedPrincipalId = normalizePrincipalId(principalId, principalType);
@@ -581,6 +583,7 @@ export function createSystemGrantMethods(mongoose: typeof import('mongoose')): {
       principalType,
       principalId: normalizedPrincipalId,
       ...(options?.tenantId != null && { tenantId: options.tenantId }),
+      ...(options?.tenantId === null && { tenantId: { $exists: false } }),
     };
     const queryOptions = options?.session ? { session: options.session } : {};
     /** Read the matching grants before deleting so cascade callers (e.g. role

@@ -938,13 +938,17 @@ describe('createAdminRolesHandlers', () => {
       await handlers.deleteRole(req, res);
 
       expect(status).toHaveBeenCalledWith(200);
-      expect(deps.deleteConfig).toHaveBeenCalledWith(PrincipalType.ROLE, 'editor');
+      // Without a tenant the role was deleted from the base, so is its cascade.
+      expect(deps.deleteConfig).toHaveBeenCalledWith(PrincipalType.ROLE, 'editor', undefined, {
+        tenantId: null,
+      });
       expect(deps.deleteAclEntries).toHaveBeenCalledWith({
         principalType: PrincipalType.ROLE,
         principalId: 'editor',
+        tenantId: null,
       });
       expect(deps.deleteGrantsForPrincipal).toHaveBeenCalledWith(PrincipalType.ROLE, 'editor', {
-        tenantId: undefined,
+        tenantId: null,
       });
     });
 
@@ -959,6 +963,14 @@ describe('createAdminRolesHandlers', () => {
       await handlers.deleteRole(req, res);
 
       expect(status).toHaveBeenCalledWith(200);
+      expect(deps.deleteConfig).toHaveBeenCalledWith(PrincipalType.ROLE, 'editor', undefined, {
+        tenantId: 'tenant-1',
+      });
+      expect(deps.deleteAclEntries).toHaveBeenCalledWith({
+        principalType: PrincipalType.ROLE,
+        principalId: 'editor',
+        tenantId: 'tenant-1',
+      });
       expect(deps.deleteGrantsForPrincipal).toHaveBeenCalledWith(PrincipalType.ROLE, 'editor', {
         tenantId: 'tenant-1',
       });
@@ -1352,6 +1364,30 @@ describe('createAdminRolesHandlers', () => {
       expect(deps.updateUser).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['a tenant admin', 'tenant-a', 'tenant-a'],
+      ['a base admin', undefined, null],
+    ])('counts the last-admin guard in the partition of %s', async (_label, tenantId, expected) => {
+      const deps = createDeps({
+        getRoleByName: jest.fn().mockResolvedValue(mockRole({ name: 'editor' })),
+        findUser: jest.fn().mockResolvedValue(mockUser({ role: SystemRoles.ADMIN, tenantId })),
+        countUsersByRole: jest.fn().mockResolvedValue(3),
+      });
+      const handlers = createAdminRolesHandlers(deps);
+      const { req, res } = createReqRes({
+        params: { name: 'editor' },
+        body: { userId: validUserId },
+      });
+
+      await handlers.addRoleMember(req, res);
+
+      expect(deps.countUsersByRole).toHaveBeenCalledWith(SystemRoles.ADMIN, { tenantId: expected });
+      expect(deps.countUsersByRole).toHaveBeenCalledTimes(2);
+      for (const call of (deps.countUsersByRole as jest.Mock).mock.calls) {
+        expect(call).toEqual([SystemRoles.ADMIN, { tenantId: expected }]);
+      }
+    });
+
     it('allows reassigning an admin when multiple admins exist', async () => {
       const deps = createDeps({
         getRoleByName: jest.fn().mockResolvedValue(mockRole({ name: 'editor' })),
@@ -1556,6 +1592,27 @@ describe('createAdminRolesHandlers', () => {
       expect(status).toHaveBeenCalledWith(400);
       expect(json).toHaveBeenCalledWith({ error: 'Cannot remove the last admin user' });
       expect(deps.updateUser).not.toHaveBeenCalled();
+    });
+
+    it('counts the last-admin guard in the removed admin tenant', async () => {
+      const deps = createDeps({
+        getRoleByName: jest.fn().mockResolvedValue(mockRole({ name: SystemRoles.ADMIN })),
+        findUser: jest
+          .fn()
+          .mockResolvedValue(mockUser({ role: SystemRoles.ADMIN, tenantId: 'tenant-a' })),
+        countUsersByRole: jest.fn().mockResolvedValue(3),
+      });
+      const handlers = createAdminRolesHandlers(deps);
+      const { req, res } = createReqRes({
+        params: { name: SystemRoles.ADMIN, userId: validUserId },
+      });
+
+      await handlers.removeRoleMember(req, res);
+
+      expect(deps.countUsersByRole).toHaveBeenCalledTimes(2);
+      for (const call of (deps.countUsersByRole as jest.Mock).mock.calls) {
+        expect(call).toEqual([SystemRoles.ADMIN, { tenantId: 'tenant-a' }]);
+      }
     });
 
     it('allows removing an admin when multiple admins exist', async () => {
