@@ -15,6 +15,10 @@ const {
   sendUploadPolicyError,
   resolveUploadErrorMessage,
   resolveUploadErrorStatus,
+  isSameTenant,
+  canManageAgentFiles,
+  agentTenantFileFilter,
+  AGENT_FILE_LIST_PROJECTION,
   verifyAgentUploadPermission,
   createCodeExecutionRouteKey,
   getCodeExecutionBaseUrl,
@@ -32,10 +36,8 @@ const {
   isUUID,
   CacheKeys,
   FileSources,
-  ResourceType,
   EModelEndpoint,
   EToolResources,
-  PermissionBits,
   checkOpenAIStorage,
   isAssistantsEndpoint,
   hasActivePiiPatterns,
@@ -107,7 +109,6 @@ router.get('/', async (req, res) => {
 router.get('/agent/:agent_id', async (req, res) => {
   try {
     const { agent_id } = req.params;
-    const userId = req.user.id;
 
     if (!agent_id) {
       return res.status(400).json({ error: 'Agent ID is required' });
@@ -118,18 +119,9 @@ router.get('/agent/:agent_id', async (req, res) => {
       return res.status(200).json([]);
     }
 
-    if (agent.author.toString() !== userId) {
-      const hasEditPermission = await checkPermission({
-        userId,
-        role: req.user.role,
-        resourceType: ResourceType.AGENT,
-        resourceId: agent._id,
-        requiredPermission: PermissionBits.EDIT,
-      });
-
-      if (!hasEditPermission) {
-        return res.status(200).json([]);
-      }
+    const canEdit = await canManageAgentFiles(req.user, agent, { checkPermission, hasCapability });
+    if (!canEdit) {
+      return res.status(200).json([]);
     }
 
     const agentFileIds = new Set();
@@ -145,9 +137,11 @@ router.get('/agent/:agent_id', async (req, res) => {
       return res.status(200).json([]);
     }
 
-    const files = await db.getFiles({ file_id: { $in: [...agentFileIds] } }, null, {
-      text: 0,
-    });
+    const files = await db.getFiles(
+      { file_id: { $in: [...agentFileIds] }, ...agentTenantFileFilter(agent) },
+      null,
+      AGENT_FILE_LIST_PROJECTION,
+    );
 
     res.status(200).json(files);
   } catch (error) {
@@ -196,13 +190,16 @@ router.delete('/', async (req, res) => {
       res.status(200).json(buildDeleteFilesResponse(result, successMessage));
 
     const { files: _files } = req.body;
+    /** The agent branch re-reads every record from the database, so it needs only ids: the
+     *  agent files listing deliberately omits `filepath`. */
+    const isAgentResourceRemoval = Boolean(req.body.agent_id && req.body.tool_resource);
 
     /** @type {MongoFile[]} */
     const files = _files.filter((file) => {
       if (!file.file_id) {
         return false;
       }
-      if (!file.filepath) {
+      if (!file.filepath && !isAgentResourceRemoval) {
         return false;
       }
 
@@ -221,7 +218,7 @@ router.delete('/', async (req, res) => {
     const fileIds = files.map((file) => file.file_id);
     const dbFiles = await db.getFiles({ file_id: { $in: fileIds } });
 
-    if (req.body.agent_id && req.body.tool_resource) {
+    if (isAgentResourceRemoval) {
       if (!isAgentToolResourceKey(req.body.tool_resource)) {
         return res.status(400).json({ message: 'Invalid agent tool resource' });
       }
@@ -234,15 +231,10 @@ router.delete('/', async (req, res) => {
         return res.status(404).json({ message: 'Agent not found' });
       }
 
-      const hasAgentEditAccess =
-        agent.author?.toString() === req.user.id.toString() ||
-        (await checkPermission({
-          userId: req.user.id,
-          role: req.user.role,
-          resourceType: ResourceType.AGENT,
-          resourceId: agent._id,
-          requiredPermission: PermissionBits.EDIT,
-        }));
+      const hasAgentEditAccess = await canManageAgentFiles(req.user, agent, {
+        checkPermission,
+        hasCapability,
+      });
       if (!hasAgentEditAccess) {
         return res.status(403).json({
           message: 'You can only delete files you have access to',
@@ -257,11 +249,13 @@ router.delete('/', async (req, res) => {
           toolResource: req.body.tool_resource,
           requestedFileIds: fileIds,
           attachedFileIds: agent.tool_resources?.[req.body.tool_resource]?.file_ids ?? [],
-          files: dbFiles.map((file) => ({
-            file_id: file.file_id,
-            owner: file.user?.toString() ?? null,
-            file,
-          })),
+          files: dbFiles
+            .filter((file) => isSameTenant(file.tenantId, agent.tenantId))
+            .map((file) => ({
+              file_id: file.file_id,
+              owner: file.user?.toString() ?? null,
+              file,
+            })),
           userId: req.user.id.toString(),
         },
         {

@@ -197,6 +197,20 @@ describe('FileRow', () => {
     });
   });
 
+  it('shows the type-icon chip for an image listed without any location', () => {
+    const file = createMockFile({
+      file_id: 'listed-image',
+      filename: 'other-uploader.png',
+      preview: undefined,
+      filepath: undefined,
+    });
+
+    renderFileRow(new Map([[file.file_id, file]]));
+
+    expect(screen.queryByTestId('mock-image')).not.toBeInTheDocument();
+    expect(screen.getByTestId('file-name')).toHaveTextContent('other-uploader.png');
+  });
+
   describe('Progress States', () => {
     it('should pass correct progress value during upload', () => {
       const file = createMockFile({

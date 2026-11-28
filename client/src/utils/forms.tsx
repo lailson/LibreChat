@@ -54,6 +54,51 @@ export const getDefaultAgentFormValues = (
   avatar_action: null,
 });
 
+/**
+ * The builder's entry for one attached file id. A file the map does not hold keeps its id and
+ * an empty name: callers resolve or label it, since an empty name renders as a bare type label
+ * that looks like a real file.
+ */
+export const buildAgentFileEntry = ({
+  file_id,
+  file,
+  tool_resource,
+}: {
+  file_id: string;
+  file?: TFile;
+  tool_resource: EToolResources;
+}): ExtendedFile => {
+  const source =
+    tool_resource === EToolResources.file_search
+      ? FileSources.vectordb
+      : (file?.source ?? FileSources.local);
+
+  if (!file) {
+    return {
+      file_id,
+      type: '',
+      filename: '',
+      size: 1,
+      progress: 1,
+      filepath: EModelEndpoint.agents,
+      source,
+    };
+  }
+  return {
+    file_id: file.file_id,
+    type: file.type,
+    filepath: file.filepath,
+    filename: file.filename,
+    width: file.width,
+    height: file.height,
+    size: file.bytes,
+    preview: file.filepath,
+    metadata: file.metadata,
+    progress: 1,
+    source,
+  };
+};
+
 export const processAgentOption = ({
   agent: _agent,
   fileMap,
@@ -63,11 +108,12 @@ export const processAgentOption = ({
 }): TAgentOption => {
   const isGlobal = _agent?.isPublic ?? false;
 
-  const context_files = _agent?.tool_resources?.context?.file_ids ?? [];
-  if (_agent?.tool_resources?.ocr?.file_ids) {
-    /** Backwards-compatibility */
-    context_files.push(..._agent.tool_resources.ocr.file_ids);
-  }
+  /** Legacy `ocr` ids are read as context files. Copied rather than pushed into the agent's own
+   *  array, which is the query cache's: pushing grew it by the ocr ids on every call. */
+  const context_files = [
+    ...(_agent?.tool_resources?.context?.file_ids ?? []),
+    ...(_agent?.tool_resources?.ocr?.file_ids ?? []),
+  ];
 
   const agent: TAgentOption = {
     ...(_agent ?? ({} as Agent)),
@@ -96,43 +142,7 @@ export const processAgentOption = ({
     tool_resource: EToolResources;
     list?: Array<[string, ExtendedFile]>;
   }) => {
-    const file = fileMap[file_id];
-    const source =
-      tool_resource === EToolResources.file_search
-        ? FileSources.vectordb
-        : (file?.source ?? FileSources.local);
-
-    if (file) {
-      list?.push([
-        file_id,
-        {
-          file_id: file.file_id,
-          type: file.type,
-          filepath: file.filepath,
-          filename: file.filename,
-          width: file.width,
-          height: file.height,
-          size: file.bytes,
-          preview: file.filepath,
-          metadata: file.metadata,
-          progress: 1,
-          source,
-        },
-      ]);
-    } else {
-      list?.push([
-        file_id,
-        {
-          file_id,
-          type: '',
-          filename: '',
-          size: 1,
-          progress: 1,
-          filepath: EModelEndpoint.agents,
-          source,
-        },
-      ]);
-    }
+    list?.push([file_id, buildAgentFileEntry({ file_id, file: fileMap[file_id], tool_resource })]);
   };
 
   if (agent.context_files && context_files.length > 0) {

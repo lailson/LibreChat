@@ -1,8 +1,19 @@
-import { SystemRoles, PermissionBits } from 'librechat-data-provider';
-import { checkAgentUploadAuth, verifyAgentUploadPermission } from './auth';
+import mongoose from 'mongoose';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import { ResourceCapabilityMap } from '@librechat/data-schemas';
+import { SystemRoles, ResourceType, PermissionBits } from 'librechat-data-provider';
+import type { IUser } from '@librechat/data-schemas';
+import {
+  isSameTenant,
+  checkAgentUploadAuth,
+  canManageAgentFiles,
+  agentTenantFileFilter,
+  verifyAgentUploadPermission,
+} from './auth';
 
 jest.mock('@librechat/data-schemas', () => ({
   logger: { warn: jest.fn(), error: jest.fn() },
+  ResourceCapabilityMap: jest.requireActual('@librechat/data-schemas').ResourceCapabilityMap,
 }));
 
 describe('checkAgentUploadAuth', () => {
@@ -238,5 +249,152 @@ describe('verifyAgentUploadPermission', () => {
     });
 
     expect(denied).toBe(true);
+  });
+});
+
+describe('canManageAgentFiles', () => {
+  const agent = { _id: 'agent-object-id', author: 'owner-id' };
+  const checkPermission = jest.fn();
+  const hasCapability = jest.fn();
+  const ask = (id: string, role?: string) =>
+    canManageAgentFiles({ id, role } as IUser, agent, { checkPermission, hasCapability });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    checkPermission.mockResolvedValue(false);
+    hasCapability.mockResolvedValue(false);
+  });
+
+  it('allows the author without consulting the ACL or the capability', async () => {
+    await expect(ask('owner-id')).resolves.toBe(true);
+    expect(checkPermission).not.toHaveBeenCalled();
+    expect(hasCapability).not.toHaveBeenCalled();
+  });
+
+  it('asks the ACL for edit permission on the agent', async () => {
+    checkPermission.mockResolvedValue(true);
+
+    await expect(ask('editor-id', SystemRoles.USER)).resolves.toBe(true);
+    expect(checkPermission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'editor-id',
+        role: SystemRoles.USER,
+        resourceId: 'agent-object-id',
+        requiredPermission: PermissionBits.EDIT,
+      }),
+    );
+  });
+
+  it('passes an absent role through so the ACL can resolve it from the database', async () => {
+    await ask('editor-id');
+
+    expect(checkPermission).toHaveBeenCalledWith(expect.objectContaining({ role: undefined }));
+  });
+
+  it('allows a holder of the agent-management capability with no ACL entry', async () => {
+    hasCapability.mockResolvedValue(true);
+
+    await expect(ask('admin-id', SystemRoles.ADMIN)).resolves.toBe(true);
+    expect(hasCapability).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'admin-id' }),
+      ResourceCapabilityMap[ResourceType.AGENT],
+    );
+  });
+
+  it('denies a user with neither the ACL nor the capability', async () => {
+    await expect(ask('stranger-id')).resolves.toBe(false);
+  });
+
+  describe('tenant boundary of the capability bypass', () => {
+    const askAs = (tenantId: string | undefined, agentTenantId: string | undefined) =>
+      canManageAgentFiles(
+        { id: 'admin-id', role: SystemRoles.ADMIN, tenantId } as IUser,
+        { ...agent, tenantId: agentTenantId },
+        { checkPermission, hasCapability },
+      );
+
+    beforeEach(() => hasCapability.mockResolvedValue(true));
+
+    it('allows the bypass inside the caller tenant', async () => {
+      await expect(askAs('tenant-a', 'tenant-a')).resolves.toBe(true);
+    });
+
+    it('allows the bypass when neither side has a tenant', async () => {
+      await expect(askAs(undefined, undefined)).resolves.toBe(true);
+    });
+
+    it("denies the bypass on another tenant's agent", async () => {
+      await expect(askAs('tenant-a', 'tenant-b')).resolves.toBe(false);
+      expect(hasCapability).not.toHaveBeenCalled();
+    });
+
+    it('denies the bypass to an account with no tenant on a tenant agent', async () => {
+      await expect(askAs(undefined, 'tenant-b')).resolves.toBe(false);
+    });
+
+    it('denies the bypass to a tenant account on an untenanted agent', async () => {
+      await expect(askAs('tenant-a', undefined)).resolves.toBe(false);
+    });
+
+    it('keeps an ACL grant valid regardless of tenant', async () => {
+      checkPermission.mockResolvedValue(true);
+
+      await expect(askAs('tenant-a', 'tenant-b')).resolves.toBe(true);
+    });
+  });
+
+  it('denies the bypass when the capability lookup fails', async () => {
+    hasCapability.mockRejectedValue(new Error('principals unavailable'));
+
+    await expect(ask('stranger-id')).resolves.toBe(false);
+  });
+});
+
+describe('agentTenantFileFilter', () => {
+  let mongoServer: MongoMemoryServer;
+  let connection: mongoose.Connection;
+  let files: mongoose.mongo.Collection;
+
+  beforeAll(async () => {
+    mongoServer = await MongoMemoryServer.create();
+    connection = await mongoose.createConnection(mongoServer.getUri()).asPromise();
+    files = connection.collection('agent_tenant_filter_files');
+    await files.insertMany([
+      { file_id: 'missing' },
+      { file_id: 'null', tenantId: null },
+      { file_id: 'empty', tenantId: '' },
+      { file_id: 'a', tenantId: 'tenant-a' },
+      { file_id: 'b', tenantId: 'tenant-b' },
+    ]);
+  });
+
+  afterAll(async () => {
+    await connection.close();
+    await mongoServer.stop();
+  });
+
+  const select = async (tenantId?: string | null) => {
+    const found = await files.find(agentTenantFileFilter({ tenantId })).toArray();
+    return found.map((doc) => doc.file_id).sort();
+  };
+
+  it("selects only the agent's tenant", async () => {
+    await expect(select('tenant-a')).resolves.toEqual(['a']);
+  });
+
+  it('selects every absent-tenant file, missing, null or empty, for an untenanted agent', async () => {
+    await expect(select(undefined)).resolves.toEqual(['empty', 'missing', 'null']);
+    await expect(select(null)).resolves.toEqual(['empty', 'missing', 'null']);
+  });
+
+  it('agrees with isSameTenant on every stored shape', async () => {
+    const all = await files.find({}).toArray();
+    for (const agentTenant of [undefined, null, '', 'tenant-a']) {
+      const expected = all
+        .filter((doc) => isSameTenant(doc.tenantId as string | null | undefined, agentTenant))
+        .map((doc) => doc.file_id)
+        .sort();
+      await expect(select(agentTenant)).resolves.toEqual(expected);
+    }
   });
 });

@@ -3,7 +3,7 @@ const request = require('supertest');
 const mongoose = require('mongoose');
 const { Readable } = require('stream');
 const { v4: uuidv4 } = require('uuid');
-const { createMethods, tenantStorage } = require('@librechat/data-schemas');
+const { createMethods, tenantStorage, SystemCapabilities } = require('@librechat/data-schemas');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const {
   SystemRoles,
@@ -88,8 +88,11 @@ describe('File Routes - Delete with Agent Access', () => {
   let Agent;
   let AclEntry;
   let User;
+  let SystemGrant;
   let methods;
   let requestConfig;
+  let requestRole = SystemRoles.USER;
+  let requestTenantId;
   let modelsToCleanup = [];
 
   beforeAll(async () => {
@@ -115,6 +118,7 @@ describe('File Routes - Delete with Agent Access', () => {
     Agent = models.Agent;
     AclEntry = models.AclEntry;
     User = models.User;
+    SystemGrant = models.SystemGrant;
 
     // Seed default roles using our methods
     await methods.seedDefaultRoles();
@@ -125,7 +129,8 @@ describe('File Routes - Delete with Agent Access', () => {
     app.use((req, res, next) => {
       req.user = {
         id: otherUserId?.toString() || 'default-user',
-        role: SystemRoles.USER,
+        role: requestRole,
+        tenantId: requestTenantId,
       };
       req.config = requestConfig;
       req.app.locals = {};
@@ -156,6 +161,9 @@ describe('File Routes - Delete with Agent Access', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     requestConfig = {};
+    requestRole = SystemRoles.USER;
+    requestTenantId = undefined;
+    await SystemGrant.deleteMany({});
 
     // Clear database - clean up all test data
     await File.deleteMany({});
@@ -930,6 +938,180 @@ describe('File Routes - Delete with Agent Access', () => {
 
       const updatedAgent = await Agent.findOne({ id: agent.id }).lean();
       expect(updatedAgent.tool_resources.file_search.file_ids).toEqual([missingFileId]);
+    });
+  });
+
+  describe('DELETE /files - agent files from the projected listing', () => {
+    const attachedAgent = () =>
+      createAgent({
+        id: uuidv4(),
+        name: 'Test Agent',
+        provider: 'openai',
+        model: 'gpt-4',
+        author: authorId,
+        tool_resources: { context: { file_ids: [fileId] } },
+      });
+
+    /** The builder's delete payload for an entry, as `useFileDeletion` builds it. */
+    const toBatchFile = (file) => ({
+      file_id: file.file_id,
+      embedded: file.embedded,
+      filepath: file.filepath ?? '',
+      source: file.source ?? FileSources.local,
+    });
+
+    const removeFromAgent = (agent, files) =>
+      request(app)
+        .delete('/files')
+        .send({ agent_id: agent.id, tool_resource: 'context', files: files.map(toBatchFile) });
+
+    const grantManageAgents = () =>
+      SystemGrant.create({
+        principalType: PrincipalType.ROLE,
+        principalId: SystemRoles.ADMIN,
+        capability: SystemCapabilities.MANAGE_AGENTS,
+        grantedAt: new Date(),
+      });
+
+    it("lets a co-editor remove another user's file listed without a filepath", async () => {
+      const agent = await attachedAgent();
+      const { grantPermission } = require('~/server/services/PermissionService');
+      await grantPermission({
+        principalType: PrincipalType.USER,
+        principalId: otherUserId,
+        resourceType: ResourceType.AGENT,
+        resourceId: agent._id,
+        accessRoleId: AccessRoleIds.AGENT_EDITOR,
+        grantedBy: authorId,
+      });
+
+      const listed = await request(app).get(`/files/agent/${agent.id}`);
+      expect(listed.body).toHaveLength(1);
+      expect(listed.body[0].filepath).toBeUndefined();
+
+      const response = await removeFromAgent(agent, listed.body);
+
+      expect(response.status).toBe(200);
+      expect(response.body.message).toBe('File associations removed successfully from agent');
+      expect(processDeleteRequest).not.toHaveBeenCalled();
+      const updatedAgent = await Agent.findOne({ id: agent.id }).lean();
+      expect(updatedAgent.tool_resources.context.file_ids).toEqual([]);
+      expect(await File.findOne({ file_id: fileId }).lean()).not.toBeNull();
+    });
+
+    it('lets a MANAGE_AGENTS holder with no ACL entry remove an attached file', async () => {
+      const agent = await attachedAgent();
+      await grantManageAgents();
+      requestRole = SystemRoles.ADMIN;
+
+      const listed = await request(app).get(`/files/agent/${agent.id}`);
+      expect(listed.body).toHaveLength(1);
+
+      const response = await removeFromAgent(agent, listed.body);
+
+      expect(response.status).toBe(200);
+      expect(processDeleteRequest).not.toHaveBeenCalled();
+      const updatedAgent = await Agent.findOne({ id: agent.id }).lean();
+      expect(updatedAgent.tool_resources.context.file_ids).toEqual([]);
+    });
+
+    it('lets the author remove a file another editor added, listed without a filepath', async () => {
+      /** The request user authors this agent; the file belongs to another editor. */
+      const editorFileId = uuidv4();
+      await createFile({
+        user: authorId,
+        file_id: editorFileId,
+        filename: 'editor.txt',
+        filepath: '/uploads/editor.txt',
+        bytes: 10,
+        type: 'text/plain',
+      });
+      const agent = await createAgent({
+        id: uuidv4(),
+        name: 'Test Agent',
+        provider: 'openai',
+        model: 'gpt-4',
+        author: otherUserId,
+        tool_resources: { context: { file_ids: [editorFileId] } },
+      });
+
+      const listed = await request(app).get(`/files/agent/${agent.id}`);
+      expect(listed.body.map((f) => f.file_id)).toEqual([editorFileId]);
+
+      const response = await removeFromAgent(agent, listed.body);
+
+      expect(response.status).toBe(200);
+      expect(processDeleteRequest).not.toHaveBeenCalled();
+      const updatedAgent = await Agent.findOne({ id: agent.id }).lean();
+      expect(updatedAgent.tool_resources.context.file_ids).toEqual([]);
+    });
+
+    it("refuses a tenant A admin removing from tenant B's agent without a request scope", async () => {
+      const agent = await tenantStorage.run({ tenantId: 'tenant-b' }, () => attachedAgent());
+      await grantManageAgents();
+      requestRole = SystemRoles.ADMIN;
+      requestTenantId = 'tenant-a';
+
+      const response = await removeFromAgent(agent, [{ file_id: fileId }]);
+
+      expect(response.status).toBe(403);
+      const updatedAgent = await Agent.findOne({ id: agent.id }).lean();
+      expect(updatedAgent.tool_resources.context.file_ids).toEqual([fileId]);
+    });
+
+    it("only unlinks another tenant's File attached to an authorized agent, even the caller's own", async () => {
+      requestTenantId = 'tenant-a';
+      const foreignFileId = uuidv4();
+      await tenantStorage.run({ tenantId: 'tenant-b' }, () =>
+        createFile({
+          user: otherUserId,
+          file_id: foreignFileId,
+          filename: 'foreign.txt',
+          filepath: '/uploads/foreign.txt',
+          bytes: 10,
+          type: 'text/plain',
+        }),
+      );
+      const agent = await tenantStorage.run({ tenantId: 'tenant-a' }, () =>
+        createAgent({
+          id: uuidv4(),
+          name: 'Tenant A Agent',
+          provider: 'openai',
+          model: 'gpt-4',
+          author: otherUserId,
+          tool_resources: { context: { file_ids: [foreignFileId] } },
+        }),
+      );
+
+      const response = await removeFromAgent(agent, [{ file_id: foreignFileId }]);
+
+      expect(response.status).toBe(200);
+      expect(response.body.message).toBe('File associations removed successfully from agent');
+      expect(processDeleteRequest).not.toHaveBeenCalled();
+      const updatedAgent = await Agent.findOne({ id: agent.id }).lean();
+      expect(updatedAgent.tool_resources.context.file_ids).toEqual([]);
+      expect(await File.findOne({ file_id: foreignFileId }).lean()).not.toBeNull();
+    });
+
+    it('refuses a user with neither the ACL nor the capability', async () => {
+      const agent = await attachedAgent();
+      await grantManageAgents();
+
+      const response = await removeFromAgent(agent, [{ file_id: fileId }]);
+
+      expect(response.status).toBe(403);
+      expect(response.body.unauthorizedFiles).toEqual([fileId]);
+      const updatedAgent = await Agent.findOne({ id: agent.id }).lean();
+      expect(updatedAgent.tool_resources.context.file_ids).toEqual([fileId]);
+    });
+
+    it('still requires a filepath outside the agent branch', async () => {
+      const response = await request(app)
+        .delete('/files')
+        .send({ files: [{ file_id: fileId, filepath: '' }] });
+
+      expect(response.status).toBe(204);
+      expect(processDeleteRequest).not.toHaveBeenCalled();
     });
   });
 

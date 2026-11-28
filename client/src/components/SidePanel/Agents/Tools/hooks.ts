@@ -10,18 +10,19 @@ import {
   Permissions,
   dataService,
   PermissionTypes,
+  EToolResources,
   AgentCapabilities,
 } from 'librechat-data-provider';
-import type { TSkillSummary } from 'librechat-data-provider';
+import type { TFile, TSkillSummary } from 'librechat-data-provider';
 import type { AgentForm, ExtendedFile } from '~/common';
 import type { AgentItem } from './items/types';
 import { useVerifyAgentToolAuth, useGetAgentFiles } from '~/data-provider';
 import { useLocalize, useHasAccess, useHasMemoryAccess } from '~/hooks';
 import { useFileMapContext, useAgentPanelContext } from '~/Providers';
+import { buildAgentFileEntry, processAgentOption } from '~/utils';
 import { deriveSelectedItems } from './items/selectors';
 import { useAuthContext } from '~/hooks/AuthContext';
 import { buildCatalog } from './items/catalog';
-import { processAgentOption } from '~/utils';
 
 /**
  * Maps builtin capability ids to whether they still need setup (USER_PROVIDED auth
@@ -88,7 +89,36 @@ export interface AgentFileEntries {
   codeFiles: Array<[string, ExtendedFile]>;
 }
 
-const NO_FILES: Array<[string, ExtendedFile]> = [];
+type FileEntries = Array<[string, ExtendedFile]>;
+
+const NO_FILES: FileEntries = [];
+
+/**
+ * Fills in entries that carry an id but no name. A nameless entry renders as the bare type
+ * label ("Document"), indistinguishable from a real file, so one the map can resolve gets the
+ * stored record and one it cannot is named by `placeholder`. The id is kept either way: the
+ * entry still stands for an attachment the agent holds, and saving must not drop it.
+ */
+function resolveFileEntries(
+  entries: FileEntries,
+  fileMap: Record<string, TFile | undefined>,
+  tool_resource: EToolResources,
+  placeholder: string,
+): FileEntries {
+  if (entries.every(([, file]) => file.filename)) {
+    return entries;
+  }
+  return entries.map(([file_id, file]) => {
+    if (file.filename) {
+      return [file_id, file];
+    }
+    const stored = fileMap[file_id];
+    if (stored) {
+      return [file_id, buildAgentFileEntry({ file_id, file: stored, tool_resource })];
+    }
+    return [file_id, { ...file, filename: placeholder }];
+  });
+}
 
 /**
  * File entries for the agent's builtin file tools (File Context, File Search,
@@ -97,38 +127,51 @@ const NO_FILES: Array<[string, ExtendedFile]> = [];
  * `agent` object only after an in-session upload. Reading them directly would
  * show an existing agent's attachments as empty, so this derives the missing
  * arrays by merging the agent files query into the file map, exactly like the
- * legacy `AgentConfig` hydration. Must be rendered inside the agent form's
- * `FormProvider` and the file map context.
+ * legacy `AgentConfig` hydration. Entries that arrive without a name are
+ * resolved against the same map whichever way they were built. Must be
+ * rendered inside the agent form's `FormProvider` and the file map context.
  */
 export function useAgentFileEntries(): AgentFileEntries {
+  const localize = useLocalize();
   const { control } = useFormContext<AgentForm>();
   const agent = useWatch({ control, name: 'agent' });
   const agentId = useWatch({ control, name: 'id' });
   const fileMap = useFileMapContext();
-  const { data: agentFiles = [] } = useGetAgentFiles(agentId);
+  const { data: agentFiles, fetchStatus } = useGetAgentFiles(agentId);
+  /** A disabled query (ephemeral agent) never fetches, so only an active fetch means pending. */
+  const isFetching = fetchStatus === 'fetching';
 
   return useMemo(() => {
     if (agent == null || agent.id !== agentId) {
       return { contextFiles: NO_FILES, knowledgeFiles: NO_FILES, codeFiles: NO_FILES };
     }
+    const mergedFileMap: Record<string, TFile | undefined> = { ...fileMap };
+    /** The agent files listing carries display fields only (no `filepath`), so the user's own
+     *  full record, which can preview an image, wins over it. */
+    for (const file of agentFiles ?? []) {
+      if (file.file_id && fileMap?.[file.file_id] == null) {
+        mergedFileMap[file.file_id] = file;
+      }
+    }
     const needsHydration =
       agent.context_files == null || agent.knowledge_files == null || agent.code_files == null;
-    let processed: ReturnType<typeof processAgentOption> | null = null;
-    if (needsHydration) {
-      const mergedFileMap = { ...fileMap };
-      for (const file of agentFiles) {
-        if (file.file_id) {
-          mergedFileMap[file.file_id] = file;
-        }
-      }
-      processed = processAgentOption({ agent, fileMap: mergedFileMap });
-    }
+    const processed = needsHydration ? processAgentOption({ agent, fileMap: mergedFileMap }) : null;
+    /** While the agent files query is in flight, a missing name only means it has not arrived. */
+    const placeholder = localize(isFetching ? 'com_ui_loading' : 'com_ui_file_unavailable');
+    const resolve = (entries: FileEntries | undefined, resource: EToolResources) =>
+      resolveFileEntries(entries ?? NO_FILES, mergedFileMap, resource, placeholder);
     return {
-      contextFiles: agent.context_files ?? processed?.context_files ?? NO_FILES,
-      knowledgeFiles: agent.knowledge_files ?? processed?.knowledge_files ?? NO_FILES,
-      codeFiles: agent.code_files ?? processed?.code_files ?? NO_FILES,
+      contextFiles: resolve(
+        agent.context_files ?? processed?.context_files,
+        EToolResources.context,
+      ),
+      knowledgeFiles: resolve(
+        agent.knowledge_files ?? processed?.knowledge_files,
+        EToolResources.file_search,
+      ),
+      codeFiles: resolve(agent.code_files ?? processed?.code_files, EToolResources.execute_code),
     };
-  }, [agent, agentId, fileMap, agentFiles]);
+  }, [agent, agentId, fileMap, agentFiles, isFetching, localize]);
 }
 
 interface UseAgentItemsOptions {
