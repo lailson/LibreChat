@@ -424,7 +424,7 @@ export function createRoleMethods(
     try {
       const Role = mongoose.models.Role;
       const role = await Role.findOneAndUpdate(
-        { name: roleName, ...(getTenantId() === SYSTEM_TENANT_ID ? { tenantId: null } : {}) },
+        { name: roleName, ...basePartitionFilter() },
         { $set: updates, ...overrideUpdate(explicitPermissions) },
         { new: true },
       )
@@ -604,7 +604,7 @@ export function createRoleMethods(
 
           try {
             const { matchedCount } = await Role.updateOne(
-              { name: roleName, ...(getTenantId() === SYSTEM_TENANT_ID ? { tenantId: null } : {}) },
+              { name: roleName, ...basePartitionFilter() },
               {
                 $set: updateObj,
                 $unset: unsetFields,
@@ -618,7 +618,7 @@ export function createRoleMethods(
             const cache = deps.getCache?.(CacheKeys.ROLES);
             const updatedRole = await Role.findOne({
               name: roleName,
-              ...(getTenantId() === SYSTEM_TENANT_ID ? { tenantId: null } : {}),
+              ...basePartitionFilter(),
             })
               .select('-__v')
               .lean()
@@ -733,7 +733,7 @@ export function createRoleMethods(
       throw new RoleConflictError(`Cannot create role with reserved system name: ${name}`);
     }
     const Role = mongoose.models.Role;
-    const existing = await Role.findOne({ name: trimmed }).lean();
+    const existing = await Role.findOne({ name: trimmed, ...basePartitionFilter() }).lean();
     if (existing) {
       throw new RoleConflictError(`Role "${trimmed}" already exists`);
     }
@@ -784,9 +784,11 @@ export function createRoleMethods(
     const Role = mongoose.models.Role;
     const User = mongoose.models.User as Model<IUser>;
     const affectedUserIds = await findUserIdsByRole(roleName);
-    await User.updateMany({ role: roleName }, { $set: { role: SystemRoles.USER } });
+    // Base users carry no tenantId, so the same filter keeps another tenant's members in place.
+    const partition = basePartitionFilter();
+    await User.updateMany({ role: roleName, ...partition }, { $set: { role: SystemRoles.USER } });
     await invalidateAuthUserDocCache(affectedUserIds);
-    const deleted = await Role.findOneAndDelete({ name: roleName }).lean();
+    const deleted = await Role.findOneAndDelete({ name: roleName, ...partition }).lean();
     try {
       const cache = deps.getCache?.(CacheKeys.ROLES);
       if (cache) {
