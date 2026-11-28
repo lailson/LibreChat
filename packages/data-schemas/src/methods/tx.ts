@@ -757,8 +757,8 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
    * FULL input rate: getCacheMultiplier returns null on a miss and
    * Transaction.js falls back to inputMultiplier. It does not inherit the
    * neighbour, which is why adding a price key without a cache key makes the
-   * cheap path expensive — deepseek/deepseek-v4-pro would go from 0.079605 to
-   * 0.95526, twelve times.
+   * cheap path expensive — deepseek/deepseek-v4-pro would go from 0.20 to
+   * 0.95526, almost five times.
    *
    * GLM, Kimi and MiniMax were already missing a twin before these keys
    * existed — `glm-5` and `moonshot` carry no cache entry either — so they were
@@ -775,13 +775,15 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
    */
   // Same proxy as the price above it: `deepseek/deepseek-v4-pro`. Accepting the
   // proxy for prompt and completion and refusing it here would bill cached
-  // tokens at the full input rate through the fallback — 12x — which the
+  // tokens at the full input rate through the fallback — 4.8x — which the
   // policy this change follows says earns nothing.
-  'openrouter/auto': { write: 0.95526, read: 0.079605 },
+  'openrouter/auto': { write: 0.95526, read: 0.2 },
   'deepseek/deepseek-v4-flash': { write: 0.091, read: 0.0182 },
   // Source and history in pricing/provider-costs.yaml.
   '~deepseek/deepseek-v4-flash-latest': { write: 0.0434, read: 0.035 },
-  'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.079605 },
+  // read 0.20: Relace, the account's ZDR route, charges that; the old 0.079605
+  // sat below cost. Owner's decision D5, 2026-11-27. Source in provider-costs.yaml.
+  'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.2 },
   'z-ai/glm-5.2': { write: 1.4, read: 0.26 },
   // read 0.26, not 0.14. The old value was exactly 10% of the input rate,
   // which is this file's convention for a route that publishes none — but this

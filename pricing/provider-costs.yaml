@@ -355,24 +355,55 @@ models:
       off_peak: 0.003
       peak: 0.006
     cache_read: 0.003201
+  - key: deepseek-v4-pro
+    endpoint: Deepseek
+    regime: custom
+    prompt: 0.70422
+    completion: 2.11266
+    source: https://api-docs.deepseek.com/quick_start/pricing
+    checked_at: '2026-11-27'
+    currency: USD
+    weighting: 93,3% fora de pico, medido em 60 dias do razão
+    peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
+    served: true
+    note:
+      'de volta ao catalogo em 2026-11-27 (labschat-ansible, so no canario). A pagina de preco lista
+      deepseek-v4-pro como DeepSeek-V4-Pro-0813, modelo proprio, e nao como alias do Flash; o
+      roteamento para a V4.1 Flash anunciado para 14/09 foi cancelado. Lido em 2026-11-27: off-peak
+      0,66/1,98 e peak 1,32/3,96, cache 0,022/0,044, os mesmos de 2026-09-11.'
+    off_peak:
+      prompt: 0.66
+      completion: 1.98
+    peak:
+      prompt: 1.32
+      completion: 3.96
+    off_peak_share: 0.933
+    share_measured_at: '2026-09-10'
+    share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
+    cache_read_inputs:
+      off_peak: 0.022
+      peak: 0.044
+    cache_read: 0.023474
   - key: deepseek/deepseek-v4-pro
     endpoint: OpenRouter
     regime: custom
     prompt: 0.95526
     completion: 1.91052
     source: https://openrouter.ai/api/v1/models/deepseek/deepseek-v4-pro/endpoints
-    checked_at: '2026-10-23'
-    served: false
+    checked_at: '2026-11-27'
+    served: true
     served_note:
-      nenhum spec aponta para esta chave (or-deepseek-v4-pro sai do catalogo em labschat-ansible#233).
-      A linha fica porque e o alvo de is_proxy_for do openrouter/auto, que continua servido.
+      or-deepseek-v4-pro volta ao catalogo em 2026-11-27, no canario. A linha segue alvo de
+      is_proxy_for do openrouter/auto; mover o pin move os dois.
     note:
       'o preco do StreamLake nesta lista de endpoints (decisao do dono, 2026-10-20), o mesmo que o
       price do or-auto no inventario ja cobra. E o preco de tabela 1,74/3,48 com o desconto do
       OpenRouter, 45,1% nas leituras de 12:26Z e 13:33Z, e o desconto varia: uma leitura no mesmo dia
       deu 0,43935/0,8787. A DeepSeek nao e provedora deste id no OpenRouter, entao nao ha preco de
-      origem; o topo de /api/v1/models oscilou entre 0,95526 e 0,446 e nao e a fonte. Em 2026-10-23 o StreamLake lia 0,864954/1,729908/0,072079 (desconto 50,29%): o pin fica ACIMA do custo de hoje, e troca-lo e decisao do dono, nao do refresh.'
-    cache_read: 0.079605
+      origem; o topo de /api/v1/models oscilou entre 0,95526 e 0,446 e nao e a fonte. Em 2026-10-23 o StreamLake lia 0,864954/1,729908/0,072079 (desconto 50,29%): o pin fica ACIMA do custo de hoje, e troca-lo e decisao do dono, nao do refresh. Em 2026-11-27 o Relace, rota da politica ZDR da conta, lia 0,888188/1,5082: o pin segue acima do custo, valor mantido por decisao do dono.
+      O cache read nao: o Relace cobra 0,20 e o pin cobrava 0,079605, abaixo do custo. Subido
+      para 0,20 por decisao do dono (D5, 2026-11-27); entrada e saida ficam.'
+    cache_read: 0.2
   - key: deepseek/deepseek-v4-flash
     endpoint: OpenRouter
     regime: custom
@@ -637,7 +668,7 @@ models:
       'o roteador nao tem preco estatico — o catalogo devolve -1. A tarifa e um PROXY: o preco do
       modelo para o qual ele mais roteia. Move junto com ele, e este campo existe para que mover um e
       esquecer o outro seja defeito visivel.'
-    cache_read: 0.079605
+    cache_read: 0.2
     note_expiracao:
       'o vencimento herdado de deepseek/deepseek-v4-pro foi REMOVIDO junto com o do irmao em
       2026-09-11 — o provedor cancelou a descontinuacao do V4 Pro, o motivo nao existe mais.'
