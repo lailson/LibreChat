@@ -104,6 +104,9 @@ export function getConversationSearch(
   return search ? `?${search}` : '';
 }
 
+/** One empty config for the cold window, so callbacks keyed on it stay stable across renders. */
+const NO_ENDPOINTS = {} as TEndpointsConfig;
+
 const useNewConvo = (index = 0) => {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
@@ -116,7 +119,10 @@ const useNewConvo = (index = 0) => {
   const [files, setFiles] = useRecoilState(store.filesByIndex(index));
   const saveBadgesState = useRecoilValue<boolean>(store.saveBadgesState);
   const setSubmission = useSetRecoilState<TSubmission | null>(store.submissionByIndex(index));
-  const { data: endpointsConfig = {} as TEndpointsConfig } = useGetEndpointsQuery();
+  const { data: loadedEndpointsConfig } = useGetEndpointsQuery();
+  /** Undefined until `/api/endpoints` answers: a cold server's first second after login. */
+  const endpointsLoaded = loadedEndpointsConfig != null;
+  const endpointsConfig = loadedEndpointsConfig ?? NO_ENDPOINTS;
   const agentsMap = useAgentsMapContext();
 
   const hasAgentAccess = useHasAccess({
@@ -151,6 +157,8 @@ const useNewConvo = (index = 0) => {
         _disableParams?: boolean,
       ) => {
         const modelsConfig = modelsData ?? modelsQuery.data;
+        /** The endpoint the caller chose, as the agent marketplace does. Before the endpoints
+         * config loads nothing can check it, and the defaults would replace it with a guess. */
         const { endpoint = null } = conversation;
         const buildDefaultConversation = (endpoint === null || buildDefault) ?? false;
         const hasExplicitChatProjectId = Object.prototype.hasOwnProperty.call(
@@ -177,10 +185,13 @@ const useNewConvo = (index = 0) => {
             activePreset.presetId === defaultPreset?.presetId);
 
         if (buildDefaultConversation) {
-          let defaultEndpoint = getDefaultEndpoint({
-            convoSetup: activePreset ?? conversation,
-            endpointsConfig,
-          });
+          let defaultEndpoint =
+            !endpointsLoaded && endpoint
+              ? endpoint
+              : getDefaultEndpoint({
+                  convoSetup: activePreset ?? conversation,
+                  endpointsConfig,
+                });
 
           // If the selected endpoint is agents but user doesn't have access, find an alternative
           // Skip this check for existing agent conversations (they have agent_id set)
@@ -286,10 +297,11 @@ const useNewConvo = (index = 0) => {
         const isCancelled = conversation.conversationId?.startsWith('_');
         /** The conversation is set: the chat route's first-load init must not replace it, as
          * when the agent marketplace, opened directly, starts a chat with its agent. A chat
-         * without an endpoint is not: built before the endpoints config arrived (a "New chat"
-         * click right after login), it has no model and no composer, and only the chat route
-         * applies the default spec once the config loads. */
-        if (conversation.endpoint) {
+         * built before the endpoints config arrived (a "New chat" click right after login) is
+         * not, unless its caller chose the endpoint: without one it has no model and no
+         * composer, and one from a stored setup is a guess with no models (#625). The chat
+         * route applies the default spec to it once the config loads. */
+        if (conversation.endpoint && (endpointsLoaded || endpoint)) {
           hasSetConversation.current = true;
         }
         if (isCancelled) {
@@ -338,6 +350,7 @@ const useNewConvo = (index = 0) => {
       },
     [
       endpointsConfig,
+      endpointsLoaded,
       defaultPreset,
       assistantsListMap,
       modelsQuery.data,
