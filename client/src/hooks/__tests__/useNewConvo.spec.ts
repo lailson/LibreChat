@@ -1,5 +1,5 @@
 import { renderHook, act } from '@testing-library/react';
-import { Constants, EModelEndpoint } from 'librechat-data-provider';
+import { Constants, EModelEndpoint, LocalStorageKeys } from 'librechat-data-provider';
 import type { TConversation } from 'librechat-data-provider';
 
 const mockDeleteFiles = jest.fn();
@@ -29,7 +29,14 @@ const mockFiles = new Map<
 >();
 
 const mockNavigate = jest.fn();
+const mockSetConversation = jest.fn();
 const mockHasSetConversation = { current: false };
+/** `undefined` is the cold window: `/api/endpoints` has not answered yet. */
+let mockEndpointsData: Record<string, unknown> | undefined = {};
+let mockLastConversationSetup: Partial<TConversation> | undefined;
+const passthroughBuild = ({ conversation }: { conversation: TConversation }) => conversation;
+const mockBuildDefaultConvo = jest.fn(passthroughBuild);
+const mockGetDefaultEndpoint = jest.fn((_args: unknown): string | undefined => undefined);
 let mockLocation = { pathname: '/', search: '' };
 
 jest.mock('react-router-dom', () => ({
@@ -62,12 +69,12 @@ jest.mock('librechat-data-provider', () => ({
 
 jest.mock('~/utils', () => ({
   ...jest.requireActual('~/utils/createChatSearchParams'),
-  buildDefaultConvo: ({ conversation }: { conversation: TConversation }) => conversation,
+  buildDefaultConvo: (args: { conversation: TConversation }) => mockBuildDefaultConvo(args),
   requestChatFocus: jest.fn(),
   updateLastSelectedModel: jest.fn(),
-  getLocalStorageItems: () => ({}),
+  getLocalStorageItems: () => ({ lastConversationSetup: mockLastConversationSetup }),
   getDefaultModelSpec: () => ({}),
-  getDefaultEndpoint: () => undefined,
+  getDefaultEndpoint: (args: unknown) => mockGetDefaultEndpoint(args),
   getModelSpecPreset: jest.fn(),
   hasModelSelection: () => false,
   isPastedTextFileMarked: (fileId?: string | null) =>
@@ -88,7 +95,7 @@ jest.mock('~/utils', () => ({
 
 jest.mock('~/data-provider', () => ({
   useDeleteFilesMutation: () => ({ mutateAsync: mockDeleteFiles }),
-  useGetEndpointsQuery: () => ({ data: {} }),
+  useGetEndpointsQuery: () => ({ data: mockEndpointsData }),
   useGetStartupConfig: () => ({ data: {} }),
 }));
 
@@ -121,7 +128,7 @@ jest.mock('~/store', () => ({
     useClearConvoState: () => jest.fn(),
     useSetConversationAtom: () => ({
       hasSetConversation: mockHasSetConversation,
-      setConversation: jest.fn(),
+      setConversation: mockSetConversation,
     }),
   },
 }));
@@ -247,6 +254,11 @@ describe('useNewConvo route wiring', () => {
   afterEach(() => {
     mockLocation = { pathname: '/', search: '' };
     mockHasSetConversation.current = false;
+    mockEndpointsData = {};
+    mockLastConversationSetup = undefined;
+    mockBuildDefaultConvo.mockImplementation(passthroughBuild);
+    mockGetDefaultEndpoint.mockImplementation(() => undefined);
+    localStorage.clear();
   });
 
   /** #380: the route and its query come from the router at the time the chat starts. */
@@ -304,6 +316,83 @@ describe('useNewConvo route wiring', () => {
     });
 
     expect(mockHasSetConversation.current).toBe(true);
+  });
+
+  /** Production, 30/11 (#625): "New chat" clicked right after login, before the endpoints
+   * config arrived, built a chat with no endpoint. Marking it set kept the chat route from
+   * applying the default spec once the config loaded: no model and no textarea until reload. */
+  it('leaves a chat built without an endpoint for the chat route to initialize', async () => {
+    mockLocation = { pathname: `/c/${Constants.NEW_CONVO}`, search: '' };
+    const { result } = renderHook(() => useNewConvo());
+
+    await act(async () => {
+      result.current.newConversation();
+    });
+
+    expect(mockHasSetConversation.current).toBe(false);
+  });
+
+  /** The real defaults, against the endpoints config the cold window actually has. */
+  /** A returning user's last setup, where the real defaults read it. */
+  const storeSetup = (setup?: Partial<TConversation>) => {
+    mockLastConversationSetup = setup;
+    if (setup) {
+      localStorage.setItem(`${LocalStorageKeys.LAST_CONVO_SETUP}_0`, JSON.stringify(setup));
+    }
+  };
+
+  const useRealDefaults = () => {
+    const actualBuild = jest.requireActual('~/utils/buildDefaultConvo').default;
+    const actualGetDefaultEndpoint = jest.requireActual('~/utils/getDefaultEndpoint').default;
+    mockBuildDefaultConvo.mockImplementation(actualBuild);
+    mockGetDefaultEndpoint.mockImplementation(actualGetDefaultEndpoint);
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  };
+
+  /** #625, review: the marketplace opened directly starts its chat before `/api/endpoints`
+   * answers. The default build found no `agents` in the empty config and wrote `endpoint: null`
+   * over the agent's, which left the chat for the chat route to fill with the default spec. */
+  it.each([
+    ['no stored setup', undefined],
+    ['a stored setup on another endpoint', { endpoint: EModelEndpoint.openAI, model: 'gpt-x' }],
+  ])('keeps the agent a marketplace chat starts before the endpoints load (%s)', (_, stored) => {
+    useRealDefaults();
+    mockEndpointsData = undefined;
+    storeSetup(stored);
+    mockLocation = { pathname: '/agents', search: '' };
+    const { result } = renderHook(() => useNewConvo());
+
+    act(() => {
+      result.current.newConversation({
+        template: marketplaceTemplate,
+        preset: marketplaceTemplate,
+      });
+    });
+
+    expect(mockSetConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ endpoint: EModelEndpoint.agents, agent_id: 'agent_1' }),
+    );
+    expect(mockHasSetConversation.current).toBe(true);
+  });
+
+  /** #625, review: a returning user's stored setup names an endpoint the cold window cannot
+   * check, and the chat built on it has no models. It is a guess, not the user's choice in
+   * this chat, so the chat route still applies the default spec once the config loads. */
+  it('leaves a chat built on a stored setup before the endpoints load for the chat route', () => {
+    useRealDefaults();
+    mockEndpointsData = undefined;
+    storeSetup({ endpoint: EModelEndpoint.openAI, model: 'gpt-x' });
+    mockLocation = { pathname: `/c/${Constants.NEW_CONVO}`, search: '' };
+    const { result } = renderHook(() => useNewConvo());
+
+    act(() => {
+      result.current.newConversation();
+    });
+
+    expect(mockSetConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ endpoint: EModelEndpoint.openAI }),
+    );
+    expect(mockHasSetConversation.current).toBe(false);
   });
 });
 

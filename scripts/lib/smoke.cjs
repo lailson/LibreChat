@@ -187,6 +187,140 @@ async function armarSeletorEClicar(page, alvo, restante) {
   return await chooserPromise;
 }
 
+const PILL_MODELO = '[data-testid="model-selector-button"]';
+
+/**
+ * Por que o composer não está na tela. O textarea só existe com a conversa
+ * num endpoint (ChatForm): pill de modelo presente SEM textarea é o chat
+ * montado sem modelo — 'Select a model' do #625 —, não uma SPA que não montou.
+ */
+async function motivoSemComposer(page, prazo) {
+  const pill = await page
+    .locator(PILL_MODELO)
+    .isVisible()
+    .catch(() => false);
+  if (pill) {
+    return (
+      `o composer não montou em ${prazo}: a conversa ficou sem modelo (pill de modelo sem ` +
+      'seleção e sem #prompt-textarea) — o chat foi criado sem endpoint (#625)'
+    );
+  }
+  return `o composer não montou em ${prazo} (#prompt-textarea ausente)`;
+}
+
+/**
+ * Espera o composer com o modelo escolhido; o prazo vencido lança com o motivo
+ * de `motivoSemComposer`. Só o prazo: página fechada, navegação ou contexto
+ * destruído propagam com a causa real, que não é "o composer não montou".
+ */
+async function esperarComposer(page, timeoutMs, onde) {
+  try {
+    await page.waitForSelector('#prompt-textarea', { state: 'visible', timeout: timeoutMs });
+  } catch (e) {
+    if (e?.name !== 'TimeoutError') {
+      throw e;
+    }
+    throw new Error(`${onde}: ${await motivoSemComposer(page, `${timeoutMs / 1000}s`)}`);
+  }
+}
+
+/** O rótulo do pill sem modelo, nas duas línguas do fork (`com_ui_select_model`). */
+const PILL_SEM_MODELO = /^(Select a model|Selecionar um modelo)$/;
+
+/** Primeira versão com o conserto do #625 no cliente. */
+const VERSAO_COM_CONSERTO_625 = '0.7.28';
+
+/** 'v0.7.28', '0.7.28' ou '0.7.28-rc.1' → [0, 7, 28]; qualquer outra coisa → null. */
+function partesDaVersao(versao) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(versao ?? '').trim());
+  return m ? m.slice(1).map(Number) : null;
+}
+
+/**
+ * A corrida do #625 reprova o alvo, ou só avisa? Falha dura só quando a versão
+ * do alvo é conhecida e já tem o conserto. Abaixo dela é defeito conhecido, e
+ * a frota fica dias em versões anteriores: o gate de deploy dessas caixas não
+ * pode ficar vermelho por ele. Versão desconhecida também só avisa — o app não
+ * expõe a própria versão, quem a sabe é quem dispara o smoke (SMOKE_VERSAO_ALVO).
+ */
+function corridaReprova(versaoAlvo, minima = VERSAO_COM_CONSERTO_625) {
+  const alvo = partesDaVersao(versaoAlvo);
+  const piso = partesDaVersao(minima);
+  if (!alvo || !piso) {
+    return false;
+  }
+  for (let i = 0; i < 3; i++) {
+    if (alvo[i] !== piso[i]) {
+      return alvo[i] > piso[i];
+    }
+  }
+  return true;
+}
+
+const ehEndpoints = (url) => caminhoDe(String(url)) === '/api/endpoints';
+
+/**
+ * Atrasa cada GET /api/endpoints da página em `atrasoMs` — a janela do servidor
+ * frio do #625, aberta de propósito. Instale ANTES do login. Devolve o estado
+ * da corrida: `respondeu` vira true e `chegou` resolve na primeira resposta.
+ * `fallback`, não `continue`: deixa a requisição seguir para a próxima rota (a
+ * prova serve a SPA falsa por uma) ou para a rede.
+ */
+async function atrasarEndpoints(page, atrasoMs) {
+  const estado = { respondeu: false };
+  estado.chegou = new Promise((resolve) => {
+    page.on('response', (r) => {
+      if (!estado.respondeu && ehEndpoints(r.url())) {
+        estado.respondeu = true;
+        resolve();
+      }
+    });
+  });
+  await page.route(
+    (url) => ehEndpoints(url),
+    async (route) => {
+      await new Promise((r) => setTimeout(r, atrasoMs));
+      await route.fallback().catch(() => {});
+    },
+  );
+  return estado;
+}
+
+/**
+ * O "novo chat" clicado antes de /api/endpoints responder (#625) tem de virar
+ * uma conversa com modelo e caixa de texto quando os endpoints chegam. Lança
+ * com o motivo quando não vira; `{ inconclusiva }` quando os endpoints
+ * responderam antes do clique, e a corrida não foi exercitada.
+ */
+async function conferirNovoChatNaCorrida(page, estado, { timeoutMs }) {
+  if (estado.respondeu) {
+    return { inconclusiva: '/api/endpoints respondeu antes do clique em novo chat' };
+  }
+  await page.click('[data-testid="new-chat-button"]', { timeout: timeoutMs });
+  if (estado.respondeu) {
+    return { inconclusiva: '/api/endpoints respondeu junto com o clique em novo chat' };
+  }
+  let prazo;
+  const venceu = new Promise((resolve) => {
+    prazo = setTimeout(() => resolve('venceu'), timeoutMs);
+  });
+  const chegou = await Promise.race([estado.chegou, venceu]);
+  clearTimeout(prazo);
+  if (chegou === 'venceu') {
+    throw new Error(`/api/endpoints não respondeu em ${timeoutMs / 1000}s além do atraso`);
+  }
+  const onde = 'o novo chat clicado antes de /api/endpoints responder';
+  await esperarComposer(page, timeoutMs, onde);
+  const pill = page.locator(PILL_MODELO);
+  if (await pill.isVisible().catch(() => false)) {
+    const rotulo = ((await pill.textContent().catch(() => '')) ?? '').trim();
+    if (PILL_SEM_MODELO.test(rotulo)) {
+      throw new Error(`${onde}: a caixa de texto montou, mas o pill segue em '${rotulo}' (#625)`);
+    }
+  }
+  return { ok: true };
+}
+
 /** Nenhum controle habilitado no prazo: lança, salvo o upload desligado declarado
  *  (que só vale para a ausência de controle). */
 async function semControleHabilitado(page, timeoutMs, anexoDesligado) {
@@ -197,7 +331,7 @@ async function semControleHabilitado(page, timeoutMs, anexoDesligado) {
     .catch(() => false);
   if (!composer) {
     throw new Error(
-      `o composer não montou em ${prazo} (#prompt-textarea ausente) — sem ele não dá para dizer se o anexo existe`,
+      `${await motivoSemComposer(page, prazo)} — sem ele não dá para dizer se o anexo existe`,
     );
   }
   if ((await page.locator(QUALQUER_CONTROLE).count()) > 0) {
@@ -1097,6 +1231,11 @@ module.exports = {
   carregaChromium,
   achaExecutavel,
   abrirSeletorDeAnexo,
+  esperarComposer,
+  atrasarEndpoints,
+  conferirNovoChatNaCorrida,
+  corridaReprova,
+  VERSAO_COM_CONSERTO_625,
   conferirUploadComoTexto,
   lerCorpoDoUpload,
   textoDaMensagem,

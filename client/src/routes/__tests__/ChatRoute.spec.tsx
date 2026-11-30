@@ -11,12 +11,17 @@ const mockFetchConversation = jest.fn();
 const mockHasSetConversation = { current: true };
 let mockConversation: Partial<TConversation> = { conversationId: 'chat-a' };
 const mockConfig = {};
+/** `undefined` is the cold window: `/api/endpoints` has not answered yet. */
+let mockEndpointsData: Record<string, unknown> | undefined = mockConfig;
+const mockDefaultSpecPreset = { spec: 'default-spec', endpoint: 'openAI', model: 'default-model' };
 const mockRoles = { USER: {} };
 let mockAssistantListMap = {};
-const mockNewConversation = jest.fn(({ template }: { template?: Partial<TConversation> }) => {
-  mockConversation = { conversationId: 'new', ...template };
-  mockSetConversation();
-});
+const mockNewConversation = jest.fn(
+  ({ template, preset }: { template?: Partial<TConversation>; preset?: object }) => {
+    mockConversation = { conversationId: 'new', ...preset, ...template };
+    mockSetConversation();
+  },
+);
 
 jest.mock('recoil', () => ({
   useRecoilValue: () => false,
@@ -41,7 +46,7 @@ jest.mock('librechat-data-provider/react-query', () => ({
 }));
 jest.mock('~/data-provider', () => ({
   useGetStartupConfig: () => ({ data: mockConfig }),
-  useGetEndpointsQuery: () => ({ data: mockConfig }),
+  useGetEndpointsQuery: () => ({ data: mockEndpointsData }),
   useListAgentsQuery: () => ({}),
   useProjectQuery: () => ({}),
   useGetConvoIdQuery: (id: string, options: { enabled: boolean }) => {
@@ -74,7 +79,8 @@ jest.mock('~/utils', () => ({
   processValidSettings: () => ({}),
   getQuerySettingsParams: () => ({}),
   PROJECT_ID_SEARCH_PARAM: 'projectId',
-  getDefaultModelSpec: () => ({}),
+  getDefaultModelSpec: () => ({ default: { name: mockDefaultSpecPreset.spec } }),
+  getModelSpecPreset: () => mockDefaultSpecPreset,
   hasModelSelection: () => false,
   isNotFoundError: () => false,
   isTemporaryConversation: () => false,
@@ -107,6 +113,8 @@ function setup(initialEntries = ['/c/chat-a'], initialIndex = initialEntries.len
 }
 
 beforeEach(() => {
+  mockEndpointsData = mockConfig;
+  mockNewConversation.mockClear();
   mockConversation = { conversationId: 'chat-a' };
   mockHasSetConversation.current = true;
   mockAssistantListMap = {};
@@ -271,4 +279,61 @@ it('still re-initializes a first-load draft scoped to a project the URL does not
   setup(['/c/new']);
 
   await waitFor(() => expect(mockNewConversation).toHaveBeenCalledTimes(1));
+});
+
+/** #625: "New chat" clicked before `/api/endpoints` answered built a draft without an endpoint,
+ * and `useNewConvo` leaves it unmarked. The chat route owns it: once the config arrives it
+ * applies the default spec, so the chat gets a model and a composer. */
+it('applies the default spec to an endpointless new-chat draft once the endpoints load', async () => {
+  mockHasSetConversation.current = false;
+  mockEndpointsData = undefined;
+  mockConversation = { conversationId: 'new', endpoint: null };
+
+  setup(['/c/new']);
+  await act(async () => undefined);
+  expect(mockNewConversation).not.toHaveBeenCalled();
+
+  act(() => {
+    mockEndpointsData = { openAI: {} };
+    mockSetConversation();
+  });
+
+  await waitFor(() => expect(mockNewConversation).toHaveBeenCalledTimes(1));
+  expect(mockNewConversation).toHaveBeenCalledWith(
+    expect.objectContaining({ preset: mockDefaultSpecPreset }),
+  );
+  expect(mockConversation).toMatchObject({ endpoint: 'openAI', model: 'default-model' });
+  expect(mockHasSetConversation.current).toBe(true);
+});
+
+/** The init above runs once: a model the user picks afterwards is theirs, and a later change
+ * to the endpoints config (a refetch) must not put the default spec back over it. */
+it('does not override a model picked after the default spec initialized the draft', async () => {
+  mockHasSetConversation.current = false;
+  mockEndpointsData = undefined;
+  mockConversation = { conversationId: 'new', endpoint: null };
+
+  setup(['/c/new']);
+  act(() => {
+    mockEndpointsData = { openAI: {} };
+    mockSetConversation();
+  });
+  await waitFor(() => expect(mockNewConversation).toHaveBeenCalledTimes(1));
+
+  act(() => {
+    mockConversation = {
+      ...mockConversation,
+      endpoint: EModelEndpoint.anthropic,
+      model: 'picked-model',
+    };
+    mockEndpointsData = { openAI: {}, anthropic: {} };
+    mockSetConversation();
+  });
+  await act(async () => undefined);
+
+  expect(mockNewConversation).toHaveBeenCalledTimes(1);
+  expect(mockConversation).toMatchObject({
+    endpoint: EModelEndpoint.anthropic,
+    model: 'picked-model',
+  });
 });
