@@ -164,6 +164,13 @@ const CASOS = [
     html: '<div id="root">carregando…</div>',
     espera: { lanca: /composer não montou/ },
   },
+  {
+    // #625: o chat montado sem endpoint — pill 'Select a model', sem textarea.
+    // Diz que é falta de modelo, não SPA que não montou.
+    nome: 'pill de modelo sem composer (chat sem endpoint)',
+    html: '<button data-testid="model-selector-button">Select a model</button>',
+    espera: { lanca: /composer não montou em .*: a conversa ficou sem modelo .*#625/ },
+  },
 
   // --- as transições reais -------------------------------------------------
   {

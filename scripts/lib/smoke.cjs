@@ -187,6 +187,36 @@ async function armarSeletorEClicar(page, alvo, restante) {
   return await chooserPromise;
 }
 
+const PILL_MODELO = '[data-testid="model-selector-button"]';
+
+/**
+ * Por que o composer não está na tela. O textarea só existe com a conversa
+ * num endpoint (ChatForm): pill de modelo presente SEM textarea é o chat
+ * montado sem modelo — 'Select a model' do #625 —, não uma SPA que não montou.
+ */
+async function motivoSemComposer(page, prazo) {
+  const pill = await page
+    .locator(PILL_MODELO)
+    .isVisible()
+    .catch(() => false);
+  if (pill) {
+    return (
+      `o composer não montou em ${prazo}: a conversa ficou sem modelo (pill de modelo sem ` +
+      'seleção e sem #prompt-textarea) — o chat foi criado sem endpoint (#625)'
+    );
+  }
+  return `o composer não montou em ${prazo} (#prompt-textarea ausente)`;
+}
+
+/** Espera o composer com o modelo escolhido; lança com o motivo de `motivoSemComposer`. */
+async function esperarComposer(page, timeoutMs, onde) {
+  try {
+    await page.waitForSelector('#prompt-textarea', { state: 'visible', timeout: timeoutMs });
+  } catch {
+    throw new Error(`${onde}: ${await motivoSemComposer(page, `${timeoutMs / 1000}s`)}`);
+  }
+}
+
 /** Nenhum controle habilitado no prazo: lança, salvo o upload desligado declarado
  *  (que só vale para a ausência de controle). */
 async function semControleHabilitado(page, timeoutMs, anexoDesligado) {
@@ -197,7 +227,7 @@ async function semControleHabilitado(page, timeoutMs, anexoDesligado) {
     .catch(() => false);
   if (!composer) {
     throw new Error(
-      `o composer não montou em ${prazo} (#prompt-textarea ausente) — sem ele não dá para dizer se o anexo existe`,
+      `${await motivoSemComposer(page, prazo)} — sem ele não dá para dizer se o anexo existe`,
     );
   }
   if ((await page.locator(QUALQUER_CONTROLE).count()) > 0) {
@@ -1097,6 +1127,7 @@ module.exports = {
   carregaChromium,
   achaExecutavel,
   abrirSeletorDeAnexo,
+  esperarComposer,
   conferirUploadComoTexto,
   lerCorpoDoUpload,
   textoDaMensagem,

@@ -72,6 +72,7 @@ const {
   carregaChromium,
   achaExecutavel,
   abrirSeletorDeAnexo,
+  esperarComposer,
   conferirUploadComoTexto,
   caminhoDe,
   capturarAuth,
@@ -540,6 +541,14 @@ async function passagemAnexoSemTexto(browser) {
       return;
     }
 
+    // O composer da tela inicial com o modelo escolhido ANTES do clique. O
+    // `nav-user` que `entrar` espera aparece antes de /api/endpoints responder,
+    // e um "novo chat" clicado nessa janela montava a conversa sem endpoint
+    // (#625: gate pós-deploy com servidor frio, 30/11 — 'Select a model' e sem
+    // #prompt-textarea, para sempre). O cliente corrige isso; esta espera faz a
+    // passagem medir o anexo, não a corrida, também contra imagens anteriores
+    // à correção. Não afrouxa nada: o composer tem de montar de qualquer jeito.
+    await esperarComposer(page, TIMEOUT_MS, 'a tela inicial após o login');
     await page.click('[data-testid="new-chat-button"]');
 
     // Legado, unificado ou unificado com SharePoint: o lib escolhe o caminho
