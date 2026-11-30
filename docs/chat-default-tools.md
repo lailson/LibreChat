@@ -40,8 +40,9 @@ Regras:
   prazo recomeça. Expirada, a conversa volta ao padrão do spec.
 - **Rascunho de conversa nova:** desligar antes da primeira mensagem sobrevive a
   recarregar a página e a trocar de spec (`LAST_CALCULATOR_TOGGLE_new`). Quando
-  a primeira mensagem sai, a escolha passa para a conversa criada e o rascunho
-  é limpo, então a próxima conversa nova começa no padrão do spec.
+  a primeira mensagem sai (com ou sem spec), a escolha passa para a conversa
+  criada e o rascunho é limpo, então a próxima conversa nova começa no padrão
+  do spec.
 - Agentes persistidos não mudam: neles a calculadora continua sendo escolhida
   no painel do agente.
 - **Ligar o padrão alcança também conversas já abertas**, desde que o usuário
@@ -53,8 +54,10 @@ Regras:
   a ferramenta se o usuário marcar (ferramenta interna, sem credencial nem
   custo externo).
 - **Conversa com modelo adicional** (comparação lado a lado): o modelo
-  adicional decide a calculadora pelo próprio spec e pela própria escolha,
-  mesmo quando herda as demais ferramentas da conversa principal.
+  adicional decide a calculadora pelo selo da conversa (o `ephemeralAgent` da
+  requisição; o cliente não manda toggle próprio do adicional) e, sem escolha
+  no selo, pelo padrão do **próprio** spec — nunca herda a calculadora da
+  conversa principal. Selo desligado vale também para o adicional.
 
 ### Como mudar o padrão
 

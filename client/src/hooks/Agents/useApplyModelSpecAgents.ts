@@ -81,6 +81,14 @@ export function useApplyAgentTemplate() {
       specName?: string | null;
       startupConfig?: TStartupConfig;
     }) => {
+      /** The draft's calculator choice now belongs to the created conversation; clear it,
+       *  with or without a spec, so the next new chat starts from its spec default. */
+      if ((sourceId || Constants.NEW_CONVO) === Constants.NEW_CONVO) {
+        localStorage.removeItem(
+          `${LocalStorageKeys.LAST_CALCULATOR_TOGGLE_}${Constants.NEW_CONVO}`,
+        );
+      }
+
       if (!specName) {
         applyAgentTemplate(targetId, sourceId, ephemeralAgent);
         return;
@@ -108,14 +116,6 @@ export function useApplyAgentTemplate() {
       };
 
       mergedAgent.mcp = [...new Set(mergedAgent.mcp)];
-
-      /** The draft's calculator choice now belongs to the created conversation; clear it so
-       *  the next new chat starts from the spec default instead of inheriting it. */
-      if ((sourceId || Constants.NEW_CONVO) === Constants.NEW_CONVO) {
-        localStorage.removeItem(
-          `${LocalStorageKeys.LAST_CALCULATOR_TOGGLE_}${Constants.NEW_CONVO}`,
-        );
-      }
 
       applyAgentTemplate(targetId, sourceId, mergedAgent);
     },

@@ -8,7 +8,13 @@ import {
   appendAgentIdSuffix,
   encodeEphemeralAgentId,
 } from 'librechat-data-provider';
-import type { Agent, AgentToolOptions, TConversation, TModelSpec } from 'librechat-data-provider';
+import type {
+  Agent,
+  TModelSpec,
+  TConversation,
+  TEphemeralAgent,
+  AgentToolOptions,
+} from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { ParsedServerConfig } from '~/mcp/types';
 import type { ResidencyTurn } from '../residency';
@@ -77,7 +83,12 @@ export interface LoadAddedAgentDeps {
 }
 
 interface LoadAddedAgentParams {
-  req: { user?: { id?: string; role?: string }; config?: AppConfig };
+  req: {
+    user?: { id?: string; role?: string };
+    config?: AppConfig;
+    /** The chat's tool toggles travel here, not on the added conversation. */
+    body?: { ephemeralAgent?: Pick<TEphemeralAgent, 'calculator'> | null };
+  };
   conversation: TConversation | null;
   primaryAgent?: Agent | null;
   residencyTurn?: ResidencyTurn;
@@ -165,6 +176,9 @@ export async function loadAddedAgent(
         describe_intent?: boolean;
       }
     | undefined;
+  /** The client sends the added conversation without its own toggles, so the chat's
+   *  calculator toggle comes from the request, with the added spec as the default. */
+  const calculatorToggle = req.body?.ephemeralAgent;
 
   const primaryIsEphemeral = primaryAgent && isEphemeralAgentId(primaryAgent.id);
   if (primaryIsEphemeral && Array.isArray(primaryAgent.tools)) {
@@ -199,7 +213,7 @@ export async function loadAddedAgent(
       /** The calculator is decided by this chat's own toggle and spec, not the primary's. */
       tools: [
         ...primaryAgent.tools.filter((tool) => tool !== CALCULATOR_TOOL_NAME),
-        ...(wantsCalculator(ephemeralAgent, modelSpec) ? [CALCULATOR_TOOL_NAME] : []),
+        ...(wantsCalculator(calculatorToggle, modelSpec) ? [CALCULATOR_TOOL_NAME] : []),
       ],
     };
     applyModelSpecSkills(result, modelSpec);
@@ -254,7 +268,7 @@ export async function loadAddedAgent(
   if (ephemeralAgent?.web_search === true || modelSpec?.webSearch === true) {
     tools.push(Tools.web_search);
   }
-  if (wantsCalculator(ephemeralAgent, modelSpec)) {
+  if (wantsCalculator(calculatorToggle, modelSpec)) {
     tools.push(CALCULATOR_TOOL_NAME);
   }
   if (ephemeralAgent?.memory === true || modelSpec?.memory === true) {

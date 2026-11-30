@@ -204,4 +204,58 @@ describe('useApplyAgentTemplate', () => {
     expect(result.current.ephemeralAgent?.calculator).toBe(false);
     expect(localStorage.getItem(draftKey)).toBeNull();
   });
+
+  it.each([
+    ['without a spec', undefined],
+    ['with a spec that no longer resolves', 'removed-spec'],
+  ])("clears the draft's calculator choice when it is sent %s", (_label, specName) => {
+    const draftKey = `${LocalStorageKeys.LAST_CALCULATOR_TOGGLE_}${NEW_CONVO}`;
+    const spec = { ...createModelSpec('calc-spec'), calculator: true } as TModelSpec;
+    const startupConfig = createStartupConfig([spec]);
+    /** The user turned the calculator off in a spec draft, then moved to a model without one. */
+    localStorage.setItem(draftKey, JSON.stringify(false));
+    const sent = renderHook(() => useTemplateHarness('convo-sent'), { wrapper: Wrapper });
+
+    act(() => {
+      sent.result.current.applyAgentTemplateWithSpec({
+        targetId: 'convo-sent',
+        sourceId: NEW_CONVO,
+        ephemeralAgent: {},
+        specName,
+        startupConfig,
+      });
+    });
+
+    expect(localStorage.getItem(draftKey)).toBeNull();
+
+    /** The next new chat on the calculator spec starts from the spec default. */
+    const next = renderHook(() => useHarness(NEW_CONVO), { wrapper: Wrapper });
+    act(() => {
+      next.result.current.applyModelSpecEffects({
+        convoId: NEW_CONVO,
+        specName: 'calc-spec',
+        startupConfig,
+      });
+    });
+
+    expect(next.result.current.ephemeralAgent).not.toHaveProperty('calculator');
+  });
+
+  it("keeps the draft's calculator choice when an existing conversation is resent", () => {
+    const draftKey = `${LocalStorageKeys.LAST_CALCULATOR_TOGGLE_}${NEW_CONVO}`;
+    localStorage.setItem(draftKey, JSON.stringify(false));
+    const { result } = renderHook(() => useTemplateHarness('convo-b'), { wrapper: Wrapper });
+
+    act(() => {
+      result.current.applyAgentTemplateWithSpec({
+        targetId: 'convo-b',
+        sourceId: 'convo-a',
+        ephemeralAgent: {},
+        startupConfig: specsConfig(),
+      });
+    });
+
+    expect(localStorage.getItem(draftKey)).toBe(JSON.stringify(false));
+    localStorage.removeItem(draftKey);
+  });
 });

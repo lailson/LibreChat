@@ -1170,6 +1170,8 @@ describe('loadAgent', () => {
         {
           req: {
             user: { id: 'user123' },
+            /** The real payload: the toggle travels only on the request's ephemeralAgent. */
+            body: ephemeralAgent ? { ephemeralAgent } : {},
             config: {
               config: {},
               fileStrategy: FileSources.local,
@@ -1190,7 +1192,6 @@ describe('loadAgent', () => {
             endpoint: 'openai',
             model: 'gpt-4',
             spec: 'added-calc',
-            ephemeralAgent,
           } as unknown as TConversation,
           primaryAgent: primaryTools
             ? ({
@@ -1234,6 +1235,14 @@ describe('loadAgent', () => {
     test('equips the calculator from its own spec when the ephemeral primary has none', async () => {
       const result = await loadAddedWithCalculator({
         specCalculator: true,
+        primaryTools: ['web_search'],
+      });
+      expect(result?.tools).toEqual(['web_search', 'calculator']);
+    });
+
+    test("equips the calculator from the request's toggle when its own spec leaves it off", async () => {
+      const result = await loadAddedWithCalculator({
+        ephemeralAgent: { calculator: true },
         primaryTools: ['web_search'],
       });
       expect(result?.tools).toEqual(['web_search', 'calculator']);
