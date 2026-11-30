@@ -7,8 +7,7 @@
         "Os arquivos de um agente aparecem com o nome para quem pode editá-lo ou administra agentes, em vez de \"Document\", e essas pessoas também conseguem desvinculá-los."
       ],
       "correcoes": [
-        "Nos modelos Gemini 4, o raciocínio \"mínimo\" deixa de ser oferecido, porque o Google o recusa; conversas e agentes que já o usavam passam a usar o nível baixo, sem erro.",
-        "O DeepSeek V4 Pro volta a ficar disponível."
+        "Nos modelos Gemini 4, o raciocínio \"mínimo\" deixa de ser oferecido, porque o Google o recusa; conversas e agentes que já o usavam passam a usar o nível baixo, sem erro."
       ]
     },
     {
