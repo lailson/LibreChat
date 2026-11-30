@@ -35,7 +35,13 @@ jest.mock('~/server/middleware', () => ({
   configMiddleware: (req, res, next) => next(),
 }));
 
-const { createMemory, getUserMemories, setMemory, setMemoryById } = require('~/models');
+const {
+  createMemory,
+  setMemory,
+  setMemoryById,
+  getUserMemories,
+  toggleUserMemories,
+} = require('~/models');
 
 describe('memories routes', () => {
   let app;
@@ -209,6 +215,50 @@ describe('memories routes', () => {
       expect(JSON.stringify(response.body)).not.toContain(body.value);
       expect(setMemory).not.toHaveBeenCalled();
       expect(createMemory).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('PATCH /preferences', () => {
+    it('updates the memory whose key is "preferences" when the body carries a value', async () => {
+      getUserMemories
+        .mockResolvedValueOnce([{ key: 'preferences', value: 'old value', tokenCount: 5 }])
+        .mockResolvedValueOnce([{ key: 'preferences', value: 'updated value', tokenCount: 5 }]);
+      setMemory.mockResolvedValue({ ok: true });
+
+      const response = await request(app)
+        .patch('/api/memories/preferences')
+        .send({ key: 'preferences', value: 'updated value' });
+
+      expect(response.status).toBe(200);
+      expect(response.body.updated).toBe(true);
+      expect(setMemory).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'user-1', key: 'preferences', value: 'updated value' }),
+      );
+      expect(toggleUserMemories).not.toHaveBeenCalled();
+    });
+
+    it('still toggles memory usage when the body carries a boolean "memories"', async () => {
+      toggleUserMemories.mockResolvedValue({ personalization: { memories: false } });
+
+      const response = await request(app)
+        .patch('/api/memories/preferences')
+        .send({ memories: false });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ updated: true, preferences: { memories: false } });
+      expect(toggleUserMemories).toHaveBeenCalledWith('user-1', false);
+      expect(setMemory).not.toHaveBeenCalled();
+    });
+
+    it('keeps rejecting a toggle body without a boolean "memories"', async () => {
+      const response = await request(app)
+        .patch('/api/memories/preferences')
+        .send({ memories: 'no' });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toBe('memories must be a boolean value.');
+      expect(toggleUserMemories).not.toHaveBeenCalled();
+      expect(setMemory).not.toHaveBeenCalled();
     });
   });
 
