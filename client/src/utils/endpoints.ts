@@ -333,6 +333,18 @@ export function getModelSpec({
   return startupConfig.modelSpecs?.list?.find((spec) => spec.name === specName);
 }
 
+function readStoredToggle(storageKey: string): unknown {
+  const raw = getTimestampedValue(storageKey);
+  if (raw === null) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
 export function applyModelSpecEphemeralAgent({
   convoId,
   modelSpec,
@@ -351,10 +363,18 @@ export function applyModelSpecEphemeralAgent({
     web_search: modelSpec.webSearch ?? false,
     file_search: modelSpec.fileSearch ?? false,
     execute_code: modelSpec.executeCode ?? false,
-    calculator: modelSpec.calculator ?? false,
     memory: modelSpec.memory ?? false,
     artifacts: modelSpec.artifacts === true ? 'default' : modelSpec.artifacts || '',
   };
+
+  /** `calculator` holds only the user's explicit choice: the spec default is resolved where
+   *  it is read (`wantsCalculator` on the server, `defaultValue` of the badge toggle), so a
+   *  default written here would be persisted and later read back as the user's opt-out.
+   *  A new conversation keeps its draft choice so reloading or switching specs cannot undo it. */
+  const calculatorChoice = readStoredToggle(`${LocalStorageKeys.LAST_CALCULATOR_TOGGLE_}${key}`);
+  if (typeof calculatorChoice === 'boolean') {
+    agent.calculator = calculatorChoice;
+  }
 
   // For existing conversations, layer per-conversation localStorage overrides
   // on top of spec defaults so user modifications persist across navigation.
@@ -366,7 +386,6 @@ export function applyModelSpecEphemeralAgent({
       ['file_search', LocalStorageKeys.LAST_FILE_SEARCH_TOGGLE_],
       ['artifacts', LocalStorageKeys.LAST_ARTIFACTS_TOGGLE_],
       ['memory', LocalStorageKeys.LAST_MEMORY_TOGGLE_],
-      ['calculator', LocalStorageKeys.LAST_CALCULATOR_TOGGLE_],
     ];
 
     for (const [toolKey, storagePrefix] of toolStorageMap) {

@@ -196,7 +196,11 @@ export async function loadAddedAgent(
       provider: endpoint,
       model_parameters: {},
       model,
-      tools: [...primaryAgent.tools],
+      /** The calculator is decided by this chat's own toggle and spec, not the primary's. */
+      tools: [
+        ...primaryAgent.tools.filter((tool) => tool !== CALCULATOR_TOOL_NAME),
+        ...(wantsCalculator(ephemeralAgent, modelSpec) ? [CALCULATOR_TOOL_NAME] : []),
+      ],
     };
     applyModelSpecSkills(result, modelSpec);
     applyModelSpecSubagents(result, modelSpec);

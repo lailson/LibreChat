@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { Constants } from 'librechat-data-provider';
+import { Constants, LocalStorageKeys } from 'librechat-data-provider';
 import type { TStartupConfig, TSubmission } from 'librechat-data-provider';
 import { useUpdateEphemeralAgent, useApplyNewAgentTemplate } from '~/store/agents';
 import { getModelSpec, applyModelSpecEphemeralAgent } from '~/utils';
@@ -102,13 +102,20 @@ export function useApplyAgentTemplate() {
         web_search: ephemeralAgent?.web_search ?? modelSpec.webSearch ?? false,
         file_search: ephemeralAgent?.file_search ?? modelSpec.fileSearch ?? false,
         execute_code: ephemeralAgent?.execute_code ?? modelSpec.executeCode ?? false,
-        calculator: ephemeralAgent?.calculator ?? modelSpec.calculator ?? false,
         artifacts:
           ephemeralAgent?.artifacts ??
           (modelSpec.artifacts === true ? 'default' : modelSpec.artifacts || ''),
       };
 
       mergedAgent.mcp = [...new Set(mergedAgent.mcp)];
+
+      /** The draft's calculator choice now belongs to the created conversation; clear it so
+       *  the next new chat starts from the spec default instead of inheriting it. */
+      if ((sourceId || Constants.NEW_CONVO) === Constants.NEW_CONVO) {
+        localStorage.removeItem(
+          `${LocalStorageKeys.LAST_CALCULATOR_TOGGLE_}${Constants.NEW_CONVO}`,
+        );
+      }
 
       applyAgentTemplate(targetId, sourceId, mergedAgent);
     },

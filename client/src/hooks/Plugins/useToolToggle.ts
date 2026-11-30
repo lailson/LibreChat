@@ -17,6 +17,9 @@ interface UseToolToggleOptions {
   toolKey: string;
   localStorageKey: LocalStorageKeys;
   isAuthenticated?: boolean;
+  /** Shown while the conversation has no explicit value; never persisted, so a later
+   *  change to the default reaches the conversation (e.g. the active spec's calculator). */
+  defaultValue?: ToolValue;
   setIsDialogOpen?: (open: boolean) => void;
   /** Options for auth verification */
   authConfig?: {
@@ -31,6 +34,7 @@ export function useToolToggle({
   toolKey: _toolKey,
   localStorageKey,
   isAuthenticated: externalIsAuthenticated,
+  defaultValue = false,
   setIsDialogOpen,
   authConfig,
 }: UseToolToggleOptions) {
@@ -57,8 +61,8 @@ export function useToolToggle({
 
   // The actual current value comes from ephemeralAgent
   const toolValue = useMemo(() => {
-    return ephemeralAgent?.[toolKey] ?? false;
-  }, [ephemeralAgent, toolKey]);
+    return ephemeralAgent?.[toolKey] ?? defaultValue;
+  }, [ephemeralAgent, toolKey, defaultValue]);
 
   const isToolEnabled = useMemo(() => {
     // For backward compatibility, treat truthy string values as enabled

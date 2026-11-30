@@ -5,9 +5,11 @@ import Calculator from '../Calculator';
 const mockDebouncedChange = jest.fn();
 let mockToggleState: boolean;
 let mockIsPinned: boolean;
+let mockCapabilities: string[] | undefined;
 
 jest.mock('~/Providers', () => ({
   useBadgeRowContext: () => ({
+    agentsConfig: mockCapabilities ? { capabilities: mockCapabilities } : undefined,
     calculator: {
       toggleState: mockToggleState,
       debouncedChange: mockDebouncedChange,
@@ -40,6 +42,7 @@ describe('Calculator composer toggle', () => {
   beforeEach(() => {
     mockToggleState = false;
     mockIsPinned = false;
+    mockCapabilities = undefined;
     mockDebouncedChange.mockClear();
   });
 
@@ -67,5 +70,20 @@ describe('Calculator composer toggle', () => {
     mockIsPinned = true;
     render(<Calculator />);
     expect(screen.getByTestId('calculator-toggle')).toHaveAttribute('data-checked', 'false');
+  });
+
+  it("hides the badge when the agents endpoint lacks the 'tools' capability", () => {
+    mockToggleState = true;
+    mockIsPinned = true;
+    mockCapabilities = ['memory', 'web_search'];
+    render(<Calculator />);
+    expect(screen.queryByTestId('calculator-toggle')).toBeNull();
+  });
+
+  it("shows the badge when the agents endpoint has the 'tools' capability", () => {
+    mockToggleState = true;
+    mockCapabilities = ['tools'];
+    render(<Calculator />);
+    expect(screen.getByTestId('calculator-toggle')).toBeInTheDocument();
   });
 });

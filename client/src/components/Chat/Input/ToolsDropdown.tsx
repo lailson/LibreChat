@@ -49,6 +49,7 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
 
   const {
     codeEnabled,
+    toolsEnabled,
     memoryEnabled,
     webSearchEnabled,
     artifactsEnabled,
@@ -294,35 +295,38 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
     });
   }
 
-  dropdownItems.push({
-    onClick: handleCalculatorToggle,
-    hideOnClick: false,
-    render: (props) => (
-      <div {...props} data-testid="tools-menu-calculator">
-        <div className="flex items-center gap-2">
-          <Calculator className="icon-md" aria-hidden="true" />
-          <span>{localize('com_ui_calculator')}</span>
-        </div>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setIsCalculatorPinned?.(!isCalculatorPinned);
-          }}
-          className={cn(
-            'rounded p-1 transition-all duration-200',
-            'hover:bg-surface-secondary hover:shadow-sm',
-            !isCalculatorPinned && 'text-text-secondary hover:text-text-primary',
-          )}
-          aria-label={isCalculatorPinned ? localize('com_ui_unpin') : localize('com_ui_pin')}
-        >
-          <div className="h-4 w-4">
-            <PinIcon unpin={isCalculatorPinned} />
+  /** The server drops built-in tools without the `tools` capability (ToolService). */
+  if (toolsEnabled) {
+    dropdownItems.push({
+      onClick: handleCalculatorToggle,
+      hideOnClick: false,
+      render: (props) => (
+        <div {...props} data-testid="tools-menu-calculator">
+          <div className="flex items-center gap-2">
+            <Calculator className="icon-md" aria-hidden="true" />
+            <span>{localize('com_ui_calculator')}</span>
           </div>
-        </button>
-      </div>
-    ),
-  });
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsCalculatorPinned?.(!isCalculatorPinned);
+            }}
+            className={cn(
+              'rounded p-1 transition-all duration-200',
+              'hover:bg-surface-secondary hover:shadow-sm',
+              !isCalculatorPinned && 'text-text-secondary hover:text-text-primary',
+            )}
+            aria-label={isCalculatorPinned ? localize('com_ui_unpin') : localize('com_ui_pin')}
+          >
+            <div className="h-4 w-4">
+              <PinIcon unpin={isCalculatorPinned} />
+            </div>
+          </button>
+        </div>
+      ),
+    });
+  }
 
   if (showMemory) {
     dropdownItems.push({

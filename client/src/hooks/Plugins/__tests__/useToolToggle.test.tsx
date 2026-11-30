@@ -373,4 +373,39 @@ describe('useToolToggle', () => {
       );
     });
   });
+
+  // ─── Resolved default (calculator) ────────────────────────────────
+
+  describe('defaultValue: a resolved default that is shown but never stored', () => {
+    const conversationId = 'convo-default';
+    const convoKey = `${LocalStorageKeys.LAST_CALCULATOR_TOGGLE_}${conversationId}`;
+    const renderCalculator = (defaultValue: boolean) =>
+      renderHook(
+        () =>
+          useToolToggle({
+            conversationId,
+            toolKey: 'calculator',
+            localStorageKey: LocalStorageKeys.LAST_CALCULATOR_TOGGLE_,
+            isAuthenticated: true,
+            defaultValue,
+          }),
+        { wrapper: Wrapper },
+      );
+
+    it('shows the default while the chat has no explicit choice, without persisting it', () => {
+      const { result } = renderCalculator(true);
+      expect(result.current.toggleState).toBe(true);
+      expect(result.current.isToolEnabled).toBe(true);
+      expect(localStorage.getItem(convoKey)).toBeNull();
+    });
+
+    it("persists the user's opt-out over the default", () => {
+      const { result } = renderCalculator(true);
+      act(() => {
+        result.current.handleChange({ value: false });
+      });
+      expect(result.current.toggleState).toBe(false);
+      expect(localStorage.getItem(convoKey)).toBe(JSON.stringify(false));
+    });
+  });
 });

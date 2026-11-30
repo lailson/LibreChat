@@ -283,6 +283,15 @@ export default function BadgeRowProvider({
     isAuthenticated: true,
   });
 
+  /** The active spec's calculator default, resolved here rather than stored in the
+   *  ephemeral agent, so switching specs inside a conversation follows the new spec. */
+  const specCalculatorDefault = useMemo(
+    () =>
+      specName != null &&
+      startupConfig?.modelSpecs?.list?.find((spec) => spec.name === specName)?.calculator === true,
+    [specName, startupConfig?.modelSpecs?.list],
+  );
+
   /** Calculator hook - built-in tool with no auth, on by default where a spec says so */
   const calculator = useToolToggle({
     conversationId,
@@ -290,6 +299,7 @@ export default function BadgeRowProvider({
     toolKey: 'calculator',
     localStorageKey: LocalStorageKeys.LAST_CALCULATOR_TOGGLE_,
     isAuthenticated: true,
+    defaultValue: specCalculatorDefault,
   });
 
   const mcpServerManager = useMCPServerManager({

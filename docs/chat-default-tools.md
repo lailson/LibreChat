@@ -26,17 +26,35 @@ Regras:
   ferramentas mandam `ephemeralAgent.calculator: false`, e essa escolha vence o
   padrão do spec (`packages/api/src/agents/calculator.ts`). É diferente das
   outras flags (`executeCode`, `webSearch`…), em que o spec força a ferramenta.
-- A escolha do usuário fica por conversa (`LAST_CALCULATOR_TOGGLE_<convo>`), e o
-  pin do selo em `LAST_CALCULATOR_TOGGLE_pinned`.
+- **Só a escolha do usuário é gravada; o padrão do spec nunca.** O cliente
+  resolve "escolha do usuário, senão padrão do spec ativo" na hora de mostrar o
+  selo, e o servidor resolve igual na hora de montar o agente. Por isso trocar
+  de spec dentro da mesma conversa segue o spec novo (com → sem desliga, sem →
+  com liga), a menos que o usuário tenha marcado ou desmarcado a calculadora
+  naquela conversa — aí vale a escolha dele, em qualquer spec.
+- **O opt-out é por navegador.** A escolha fica no `localStorage`, por conversa
+  (`LAST_CALCULATOR_TOGGLE_<convo>`); outro navegador ou aparelho não a vê e
+  usa o padrão do spec. O pin do selo fica em `LAST_CALCULATOR_TOGGLE_pinned`.
+- **A escolha expira 2 dias depois da última visita à conversa**, não 2 dias
+  depois do clique: cada vez que a conversa é aberta o valor é regravado e o
+  prazo recomeça. Expirada, a conversa volta ao padrão do spec.
+- **Rascunho de conversa nova:** desligar antes da primeira mensagem sobrevive a
+  recarregar a página e a trocar de spec (`LAST_CALCULATOR_TOGGLE_new`). Quando
+  a primeira mensagem sai, a escolha passa para a conversa criada e o rascunho
+  é limpo, então a próxima conversa nova começa no padrão do spec.
 - Agentes persistidos não mudam: neles a calculadora continua sendo escolhida
   no painel do agente.
-- **Ligar o padrão alcança conversas novas.** Numa conversa já aberta, vale o
-  último estado salvo no navegador (expira em 2 dias), então ela pode seguir
-  sem calculadora até lá.
-- **O item "Calculadora" aparece no menu de ferramentas de todo tenant** numa
-  imagem com este campo, mesmo com o padrão desligado. Ele só equipa a
-  ferramenta se o usuário marcar (ferramenta interna, sem credencial nem custo
-  externo).
+- **Ligar o padrão alcança também conversas já abertas**, desde que o usuário
+  não tenha escolhido nelas.
+- **O item "Calculadora" aparece no menu de ferramentas de todo tenant** com a
+  capability `tools` no endpoint de agentes (`endpoints.agents.capabilities`;
+  está no padrão), mesmo com o padrão do spec desligado. Sem `tools`, item e
+  selo somem, porque o servidor descarta a ferramenta nesse caso. Ele só equipa
+  a ferramenta se o usuário marcar (ferramenta interna, sem credencial nem
+  custo externo).
+- **Conversa com modelo adicional** (comparação lado a lado): o modelo
+  adicional decide a calculadora pelo próprio spec e pela própria escolha,
+  mesmo quando herda as demais ferramentas da conversa principal.
 
 ### Como mudar o padrão
 
@@ -44,6 +62,19 @@ Configuração vem do inventário: o `labschat-ansible` monta `modelSpecs` a
 partir do catálogo, então o padrão se liga ali (por spec no catálogo ou em
 todos os specs no `assemble-catalog.yml`). **Só depois que o tenant estiver
 numa imagem com este campo** — imagem anterior descarta o campo em silêncio.
+
+**Ligar em todos os specs manda `tools` em toda mensagem.** Com a calculadora
+equipada, cada requisição ao provedor leva a definição da ferramenta (alguns
+tokens a mais de entrada por mensagem) e passa a exigir tool calling do
+modelo. **Modelo sem tool calling quebra:** o provedor recusa a requisição e o
+usuário vê erro em vez de resposta. Antes de ligar em lote:
+
+- ligue só nos specs cujo modelo suporta tool calling (confira na página do
+  modelo no provedor/OpenRouter o suporte a `tools`);
+- teste num tenant de homologação: abra uma conversa nova em cada spec ligado,
+  pergunte uma conta ("quanto é 1234 × 5678?") e confira que a resposta mostra
+  a chamada da calculadora, sem erro do provedor;
+- spec cujo modelo não suporta: deixe `calculator` ausente (ou `false`).
 
 ## Executor de código
 

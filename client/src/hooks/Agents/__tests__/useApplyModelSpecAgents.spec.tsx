@@ -1,10 +1,10 @@
 import React from 'react';
 import { RecoilRoot, useRecoilValue } from 'recoil';
 import { renderHook, act } from '@testing-library/react';
-import { Constants, EModelEndpoint } from 'librechat-data-provider';
+import { Constants, EModelEndpoint, LocalStorageKeys } from 'librechat-data-provider';
 import type { TEphemeralAgent, TStartupConfig, TModelSpec } from 'librechat-data-provider';
-import { ephemeralAgentByConvoId, useUpdateEphemeralAgent } from '~/store/agents';
 import { useApplyModelSpecEffects, useApplyAgentTemplate } from '../useApplyModelSpecAgents';
+import { ephemeralAgentByConvoId, useUpdateEphemeralAgent } from '~/store/agents';
 
 const NEW_CONVO = Constants.NEW_CONVO as string;
 
@@ -153,7 +153,7 @@ describe('useApplyAgentTemplate', () => {
     return { applyAgentTemplateWithSpec, ephemeralAgent };
   };
 
-  it('carries the spec calculator default into the new chat when the source sets none', () => {
+  it('does not freeze the spec calculator default into the conversation', () => {
     const spec = { ...createModelSpec('calc-spec'), calculator: true } as TModelSpec;
     const { result } = renderHook(() => useTemplateHarness(NEW_CONVO), { wrapper: Wrapper });
 
@@ -166,7 +166,7 @@ describe('useApplyAgentTemplate', () => {
       });
     });
 
-    expect(result.current.ephemeralAgent?.calculator).toBe(true);
+    expect(result.current.ephemeralAgent).not.toHaveProperty('calculator');
   });
 
   it("keeps the source chat's calculator opt-out over the spec default", () => {
@@ -183,5 +183,25 @@ describe('useApplyAgentTemplate', () => {
     });
 
     expect(result.current.ephemeralAgent?.calculator).toBe(false);
+  });
+
+  it("clears the draft's calculator choice once the draft becomes a conversation", () => {
+    const draftKey = `${LocalStorageKeys.LAST_CALCULATOR_TOGGLE_}${NEW_CONVO}`;
+    localStorage.setItem(draftKey, JSON.stringify(false));
+    const spec = { ...createModelSpec('calc-spec'), calculator: true } as TModelSpec;
+    const { result } = renderHook(() => useTemplateHarness('convo-sent'), { wrapper: Wrapper });
+
+    act(() => {
+      result.current.applyAgentTemplateWithSpec({
+        targetId: 'convo-sent',
+        sourceId: NEW_CONVO,
+        ephemeralAgent: { calculator: false } as TEphemeralAgent,
+        specName: 'calc-spec',
+        startupConfig: createStartupConfig([spec]),
+      });
+    });
+
+    expect(result.current.ephemeralAgent?.calculator).toBe(false);
+    expect(localStorage.getItem(draftKey)).toBeNull();
   });
 });

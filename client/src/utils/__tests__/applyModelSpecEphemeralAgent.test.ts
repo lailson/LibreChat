@@ -64,7 +64,6 @@ describe('applyModelSpecEphemeralAgent', () => {
         execute_code: true,
         web_search: false,
         file_search: true,
-        calculator: false,
         memory: false,
         artifacts: 'default',
       });
@@ -115,13 +114,13 @@ describe('applyModelSpecEphemeralAgent', () => {
       expect((updateEphemeralAgent.mock.calls[0][1] as TEphemeralAgent).memory).toBe(false);
     });
 
-    it('should turn the calculator on by default only when the spec asks for it', () => {
+    it('leaves the calculator unset so the spec default is resolved, never stored', () => {
       applyModelSpecEphemeralAgent({
         convoId: null,
         modelSpec: createModelSpec({ calculator: true }),
         updateEphemeralAgent,
       });
-      expect((updateEphemeralAgent.mock.calls[0][1] as TEphemeralAgent).calculator).toBe(true);
+      expect(updateEphemeralAgent.mock.calls[0][1]).not.toHaveProperty('calculator');
 
       updateEphemeralAgent.mockClear();
 
@@ -130,6 +129,18 @@ describe('applyModelSpecEphemeralAgent', () => {
         modelSpec: createModelSpec(),
         updateEphemeralAgent,
       });
+      expect(updateEphemeralAgent.mock.calls[0][1]).not.toHaveProperty('calculator');
+    });
+
+    it("keeps the draft's calculator opt-out when the spec is reapplied", () => {
+      writeToolToggle(LocalStorageKeys.LAST_CALCULATOR_TOGGLE_, Constants.NEW_CONVO, false);
+
+      applyModelSpecEphemeralAgent({
+        convoId: null,
+        modelSpec: createModelSpec({ name: 'other-calc-spec', calculator: true }),
+        updateEphemeralAgent,
+      });
+
       expect((updateEphemeralAgent.mock.calls[0][1] as TEphemeralAgent).calculator).toBe(false);
     });
 
@@ -271,7 +282,6 @@ describe('applyModelSpecEphemeralAgent', () => {
         execute_code: true,
         web_search: false,
         file_search: true,
-        calculator: false,
         memory: false,
         artifacts: 'default',
       });
@@ -291,6 +301,42 @@ describe('applyModelSpecEphemeralAgent', () => {
       const agent = updateEphemeralAgent.mock.calls[0][1] as TEphemeralAgent;
       // Expired override should be ignored — spec value wins
       expect(agent.execute_code).toBe(true);
+    });
+  });
+
+  // ─── Calculator: spec switches inside one conversation ─────────────
+
+  describe('calculator follows the active spec unless the user chose', () => {
+    const convoId = 'convo-calc';
+    const withCalc = createModelSpec({ name: 'with-calc', calculator: true });
+    const withoutCalc = createModelSpec({ name: 'without-calc' });
+
+    /** Applies a spec, then persists the result the way useToolToggle's sync effect does
+     *  (only defined values) and returns the calculator state the chat would use. */
+    const applyAndSync = (modelSpec: TModelSpec): boolean => {
+      updateEphemeralAgent.mockClear();
+      applyModelSpecEphemeralAgent({ convoId, modelSpec, updateEphemeralAgent });
+      const agent = updateEphemeralAgent.mock.calls[0][1] as TEphemeralAgent;
+      if (agent.calculator !== undefined) {
+        writeToolToggle(LocalStorageKeys.LAST_CALCULATOR_TOGGLE_, convoId, agent.calculator);
+      }
+      return (agent.calculator ?? modelSpec.calculator) === true;
+    };
+
+    it('turns on when switching from a spec without it to one with it', () => {
+      expect(applyAndSync(withoutCalc)).toBe(false);
+      expect(applyAndSync(withCalc)).toBe(true);
+    });
+
+    it('turns off when switching from a spec with it to one without it', () => {
+      expect(applyAndSync(withCalc)).toBe(true);
+      expect(applyAndSync(withoutCalc)).toBe(false);
+    });
+
+    it("keeps the user's explicit opt-out across a switch to a spec with it", () => {
+      applyAndSync(withoutCalc);
+      writeToolToggle(LocalStorageKeys.LAST_CALCULATOR_TOGGLE_, convoId, false);
+      expect(applyAndSync(withCalc)).toBe(false);
     });
   });
 
