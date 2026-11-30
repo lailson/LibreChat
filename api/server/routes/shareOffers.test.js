@@ -756,6 +756,14 @@ describe('public sharing while offers are on (task #631)', () => {
     expect(await publicEntries('a')).toBe(0);
   });
 
+  it('lets the owner unpublish, which only narrows access', async () => {
+    expect((await publish(admin)).status).toBe(200);
+    expect(await publicEntries('a')).toBe(1);
+
+    expect((await unpublish(owner)).status).toBe(200);
+    expect(await publicEntries('a')).toBe(0);
+  });
+
   it('keeps an admin of another tenant away from the resource', async () => {
     const foreignAdmin = await createUser('b', 'foreign-admin', SystemRoles.ADMIN);
     expect((await publish(foreignAdmin)).status).toBe(404);
