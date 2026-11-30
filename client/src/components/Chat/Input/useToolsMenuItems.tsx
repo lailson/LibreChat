@@ -36,6 +36,7 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
   }
   const {
     webSearch,
+    webSearchDenied,
     artifacts,
     fileSearch,
     agentsConfig,
@@ -156,7 +157,7 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
       });
     }
 
-    if (canUseWebSearch && webSearchEnabled) {
+    if (canUseWebSearch && webSearchEnabled && !webSearchDenied) {
       items.push({
         onClick: handleWebSearchToggle,
         hideOnClick: false,
@@ -276,6 +277,7 @@ export default function useToolsMenuItems({ enabled }: { enabled: boolean }): Me
     setIsFileSearchPinned,
     canUseWebSearch,
     webSearchEnabled,
+    webSearchDenied,
     handleWebSearchToggle,
     showWebSearchSettings,
     setIsSearchDialogOpen,

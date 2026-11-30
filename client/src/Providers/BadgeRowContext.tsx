@@ -20,6 +20,9 @@ export interface BadgeRowContextType {
   memory: ReturnType<typeof useToolToggle>;
   calculator: ReturnType<typeof useToolToggle>;
   webSearch: ReturnType<typeof useToolToggle>;
+  /** The active spec refuses LibreChat's search tool (`webSearch: false`): its model
+   *  searches by itself, and the server drops the tool whatever the toggle says. */
+  webSearchDenied: boolean;
   artifacts: ReturnType<typeof useToolToggle>;
   fileSearch: ReturnType<typeof useToolToggle>;
   codeInterpreter: ReturnType<typeof useToolToggle>;
@@ -292,6 +295,13 @@ export default function BadgeRowProvider({
     [specName, startupConfig?.modelSpecs?.list],
   );
 
+  const webSearchDenied = useMemo(
+    () =>
+      specName != null &&
+      startupConfig?.modelSpecs?.list?.find((spec) => spec.name === specName)?.webSearch === false,
+    [specName, startupConfig?.modelSpecs?.list],
+  );
+
   /** Calculator hook - built-in tool with no auth, on by default where a spec says so */
   const calculator = useToolToggle({
     conversationId,
@@ -314,6 +324,7 @@ export default function BadgeRowProvider({
     skills,
     memory,
     webSearch,
+    webSearchDenied,
     calculator,
     artifacts,
     fileSearch,

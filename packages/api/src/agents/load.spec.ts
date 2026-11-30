@@ -100,3 +100,37 @@ describe('loadEphemeralAgent → resolveSender parity', () => {
     expect(sender).toBe(parseEphemeralAgentId(agent?.id ?? '')?.sender);
   });
 });
+
+describe('loadEphemeralAgent → web_search and the spec', () => {
+  const reqWith = (spec: Record<string, unknown>, webSearch?: boolean) =>
+    ({
+      user: { id: 'user-1' },
+      config: { modelSpecs: { list: [{ name: 'spec', label: 'Spec', ...spec }] } },
+      body: webSearch === undefined ? {} : { ephemeralAgent: { web_search: webSearch } },
+    }) as unknown as Parameters<typeof loadEphemeralAgent>[0]['req'];
+
+  const toolsFor = async (spec: Record<string, unknown>, webSearch?: boolean) =>
+    (
+      await loadEphemeralAgent(
+        {
+          req: reqWith(spec, webSearch),
+          spec: 'spec',
+          endpoint: 'my-custom-endpoint',
+          model_parameters: { model: 'm' } as never,
+        },
+        deps,
+      )
+    )?.tools ?? [];
+
+  test('the user toggle adds the tool on a spec that leaves webSearch unset', async () => {
+    expect(await toolsFor({}, true)).toContain('web_search');
+  });
+
+  test('a spec with webSearch true adds the tool without the toggle', async () => {
+    expect(await toolsFor({ webSearch: true })).toContain('web_search');
+  });
+
+  test('a spec with webSearch false refuses the tool even when the toggle asks for it', async () => {
+    expect(await toolsFor({ webSearch: false }, true)).not.toContain('web_search');
+  });
+});
