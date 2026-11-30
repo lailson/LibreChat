@@ -2440,6 +2440,8 @@ describe('createResponse controller', () => {
       expect(admission).toEqual(
         expect.objectContaining({
           agent: expect.objectContaining({ id: 'agent-123' }),
+          /** Every agent the run starts with, so admission checks each one's weekly bar. */
+          agents: [expect.objectContaining({ id: 'agent-123' })],
           messages: expect.any(Array),
         }),
       );

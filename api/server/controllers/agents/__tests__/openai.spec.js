@@ -2024,6 +2024,8 @@ describe('OpenAIChatCompletionController', () => {
         model: 'gpt-4',
         endpointTokenConfig: undefined,
         agent: expect.objectContaining({ id: 'agent-123' }),
+        /** Every agent the run starts with, so admission checks each one's weekly bar. */
+        agents: [expect.objectContaining({ id: 'agent-123' })],
         messages: expect.any(Array),
       });
       expect(mockApplyContextToAgent.mock.invocationCallOrder[0]).toBeLessThan(
