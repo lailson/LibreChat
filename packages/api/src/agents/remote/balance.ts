@@ -5,9 +5,11 @@ import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
 import type { CheckBalanceDeps } from '~/middleware/checkBalance';
 import type { ProviderEventEmitter } from '~/events/types';
 import type { EndpointTokenConfig } from '~/types/tokens';
+import type { ModelBoundAgent } from '~/balance/reach';
 import type { RecordUsageDeps } from '~/agents/usage';
 import {
   checkBalance,
+  checkReachableBars,
   weeklyChargeContext,
   InsufficientBalanceError,
   createBalanceReservations,
@@ -19,6 +21,7 @@ import {
 } from '~/agents/usage';
 import { countFormattedMessageTokens, getTokenizerEncoding } from '~/agents/client';
 import { getBalanceConfig, getTransactionsConfig } from '~/app/config';
+import { collectReachableModels } from '~/balance/reach';
 import Tokenizer from '~/utils/tokenizer';
 
 export const INSUFFICIENT_QUOTA = 'insufficient_quota' as const;
@@ -70,6 +73,11 @@ export interface AgentRunPrompt {
     additional_instructions?: unknown;
     toolDefinitions?: ReadonlyArray<ToolDefinition>;
   };
+  /**
+   * Every agent the run starts with (the primary and its handoff and chain agents); their
+   * subagents are reached through them. Each model's weekly bar is admitted with the primary's.
+   */
+  agents?: ReadonlyArray<ModelBoundAgent>;
   /** The conversation summary the run opens with, from `formatAgentMessages`. */
   summary?: { text?: unknown } | null;
   /** Formatted messages (plain or LangChain), skill primes and stored history included. */
@@ -415,30 +423,30 @@ export function createAgentRunBilling({
       if (!enabled) {
         return;
       }
+      const txData = {
+        user,
+        tokenType: 'prompt',
+        amount: promptTokens,
+        endpoint: EModelEndpoint.agents,
+        model: prompt.model,
+        endpointTokenConfig: prompt.endpointTokenConfig,
+      };
+      const deps = {
+        getMultiplier: db.getMultiplier,
+        reserveBalance: db.reserveBalance,
+        renewBalanceReservation: db.renewBalanceReservation,
+        releaseBalanceReservation: db.releaseBalanceReservation,
+        logViolation: logRefusal,
+        balanceConfig: balance ?? undefined,
+      };
       try {
-        const reservation = await reservations.track(
-          checkBalance(
-            {
-              txData: {
-                user,
-                tokenType: 'prompt',
-                amount: promptTokens,
-                endpoint: EModelEndpoint.agents,
-                model: prompt.model,
-                endpointTokenConfig: prompt.endpointTokenConfig,
-              },
-            },
-            {
-              getMultiplier: db.getMultiplier,
-              reserveBalance: db.reserveBalance,
-              renewBalanceReservation: db.renewBalanceReservation,
-              releaseBalanceReservation: db.releaseBalanceReservation,
-              logViolation: logRefusal,
-              balanceConfig: balance ?? undefined,
-            },
-          ),
-        );
+        const reservation = await reservations.track(checkBalance({ txData }, deps));
         weekly = weeklyChargeContext(balance, reservation);
+        await checkReachableBars(
+          { txData, models: collectReachableModels(prompt.agents ?? []) },
+          { ...deps, priceKey: db.getValueKey },
+          reservations,
+        );
       } catch (error) {
         if (error instanceof InsufficientBalanceError) {
           throw new AgentRunBalanceRefusal();

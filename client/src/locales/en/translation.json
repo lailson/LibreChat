@@ -3450,6 +3450,8 @@
   "com_nav_weekly_extra": "Extra credits: {{0}}",
   "com_error_weekly_general": "You have reached your weekly general limit. It resets {{0}}.",
   "com_error_weekly_premium": "You have reached your weekly limit for premium models. It resets {{0}}; other models are still available.",
+  "com_error_weekly_general_connected": "This agent calls another agent (a subagent, handoff or chain) whose model counts toward your weekly general limit, and that limit has been reached. It resets {{0}}.",
+  "com_error_weekly_premium_connected": "This agent calls another agent (a subagent, handoff or chain) that uses a premium model, and you have reached your weekly limit for premium models. It resets {{0}}; until then, choose an agent that does not use premium models.",
   "com_nav_balance_loading": "Loading balance…",
   "com_nav_balance_error": "Could not load your balance. Try again later.",
   "com_nav_weekly_extra_in_use": "Weekly limit reached; using extra credits.",

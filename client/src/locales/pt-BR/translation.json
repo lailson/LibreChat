@@ -3450,6 +3450,8 @@
   "com_nav_weekly_extra": "Saldo avulso: {{0}}",
   "com_error_weekly_general": "Você atingiu o limite semanal geral. Ele reinicia {{0}}.",
   "com_error_weekly_premium": "Você atingiu o limite semanal dos modelos premium. Ele reinicia {{0}}; os demais modelos continuam disponíveis.",
+  "com_error_weekly_general_connected": "Este agente aciona outro agente (subagente, handoff ou cadeia) cujo modelo conta no seu limite semanal geral, e esse limite foi atingido. Ele reinicia {{0}}.",
+  "com_error_weekly_premium_connected": "Este agente aciona outro agente (subagente, handoff ou cadeia) que usa um modelo premium, e você atingiu o limite semanal dos modelos premium. Ele reinicia {{0}}; até lá, escolha um agente que não use modelos premium.",
   "com_nav_balance_loading": "Carregando o saldo…",
   "com_nav_balance_error": "Não foi possível carregar seu saldo. Tente novamente mais tarde.",
   "com_nav_weekly_extra_in_use": "Limite semanal atingido; usando saldo avulso.",

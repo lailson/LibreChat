@@ -48,11 +48,17 @@ const weeklyCopy: Record<string, TranslationKeys> = {
   premium: 'com_error_weekly_premium',
 };
 
+/** The exhausted bar belongs to a subagent, handoff or chain agent, not to the chosen one. */
+const connectedWeeklyCopy: Record<string, TranslationKeys> = {
+  general: 'com_error_weekly_general_connected',
+  premium: 'com_error_weekly_premium_connected',
+};
+
 type WeeklyRefusal = { copy: TranslationKeys; resetsAt?: string; timezone?: string };
 
 /**
  * Any `weekly` object marks a weekly refusal: `{bar, resetsAt, timezone}` names the exhausted
- * bar, and anything else (no bar, malformed values) gets generic weekly copy, never credits.
+ * bar (`connected: true` when an agent the chosen one invokes needs it), and anything else (no bar, malformed values) gets generic weekly copy, never credits.
  */
 function readWeekly(json: ErrorRendererProps['json']): WeeklyRefusal | null {
   const weekly = json.weekly;
@@ -65,7 +71,8 @@ function readWeekly(json: ErrorRendererProps['json']): WeeklyRefusal | null {
   if (!known || resetsAt == null || Number.isNaN(new Date(resetsAt).getTime())) {
     return { copy: 'com_error_weekly_generic' };
   }
-  return { copy: weeklyCopy[bar], resetsAt, timezone: readString(weekly, 'timezone') };
+  const copy = weekly.connected === true ? connectedWeeklyCopy[bar] : weeklyCopy[bar];
+  return { copy, resetsAt, timezone: readString(weekly, 'timezone') };
 }
 
 export default function BalanceError({ json }: ErrorRendererProps) {

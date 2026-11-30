@@ -1207,6 +1207,7 @@ const executeResponse = async (envelope, { req, res }) => {
         model: primaryConfig.model || agent.model_parameters?.model,
         endpointTokenConfig: primaryConfig.endpointTokenConfig,
         agent: primaryConfig,
+        agents: [primaryConfig, ...handoffAgentConfigs.values()],
         summary: initialSummary,
         messages: formattedMessages,
       });
