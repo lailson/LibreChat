@@ -16,7 +16,7 @@ function WebSearch() {
   if (!canUseWebSearch) {
     return null;
   }
-  if (!context) {
+  if (!context || context.webSearchDenied) {
     return null;
   }
   const { webSearch: webSearchData, searchApiKeyForm } = context;

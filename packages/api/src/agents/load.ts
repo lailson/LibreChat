@@ -23,6 +23,7 @@ import {
 } from '~/mcp/utils';
 import { ASK_USER_QUESTION_TOOL_NAME } from '~/agents/hitl/askUserQuestionTool';
 import { CALCULATOR_TOOL_NAME, wantsCalculator } from '~/agents/calculator';
+import { wantsWebSearch } from '~/agents/webSearchToggle';
 import { synthesizeBackgroundToolOptions } from '~/agents/background';
 import { mergeSynthesizedToolOptions } from '~/agents/selection';
 import { synthesizeIntentToolOptions } from '~/agents/intent';
@@ -109,7 +110,7 @@ export async function loadEphemeralAgent(
   if (ephemeralAgent?.file_search === true || modelSpec?.fileSearch === true) {
     tools.push(Tools.file_search);
   }
-  if (ephemeralAgent?.web_search === true || modelSpec?.webSearch === true) {
+  if (wantsWebSearch(ephemeralAgent, modelSpec)) {
     tools.push(Tools.web_search);
   }
   if (wantsCalculator(ephemeralAgent, modelSpec)) {

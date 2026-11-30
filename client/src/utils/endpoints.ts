@@ -412,6 +412,11 @@ export function applyModelSpecEphemeralAgent({
     }
   }
 
+  /** A spec that refuses the search tool wins over a toggle stored for this conversation. */
+  if (modelSpec.webSearch === false) {
+    agent.web_search = false;
+  }
+
   updateEphemeralAgent(key, agent);
 }
 

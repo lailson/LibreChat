@@ -85,6 +85,12 @@ describe('useToolsMenuItems', () => {
     expect(result.current).toHaveLength(4);
   });
 
+  it('omits web search when the active spec refuses it', () => {
+    mockContext = { ...setup(), webSearchDenied: true };
+    const { result } = renderToolsMenu({ enabled: true });
+    expect(result.current).toHaveLength(4);
+  });
+
   it('omits file search when the user lacks permission', () => {
     mockAccess[PermissionTypes.FILE_SEARCH] = false;
     const { result } = renderToolsMenu({ enabled: true });

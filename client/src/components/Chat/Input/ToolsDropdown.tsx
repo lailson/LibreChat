@@ -88,6 +88,7 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
     skills,
     memory,
     webSearch,
+    webSearchDenied,
     artifacts,
     calculator,
     fileSearch,
@@ -209,7 +210,7 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
     });
   }
 
-  if (canUseWebSearch && webSearchEnabled) {
+  if (canUseWebSearch && webSearchEnabled && !webSearchDenied) {
     dropdownItems.push({
       onClick: handleWebSearchToggle,
       hideOnClick: false,

@@ -306,6 +306,32 @@ describe('applyModelSpecEphemeralAgent', () => {
 
   // ─── Calculator: spec switches inside one conversation ─────────────
 
+  describe('a spec that refuses web search', () => {
+    it('drops a search toggle the conversation stored', () => {
+      writeToolToggle(LocalStorageKeys.LAST_WEB_SEARCH_TOGGLE_, 'convo-ws', true);
+
+      applyModelSpecEphemeralAgent({
+        convoId: 'convo-ws',
+        modelSpec: createModelSpec({ webSearch: false }),
+        updateEphemeralAgent,
+      });
+
+      expect(updateEphemeralAgent.mock.calls[0][1]?.web_search).toBe(false);
+    });
+
+    it('keeps the stored toggle where the spec leaves webSearch unset', () => {
+      writeToolToggle(LocalStorageKeys.LAST_WEB_SEARCH_TOGGLE_, 'convo-ws', true);
+
+      applyModelSpecEphemeralAgent({
+        convoId: 'convo-ws',
+        modelSpec: createModelSpec({ webSearch: undefined }),
+        updateEphemeralAgent,
+      });
+
+      expect(updateEphemeralAgent.mock.calls[0][1]?.web_search).toBe(true);
+    });
+  });
+
   describe('calculator follows the active spec unless the user chose', () => {
     const convoId = 'convo-calc';
     const withCalc = createModelSpec({ name: 'with-calc', calculator: true });
