@@ -35,6 +35,9 @@ const REVIEWED_JOINS = {
   aclentries: ['accessroles:roleId', 'users:principalId', 'groups:principalId'],
 };
 
+/** Stages that only read: anything else, a collection-writing stage included, fails. */
+const READ_STAGES = new Set(['$match', '$lookup', '$unwind', '$project', '$addFields', '$sort']);
+
 /** The outer read must still pin the tenant first and write nowhere. */
 function reviewedJoin(command, actor) {
   let pipeline;
@@ -48,7 +51,7 @@ function reviewedJoin(command, actor) {
     !expected ||
     command.tenantId !== actor.tenantId ||
     JSON.stringify(pipeline[0]) !== JSON.stringify({ $match: { tenantId: actor.tenantId } }) ||
-    pipeline.some((stage) => stage.$out || stage.$merge)
+    !pipeline.every((stage) => Object.keys(stage).every((name) => READ_STAGES.has(name)))
   ) {
     return false;
   }
