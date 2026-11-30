@@ -18,6 +18,8 @@ const esModules = [
 
 module.exports = {
   testEnvironment: 'node',
+  // Run by their own config in the `Tests (tenant invasion)` job, next to a real Meili.
+  testPathIgnorePatterns: ['/node_modules/', '/test/tenant-invasion/'],
   clearMocks: true,
   roots: ['<rootDir>'],
   coverageDirectory: 'coverage',

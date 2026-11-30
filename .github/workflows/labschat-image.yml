@@ -354,6 +354,7 @@ jobs:
             Lint & format (oxlint/oxfmt)
             Build (client)
             Tests (api)
+            Tests (tenant invasion)
             Tests (client)
             Tests (pkg: data-provider)
             Tests (pkg: data-schemas)

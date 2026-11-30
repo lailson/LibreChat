@@ -1,0 +1,16 @@
+version: 1.3.5
+cache: false
+interface:
+  memories: true
+  agents: true
+  prompts: true
+  mcpServers:
+    use: true
+    create: true
+    share: true
+    sharePublic: true
+memory:
+  tokenLimit: 10000
+balance:
+  enabled: true
+  startBalance: 10000

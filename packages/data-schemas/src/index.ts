@@ -107,6 +107,8 @@ export {
   SYSTEM_TENANT_ID,
 } from './config/tenantContext';
 export type { TenantContext } from './config/tenantContext';
+export { attachTenantProbe, unscoped } from './tenant/probe';
+export type { TenantCommandRecord, TenantProbe } from './tenant/probe';
 export {
   MCPServerNameMigrationError,
   backfillTenantId,

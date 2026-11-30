@@ -400,7 +400,8 @@ jobs:
     needs: changes
     # Quem consome as dists: o `build` (client) e as suítes (só com escopo
     # cheio). Um draft que só toca api/ não paga o build:packages à toa.
-    if: ${{ !cancelled() && (needs.changes.outputs.client == 'true' || (needs.changes.outputs.full == 'true' && needs.changes.outputs.api == 'true')) }}
+    # `api` alone also turns it on: the tenant invasion suite runs on drafts too.
+    if: ${{ !cancelled() && (needs.changes.outputs.client == 'true' || needs.changes.outputs.api == 'true') }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -466,6 +467,54 @@ jobs:
         with:
           path: '**/node_modules'
           key: ${{ steps.node-modules.outputs.cache-primary-key }}
+
+  # Card #362 F1-F3: two tenants with same-email users in one Mongo, the real
+  # routes over supertest with TENANT_ISOLATION_STRICT=true, a real Meili and a
+  # rag_api recorder, and the driver probe judging every command. Runs on every
+  # backend change, drafts included, because the light scope must not be the
+  # way a cross-tenant regression gets in; it takes about a minute. Docker for
+  # the Meili service container. The release gate requires it by name.
+  tenant-invasion:
+    name: Tests (tenant invasion)
+    runs-on: [self-hosted, labschat, docker]
+    timeout-minutes: 15
+    needs: [changes, setup]
+    if: ${{ !cancelled() && needs.setup.result == 'success' && needs.changes.outputs.api == 'true' }}
+    services:
+      meili:
+        image: getmeili/meilisearch:v1.35.1
+        env:
+          MEILI_ENV: development
+          MEILI_NO_ANALYTICS: 'true'
+          # Not a secret: a throwaway key for a container that lives as long as this job.
+          MEILI_MASTER_KEY: tenant-invasion-ci-only
+        ports:
+          - 7700/tcp
+    env:
+      MEILI_HOST: http://127.0.0.1:${{ job.services.meili.ports[7700] }}
+      MEILI_MASTER_KEY: tenant-invasion-ci-only
+      TENANT_INVASION_REPORT: ${{ github.workspace }}/tenant-invasion-report.json
+      # The tree under test: a pull_request run checks out the merge commit.
+      TENANT_INVASION_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      NODE_OPTIONS: '--max-old-space-size=2048'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/labschat-ci-setup
+        with:
+          cache-mongo: 'true'
+      - name: Tenant invasion F1-F3 (real HTTP, Mongo and Meili)
+        run: cd api && npx --no-install jest --config test/tenant-invasion/jest.config.cjs --runInBand --forceExit
+      # Jest's exit code cannot see a suite that was renamed away or never ran.
+      - name: Report is negative with every suite present
+        run: jq -e '.result == "negative" and (.missingSuites | length) == 0' tenant-invasion-report.json
+      - name: Preserve case results and exact tested commit
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: tenant-invasion-${{ github.event.pull_request.head.sha || github.sha }}
+          path: tenant-invasion-report.json
+          retention-days: 90
+          if-no-files-found: error
 
   lint:
     name: Lint & format (oxlint/oxfmt)
