@@ -4,7 +4,7 @@ import { renderHook, act } from '@testing-library/react';
 import { Constants, EModelEndpoint } from 'librechat-data-provider';
 import type { TEphemeralAgent, TStartupConfig, TModelSpec } from 'librechat-data-provider';
 import { ephemeralAgentByConvoId, useUpdateEphemeralAgent } from '~/store/agents';
-import { useApplyModelSpecEffects } from '../useApplyModelSpecAgents';
+import { useApplyModelSpecEffects, useApplyAgentTemplate } from '../useApplyModelSpecAgents';
 
 const NEW_CONVO = Constants.NEW_CONVO as string;
 
@@ -143,5 +143,45 @@ describe('useApplyModelSpecEffects', () => {
     });
 
     expect(result.current.ephemeralAgent).toEqual(agent);
+  });
+});
+
+describe('useApplyAgentTemplate', () => {
+  const useTemplateHarness = (conversationId: string) => {
+    const applyAgentTemplateWithSpec = useApplyAgentTemplate();
+    const ephemeralAgent = useRecoilValue(ephemeralAgentByConvoId(conversationId));
+    return { applyAgentTemplateWithSpec, ephemeralAgent };
+  };
+
+  it('carries the spec calculator default into the new chat when the source sets none', () => {
+    const spec = { ...createModelSpec('calc-spec'), calculator: true } as TModelSpec;
+    const { result } = renderHook(() => useTemplateHarness(NEW_CONVO), { wrapper: Wrapper });
+
+    act(() => {
+      result.current.applyAgentTemplateWithSpec({
+        targetId: NEW_CONVO,
+        ephemeralAgent: {},
+        specName: 'calc-spec',
+        startupConfig: createStartupConfig([spec]),
+      });
+    });
+
+    expect(result.current.ephemeralAgent?.calculator).toBe(true);
+  });
+
+  it("keeps the source chat's calculator opt-out over the spec default", () => {
+    const spec = { ...createModelSpec('calc-spec'), calculator: true } as TModelSpec;
+    const { result } = renderHook(() => useTemplateHarness(NEW_CONVO), { wrapper: Wrapper });
+
+    act(() => {
+      result.current.applyAgentTemplateWithSpec({
+        targetId: NEW_CONVO,
+        ephemeralAgent: { calculator: false } as TEphemeralAgent,
+        specName: 'calc-spec',
+        startupConfig: createStartupConfig([spec]),
+      });
+    });
+
+    expect(result.current.ephemeralAgent?.calculator).toBe(false);
   });
 });

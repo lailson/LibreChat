@@ -30,6 +30,13 @@ Regras:
   pin do selo em `LAST_CALCULATOR_TOGGLE_pinned`.
 - Agentes persistidos não mudam: neles a calculadora continua sendo escolhida
   no painel do agente.
+- **Ligar o padrão alcança conversas novas.** Numa conversa já aberta, vale o
+  último estado salvo no navegador (expira em 2 dias), então ela pode seguir
+  sem calculadora até lá.
+- **O item "Calculadora" aparece no menu de ferramentas de todo tenant** numa
+  imagem com este campo, mesmo com o padrão desligado. Ele só equipa a
+  ferramenta se o usuário marcar (ferramenta interna, sem credencial nem custo
+  externo).
 
 ### Como mudar o padrão
 
