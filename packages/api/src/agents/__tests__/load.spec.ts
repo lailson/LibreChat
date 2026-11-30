@@ -561,6 +561,61 @@ describe('loadAgent', () => {
     expect(withoutFlag?.tools).not.toContain('ask_user_question');
   });
 
+  describe('calculator', () => {
+    const loadWithCalculator = (
+      ephemeralAgent: TEphemeralAgent | undefined,
+      specCalculator: boolean | undefined,
+    ) =>
+      loadAgent(
+        {
+          req: {
+            user: { id: 'user123' },
+            body: { ephemeralAgent },
+            config: {
+              config: {},
+              fileStrategy: FileSources.local,
+              imageOutputType: 'png',
+              modelSpecs: {
+                list: [
+                  {
+                    name: 'calc-spec',
+                    label: 'Calc Spec',
+                    preset: { endpoint: 'openai', model: 'gpt-4' },
+                    calculator: specCalculator,
+                  },
+                ],
+              },
+            } as unknown as AppConfig,
+          },
+          spec: 'calc-spec',
+          agent_id: Constants.EPHEMERAL_AGENT_ID as string,
+          endpoint: 'openai',
+          model_parameters: { model: 'gpt-4' } as unknown as AgentModelParameters,
+        },
+        deps,
+      );
+
+    test('equips the calculator when the chat toggles it on', async () => {
+      const result = await loadWithCalculator({ calculator: true }, undefined);
+      expect(result?.tools).toContain('calculator');
+    });
+
+    test('equips the calculator by default when the model spec turns it on', async () => {
+      const result = await loadWithCalculator(undefined, true);
+      expect(result?.tools).toContain('calculator');
+    });
+
+    test("lets the user's explicit opt-out win over the spec default", async () => {
+      const result = await loadWithCalculator({ calculator: false }, true);
+      expect(result?.tools).not.toContain('calculator');
+    });
+
+    test('leaves the calculator off when neither the chat nor the spec asks for it', async () => {
+      const result = await loadWithCalculator({}, undefined);
+      expect(result?.tools).not.toContain('calculator');
+    });
+  });
+
   test('synthesizes background tool_options for eligible MCP tools from the ephemeralAgent flag', async () => {
     const { EPHEMERAL_AGENT_ID } = Constants;
     mockGetMCPServerTools.mockResolvedValue({ crm_lookup: { name: 'crm_lookup' } });
@@ -1099,6 +1154,99 @@ describe('loadAgent', () => {
     } else {
       expect(result).toBeFalsy();
     }
+  });
+
+  describe('added agent calculator', () => {
+    const loadAddedWithCalculator = ({
+      ephemeralAgent,
+      specCalculator,
+      primaryTools,
+    }: {
+      ephemeralAgent?: TEphemeralAgent;
+      specCalculator?: boolean;
+      primaryTools?: string[];
+    }) =>
+      loadAddedAgent(
+        {
+          req: {
+            user: { id: 'user123' },
+            /** The real payload: the toggle travels only on the request's ephemeralAgent. */
+            body: ephemeralAgent ? { ephemeralAgent } : {},
+            config: {
+              config: {},
+              fileStrategy: FileSources.local,
+              imageOutputType: 'png',
+              modelSpecs: {
+                list: [
+                  {
+                    name: 'added-calc',
+                    label: 'Added Calc',
+                    preset: { endpoint: 'openai', model: 'gpt-4' },
+                    calculator: specCalculator,
+                  },
+                ],
+              },
+            },
+          },
+          conversation: {
+            endpoint: 'openai',
+            model: 'gpt-4',
+            spec: 'added-calc',
+          } as unknown as TConversation,
+          primaryAgent: primaryTools
+            ? ({
+                id: Constants.EPHEMERAL_AGENT_ID as string,
+                tools: primaryTools,
+              } as LibreChatAgent)
+            : undefined,
+        },
+        deps,
+      );
+
+    test('equips the calculator from its own spec default', async () => {
+      const result = await loadAddedWithCalculator({ specCalculator: true });
+      expect(result?.tools).toContain('calculator');
+    });
+
+    test("lets the added chat's opt-out win over its spec default", async () => {
+      const result = await loadAddedWithCalculator({
+        ephemeralAgent: { calculator: false },
+        specCalculator: true,
+      });
+      expect(result?.tools).not.toContain('calculator');
+    });
+
+    test('does not inherit the calculator from an ephemeral primary when its own toggle is off', async () => {
+      const result = await loadAddedWithCalculator({
+        ephemeralAgent: { calculator: false },
+        specCalculator: true,
+        primaryTools: ['web_search', 'calculator'],
+      });
+      expect(result?.tools).toEqual(['web_search']);
+    });
+
+    test('does not inherit the calculator when its own spec leaves it off', async () => {
+      const result = await loadAddedWithCalculator({
+        primaryTools: ['calculator', 'web_search'],
+      });
+      expect(result?.tools).toEqual(['web_search']);
+    });
+
+    test('equips the calculator from its own spec when the ephemeral primary has none', async () => {
+      const result = await loadAddedWithCalculator({
+        specCalculator: true,
+        primaryTools: ['web_search'],
+      });
+      expect(result?.tools).toEqual(['web_search', 'calculator']);
+    });
+
+    test("equips the calculator from the request's toggle when its own spec leaves it off", async () => {
+      const result = await loadAddedWithCalculator({
+        ephemeralAgent: { calculator: true },
+        primaryTools: ['web_search'],
+      });
+      expect(result?.tools).toEqual(['web_search', 'calculator']);
+    });
   });
 
   describe('Edge Cases', () => {

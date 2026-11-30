@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { Constants } from 'librechat-data-provider';
+import { Constants, LocalStorageKeys } from 'librechat-data-provider';
 import type { TStartupConfig, TSubmission } from 'librechat-data-provider';
 import { useUpdateEphemeralAgent, useApplyNewAgentTemplate } from '~/store/agents';
 import { getModelSpec, applyModelSpecEphemeralAgent } from '~/utils';
@@ -81,6 +81,14 @@ export function useApplyAgentTemplate() {
       specName?: string | null;
       startupConfig?: TStartupConfig;
     }) => {
+      /** The draft's calculator choice now belongs to the created conversation; clear it,
+       *  with or without a spec, so the next new chat starts from its spec default. */
+      if ((sourceId || Constants.NEW_CONVO) === Constants.NEW_CONVO) {
+        localStorage.removeItem(
+          `${LocalStorageKeys.LAST_CALCULATOR_TOGGLE_}${Constants.NEW_CONVO}`,
+        );
+      }
+
       if (!specName) {
         applyAgentTemplate(targetId, sourceId, ephemeralAgent);
         return;

@@ -114,6 +114,36 @@ describe('applyModelSpecEphemeralAgent', () => {
       expect((updateEphemeralAgent.mock.calls[0][1] as TEphemeralAgent).memory).toBe(false);
     });
 
+    it('leaves the calculator unset so the spec default is resolved, never stored', () => {
+      applyModelSpecEphemeralAgent({
+        convoId: null,
+        modelSpec: createModelSpec({ calculator: true }),
+        updateEphemeralAgent,
+      });
+      expect(updateEphemeralAgent.mock.calls[0][1]).not.toHaveProperty('calculator');
+
+      updateEphemeralAgent.mockClear();
+
+      applyModelSpecEphemeralAgent({
+        convoId: null,
+        modelSpec: createModelSpec(),
+        updateEphemeralAgent,
+      });
+      expect(updateEphemeralAgent.mock.calls[0][1]).not.toHaveProperty('calculator');
+    });
+
+    it("keeps the draft's calculator opt-out when the spec is reapplied", () => {
+      writeToolToggle(LocalStorageKeys.LAST_CALCULATOR_TOGGLE_, Constants.NEW_CONVO, false);
+
+      applyModelSpecEphemeralAgent({
+        convoId: null,
+        modelSpec: createModelSpec({ name: 'other-calc-spec', calculator: true }),
+        updateEphemeralAgent,
+      });
+
+      expect((updateEphemeralAgent.mock.calls[0][1] as TEphemeralAgent).calculator).toBe(false);
+    });
+
     it('should map artifacts: true to "default" string', () => {
       const modelSpec = createModelSpec({ artifacts: true });
 
@@ -165,6 +195,18 @@ describe('applyModelSpecEphemeralAgent', () => {
       expect(agent.execute_code).toBe(false); // user override
       expect(agent.file_search).toBe(true); // user override
       expect(agent.web_search).toBe(true); // not overridden, spec value
+    });
+
+    it("should keep the user's calculator opt-out over the spec default", () => {
+      writeToolToggle(LocalStorageKeys.LAST_CALCULATOR_TOGGLE_, convoId, false);
+
+      applyModelSpecEphemeralAgent({
+        convoId,
+        modelSpec: createModelSpec({ calculator: true }),
+        updateEphemeralAgent,
+      });
+
+      expect((updateEphemeralAgent.mock.calls[0][1] as TEphemeralAgent).calculator).toBe(false);
     });
 
     it('should preserve user-added MCP servers across navigation', () => {
@@ -259,6 +301,42 @@ describe('applyModelSpecEphemeralAgent', () => {
       const agent = updateEphemeralAgent.mock.calls[0][1] as TEphemeralAgent;
       // Expired override should be ignored — spec value wins
       expect(agent.execute_code).toBe(true);
+    });
+  });
+
+  // ─── Calculator: spec switches inside one conversation ─────────────
+
+  describe('calculator follows the active spec unless the user chose', () => {
+    const convoId = 'convo-calc';
+    const withCalc = createModelSpec({ name: 'with-calc', calculator: true });
+    const withoutCalc = createModelSpec({ name: 'without-calc' });
+
+    /** Applies a spec, then persists the result the way useToolToggle's sync effect does
+     *  (only defined values) and returns the calculator state the chat would use. */
+    const applyAndSync = (modelSpec: TModelSpec): boolean => {
+      updateEphemeralAgent.mockClear();
+      applyModelSpecEphemeralAgent({ convoId, modelSpec, updateEphemeralAgent });
+      const agent = updateEphemeralAgent.mock.calls[0][1] as TEphemeralAgent;
+      if (agent.calculator !== undefined) {
+        writeToolToggle(LocalStorageKeys.LAST_CALCULATOR_TOGGLE_, convoId, agent.calculator);
+      }
+      return (agent.calculator ?? modelSpec.calculator) === true;
+    };
+
+    it('turns on when switching from a spec without it to one with it', () => {
+      expect(applyAndSync(withoutCalc)).toBe(false);
+      expect(applyAndSync(withCalc)).toBe(true);
+    });
+
+    it('turns off when switching from a spec with it to one without it', () => {
+      expect(applyAndSync(withCalc)).toBe(true);
+      expect(applyAndSync(withoutCalc)).toBe(false);
+    });
+
+    it("keeps the user's explicit opt-out across a switch to a spec with it", () => {
+      applyAndSync(withoutCalc);
+      writeToolToggle(LocalStorageKeys.LAST_CALCULATOR_TOGGLE_, convoId, false);
+      expect(applyAndSync(withCalc)).toBe(false);
     });
   });
 

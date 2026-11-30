@@ -1,10 +1,10 @@
 import React from 'react';
 import { RecoilRoot, useRecoilValue } from 'recoil';
 import { renderHook, act } from '@testing-library/react';
-import { Constants, EModelEndpoint } from 'librechat-data-provider';
+import { Constants, EModelEndpoint, LocalStorageKeys } from 'librechat-data-provider';
 import type { TEphemeralAgent, TStartupConfig, TModelSpec } from 'librechat-data-provider';
+import { useApplyModelSpecEffects, useApplyAgentTemplate } from '../useApplyModelSpecAgents';
 import { ephemeralAgentByConvoId, useUpdateEphemeralAgent } from '~/store/agents';
-import { useApplyModelSpecEffects } from '../useApplyModelSpecAgents';
 
 const NEW_CONVO = Constants.NEW_CONVO as string;
 
@@ -143,5 +143,119 @@ describe('useApplyModelSpecEffects', () => {
     });
 
     expect(result.current.ephemeralAgent).toEqual(agent);
+  });
+});
+
+describe('useApplyAgentTemplate', () => {
+  const useTemplateHarness = (conversationId: string) => {
+    const applyAgentTemplateWithSpec = useApplyAgentTemplate();
+    const ephemeralAgent = useRecoilValue(ephemeralAgentByConvoId(conversationId));
+    return { applyAgentTemplateWithSpec, ephemeralAgent };
+  };
+
+  it('does not freeze the spec calculator default into the conversation', () => {
+    const spec = { ...createModelSpec('calc-spec'), calculator: true } as TModelSpec;
+    const { result } = renderHook(() => useTemplateHarness(NEW_CONVO), { wrapper: Wrapper });
+
+    act(() => {
+      result.current.applyAgentTemplateWithSpec({
+        targetId: NEW_CONVO,
+        ephemeralAgent: {},
+        specName: 'calc-spec',
+        startupConfig: createStartupConfig([spec]),
+      });
+    });
+
+    expect(result.current.ephemeralAgent).not.toHaveProperty('calculator');
+  });
+
+  it("keeps the source chat's calculator opt-out over the spec default", () => {
+    const spec = { ...createModelSpec('calc-spec'), calculator: true } as TModelSpec;
+    const { result } = renderHook(() => useTemplateHarness(NEW_CONVO), { wrapper: Wrapper });
+
+    act(() => {
+      result.current.applyAgentTemplateWithSpec({
+        targetId: NEW_CONVO,
+        ephemeralAgent: { calculator: false } as TEphemeralAgent,
+        specName: 'calc-spec',
+        startupConfig: createStartupConfig([spec]),
+      });
+    });
+
+    expect(result.current.ephemeralAgent?.calculator).toBe(false);
+  });
+
+  it("clears the draft's calculator choice once the draft becomes a conversation", () => {
+    const draftKey = `${LocalStorageKeys.LAST_CALCULATOR_TOGGLE_}${NEW_CONVO}`;
+    localStorage.setItem(draftKey, JSON.stringify(false));
+    const spec = { ...createModelSpec('calc-spec'), calculator: true } as TModelSpec;
+    const { result } = renderHook(() => useTemplateHarness('convo-sent'), { wrapper: Wrapper });
+
+    act(() => {
+      result.current.applyAgentTemplateWithSpec({
+        targetId: 'convo-sent',
+        sourceId: NEW_CONVO,
+        ephemeralAgent: { calculator: false } as TEphemeralAgent,
+        specName: 'calc-spec',
+        startupConfig: createStartupConfig([spec]),
+      });
+    });
+
+    expect(result.current.ephemeralAgent?.calculator).toBe(false);
+    expect(localStorage.getItem(draftKey)).toBeNull();
+  });
+
+  it.each([
+    ['without a spec', undefined],
+    ['with a spec that no longer resolves', 'removed-spec'],
+  ])("clears the draft's calculator choice when it is sent %s", (_label, specName) => {
+    const draftKey = `${LocalStorageKeys.LAST_CALCULATOR_TOGGLE_}${NEW_CONVO}`;
+    const spec = { ...createModelSpec('calc-spec'), calculator: true } as TModelSpec;
+    const startupConfig = createStartupConfig([spec]);
+    /** The user turned the calculator off in a spec draft, then moved to a model without one. */
+    localStorage.setItem(draftKey, JSON.stringify(false));
+    const sent = renderHook(() => useTemplateHarness('convo-sent'), { wrapper: Wrapper });
+
+    act(() => {
+      sent.result.current.applyAgentTemplateWithSpec({
+        targetId: 'convo-sent',
+        sourceId: NEW_CONVO,
+        ephemeralAgent: {},
+        specName,
+        startupConfig,
+      });
+    });
+
+    expect(localStorage.getItem(draftKey)).toBeNull();
+
+    /** The next new chat on the calculator spec starts from the spec default. */
+    const next = renderHook(() => useHarness(NEW_CONVO), { wrapper: Wrapper });
+    act(() => {
+      next.result.current.applyModelSpecEffects({
+        convoId: NEW_CONVO,
+        specName: 'calc-spec',
+        startupConfig,
+      });
+    });
+
+    expect(next.result.current.ephemeralAgent).not.toHaveProperty('calculator');
+  });
+
+  it("keeps the draft's calculator choice when an existing conversation is resent", () => {
+    const draftKey = `${LocalStorageKeys.LAST_CALCULATOR_TOGGLE_}${NEW_CONVO}`;
+    localStorage.setItem(draftKey, JSON.stringify(false));
+    const { result } = renderHook(() => useTemplateHarness('convo-b'), { wrapper: Wrapper });
+
+    act(() => {
+      result.current.applyAgentTemplateWithSpec({
+        targetId: 'convo-b',
+        sourceId: 'convo-a',
+        ephemeralAgent: {},
+        startupConfig: specsConfig(),
+      });
+    });
+
+    expect(localStorage.getItem(draftKey)).toBe(JSON.stringify(false));
+    localStorage.removeItem(draftKey);
   });
 });

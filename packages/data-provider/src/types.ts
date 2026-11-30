@@ -123,6 +123,9 @@ export type TEphemeralAgent = {
   web_search?: boolean;
   file_search?: boolean;
   execute_code?: boolean;
+  /** Equip the ephemeral agent with the `calculator` tool. An explicit `false`
+   *  is the user's opt-out and wins over a model spec's `calculator: true`. */
+  calculator?: boolean;
   artifacts?: string;
   skills?: boolean;
   memory?: boolean;
