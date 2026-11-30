@@ -229,6 +229,28 @@ describe('Access permissions: public sharing in offer mode', () => {
       },
     );
 
+    it.each([
+      ['MCP server', ResourceType.MCPSERVER, 'mcpServer'],
+      ['skill', ResourceType.SKILL, 'skill'],
+    ])(
+      'refuses a user granting a whole role on a %s, and lets an admin',
+      async (_l, type, prefix) => {
+        const body = {
+          updated: [{ type: 'role', id: SystemRoles.USER, accessRoleId: `${prefix}_viewer` }],
+        };
+
+        const refused = await put(type, resourceId, body);
+        expect(refused.status).toBe(403);
+        expect(refused.body.error).toBe('PUBLIC_SHARE_ADMIN_ONLY');
+        expect(updateResourcePermissions).not.toHaveBeenCalled();
+
+        currentUser = { ...currentUser, role: SystemRoles.ADMIN };
+        const allowed = await put(type, resourceId, body);
+        expect(allowed.status).toBe(200);
+        expect(updateResourcePermissions).toHaveBeenCalledTimes(1);
+      },
+    );
+
     it('leaves conversation shared links as they are: a user still makes one public', async () => {
       const response = await put(ResourceType.SHARED_LINK, resourceId, {
         public: true,

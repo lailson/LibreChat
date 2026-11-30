@@ -58,8 +58,9 @@ const grantsPublicAccess = (body: {
  * admin inside its own tenant differs by type: the agent admin bypass looks the agent up in the
  * caller's tenant, while on prompts and remote agents reached with a MANAGE_* capability it is
  * the tenant isolation plugin, not the access check, that does. Unpublishing stays open to anyone who can share the resource: it only narrows
- * access. On the offer types, new user grants also require an offer; revocations and group
- * grants remain direct.
+ * access. A grant to a whole role is as broad, so it is held to the same rule; on the offer types
+ * it already needs an offer, like any user grant there. On the offer types, new user grants also
+ * require an offer; revocations and group grants remain direct.
  */
 export function enforceShareOfferPolicy(
   req: ServerRequest,
@@ -91,6 +92,17 @@ export function enforceShareOfferPolicy(
     res.status(403).json({
       error: 'SHARE_OFFER_REQUIRED',
       message: 'Use share offers to change user access; only group grants may change directly',
+    });
+    return;
+  }
+  /** A whole-role grant reaches everyone with that role, so it is as broad as a public one. */
+  if (
+    principalTypes(body.updated).includes(PrincipalType.ROLE) &&
+    req.user?.role !== SystemRoles.ADMIN
+  ) {
+    res.status(403).json({
+      error: 'PUBLIC_SHARE_ADMIN_ONLY',
+      message: 'Only an administrator can share this resource with a whole role',
     });
     return;
   }

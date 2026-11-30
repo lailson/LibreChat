@@ -247,6 +247,40 @@ describe('share offer policy', () => {
       },
     );
 
+    describe.each([ResourceType.MCPSERVER, ResourceType.SKILL])(
+      'a whole-role grant on %s, which reaches everyone with that role',
+      (resourceType) => {
+        const roleGrant = {
+          updated: [{ type: PrincipalType.ROLE, id: SystemRoles.USER, accessRoleId: 'viewer' }],
+        };
+
+        it('is refused to a user with PUBLIC_SHARE_ADMIN_ONLY', () => {
+          const { res, next } = run(true, resourceType, roleGrant);
+          expect(res.status).toHaveBeenCalledWith(403);
+          expect(res.json).toHaveBeenCalledWith(
+            expect.objectContaining({ error: 'PUBLIC_SHARE_ADMIN_ONLY' }),
+          );
+          expect(next).not.toHaveBeenCalled();
+        });
+
+        it('is left to an admin', () => {
+          expect(run(true, resourceType, roleGrant, SystemRoles.ADMIN).next).toHaveBeenCalledTimes(
+            1,
+          );
+        });
+
+        it('stays open to a user when offers are off', () => {
+          expect(run(false, resourceType, roleGrant).next).toHaveBeenCalledTimes(1);
+        });
+
+        it('can still be revoked by a user', () => {
+          expect(
+            run(true, resourceType, { removed: [{ type: PrincipalType.ROLE, id: 'USER' }] }).next,
+          ).toHaveBeenCalledTimes(1);
+        });
+      },
+    );
+
     it('leaves conversation shared links out: a user still makes them public', () => {
       for (const body of [{ public: true, publicAccessRoleId: 'viewer' }, batchPublic]) {
         expect(run(true, ResourceType.SHARED_LINK, body).next).toHaveBeenCalledTimes(1);
