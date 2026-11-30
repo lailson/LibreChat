@@ -491,7 +491,6 @@ jobs:
         ports:
           - 7700/tcp
     env:
-      MEILI_HOST: http://127.0.0.1:${{ job.services.meili.ports[7700] }}
       MEILI_MASTER_KEY: tenant-invasion-ci-only
       TENANT_INVASION_REPORT: ${{ github.workspace }}/tenant-invasion-report.json
       # The tree under test: a pull_request run checks out the merge commit.
@@ -503,6 +502,9 @@ jobs:
         with:
           cache-mongo: 'true'
       - name: Tenant invasion F1-F3 (real HTTP, Mongo and Meili)
+        # The `job` context (the mapped service port) exists only at step level.
+        env:
+          MEILI_HOST: http://127.0.0.1:${{ job.services.meili.ports['7700'] }}
         run: cd api && npx --no-install jest --config test/tenant-invasion/jest.config.cjs --runInBand --forceExit
       # Jest's exit code cannot see a suite that was renamed away or never ran.
       - name: Report is negative with every suite present
