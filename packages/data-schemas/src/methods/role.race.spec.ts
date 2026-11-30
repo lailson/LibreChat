@@ -205,6 +205,29 @@ describe('tenant role creation', () => {
     );
   });
 
+  it('warns when a tenant inherits a grant the code default does not define', async () => {
+    await runAsSystem(() =>
+      methods.updateAccessPermissions('USER', { MARKETPLACE: { USE: true } }),
+    );
+    const marketplace = roleDefaults[SystemRoles.USER].permissions.MARKETPLACE as Record<
+      string,
+      boolean | undefined
+    >;
+    const codeDefault = marketplace.USE;
+    delete marketplace.USE;
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    try {
+      await methods.ensureRolesForTenant('b');
+    } finally {
+      marketplace.USE = codeDefault;
+    }
+
+    expect(warn).toHaveBeenCalledWith(
+      '[roles] Tenant role inherited grants above the code default',
+      { tenantId: 'b', role: 'USER', keys: ['MARKETPLACE.USE'] },
+    );
+  });
+
   it('does not warn when a new tenant inherits only the code defaults', async () => {
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
     await methods.ensureRolesForTenant('b');
