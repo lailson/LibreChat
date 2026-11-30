@@ -330,12 +330,15 @@ export function createWeeklyMethods(
         continue;
       }
       const charges = debits.map(({ amount, weekly }) => {
-        const held = record.reservations?.find((entry) => entry.id === weekly.reservationId);
+        const bar = weeklyBar(weekly.model, weekly.policy, priceKey);
+        const reservationId = weekly.barReservations?.[bar] ?? weekly.reservationId;
+        const held = record.reservations?.find((entry) => entry.id === reservationId);
         const { tz, weekday, hour } = weekly.policy.reset;
         return {
           amount,
           weekly,
-          bar: weeklyBar(weekly.model, weekly.policy, priceKey),
+          bar,
+          reservationId,
           windowStart:
             weekly.windowStart ??
             held?.weekly?.windowStart ??
@@ -367,8 +370,8 @@ export function createWeeklyMethods(
         ]),
       );
       const changed = new Set<string>();
-      for (const { amount, weekly, bar, windowStart } of current) {
-        const candidate = holds.get(weekly.reservationId ?? '');
+      for (const { amount, weekly, bar, reservationId, windowStart } of current) {
+        const candidate = holds.get(reservationId ?? '');
         const held =
           candidate?.weekly?.windowStart.getTime() === windowStart.getTime()
             ? candidate

@@ -1,16 +1,23 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { weekWindow, ViolationTypes } from 'librechat-data-provider';
 import { createMethods, createModels } from '@librechat/data-schemas';
+import {
+  weekWindow,
+  ViolationTypes,
+  EModelEndpoint,
+  classifyWeeklyModel,
+} from 'librechat-data-provider';
 import type { BalanceConfig, IBalance } from '@librechat/data-schemas';
 import type { CheckBalanceDeps } from '~/middleware/checkBalance';
 import type { ModelBoundAgent } from './reach';
 import {
   checkBalance,
   checkReachableBars,
+  weeklyChargeContext,
   InsufficientBalanceError,
   createBalanceReservations,
 } from '~/middleware/checkBalance';
+import { findMatchingPattern, matchModelName } from '~/utils/tokens';
 import { collectReachableModels } from './reach';
 
 jest.mock('@librechat/data-schemas', () => ({
@@ -20,6 +27,9 @@ jest.mock('@librechat/data-schemas', () => ({
 
 const CHEAP = 'gpt-5.4-mini';
 const PREMIUM = 'claude-opus-4.6';
+/** A Bedrock id of Opus 4.6 that only the price table resolves to its priced key. */
+const ALIAS = 'us.anthropic.claude-opus-4-6-v1:0';
+const PRICED = 'claude-opus-4-6';
 
 /** The three ways a turn reaches an agent other than the one the user chose. */
 const paths: [string, () => (ModelBoundAgent | undefined)[]][] = [
@@ -64,7 +74,17 @@ describe('checkReachableBars', () => {
     await mongoose.connect(mongoServer.getUri());
     createModels(mongoose);
     Balance = mongoose.models.Balance as mongoose.Model<IBalance>;
-    methods = createMethods(mongoose);
+    /** The model matchers the app injects, so `getValueKey` resolves aliases as in production. */
+    methods = createMethods(mongoose, {
+      matchModelName: (model: string, endpoint?: string) =>
+        matchModelName(model, endpoint as EModelEndpoint),
+      findMatchingPattern: (
+        model: string,
+        values: Record<string, number | Record<string, number>>,
+      ) =>
+        findMatchingPattern(model, values as Parameters<typeof findMatchingPattern>[1]) ??
+        undefined,
+    });
   });
 
   afterAll(async () => {
@@ -95,20 +115,22 @@ describe('checkReachableBars', () => {
     user: string,
     roots: (ModelBoundAgent | undefined)[],
     deps: CheckBalanceDeps,
+    primaryModel = CHEAP,
   ) => {
     const reservations = createBalanceReservations();
-    const txData = { user, amount: 10, model: CHEAP };
+    const txData = { user, amount: 10, model: primaryModel };
     try {
-      await reservations.track(checkBalance({ txData }, deps));
-      await checkReachableBars(
+      const primary = await reservations.track(checkBalance({ txData }, deps));
+      const extra = await checkReachableBars(
         { txData, models: collectReachableModels(roots) },
-        deps,
+        { ...deps, priceKey: methods.getValueKey },
         reservations,
       );
-      return { reservations, error: undefined };
+      const charge = weeklyChargeContext(deps.balanceConfig, primary, extra);
+      return { reservations, charge, error: undefined };
     } catch (error) {
       await reservations.release();
-      return { reservations, error };
+      return { reservations, charge: undefined, error };
     }
   };
 
@@ -172,6 +194,55 @@ describe('checkReachableBars', () => {
     expect(error).toBeUndefined();
     expect(deps.reserveBalance).toHaveBeenCalledTimes(2);
     await reservations.release();
+  });
+
+  it('classifies a model alias with the store price key, as settlement does', async () => {
+    const user = new mongoose.Types.ObjectId().toString();
+    await Balance.create({ user, tokenCredits: 0 });
+    const deps = realDeps({
+      enabled: true,
+      weekly: { enabled: true, general: 1000, premium: 0, premiumModels: [PRICED] },
+    });
+    /** The test discriminates: only the store's price key makes the alias premium. */
+    expect(classifyWeeklyModel(ALIAS, [PRICED])).toBe('general');
+    expect(classifyWeeklyModel(ALIAS, [PRICED], methods.getValueKey)).toBe('premium');
+
+    const { error } = await admitTurn(user, [{ model: ALIAS }], deps);
+
+    expect(error).toBeInstanceOf(InsufficientBalanceError);
+    expect((error as InsufficientBalanceError).details).toMatchObject({
+      weekly: { bar: 'premium', connected: true },
+    });
+  });
+
+  it('settles each bar against its own hold, so the credits held for it are spent', async () => {
+    const user = new mongoose.Types.ObjectId().toString();
+    await Balance.create({ user, tokenCredits: 10 });
+    const config: BalanceConfig = {
+      enabled: true,
+      weekly: { enabled: true, general: 0, premium: 1000, premiumModels: [PREMIUM] },
+    };
+    /** A premium primary whose subagent is general: its general bar is exhausted, so the
+     *  general admission holds the 10 credits. */
+    const { reservations, charge, error } = await admitTurn(
+      user,
+      [{ model: PREMIUM, subagentAgentConfigs: [{ model: CHEAP }] }],
+      realDeps(config),
+      PREMIUM,
+    );
+    expect(error).toBeUndefined();
+
+    await methods.updateBalance({
+      user,
+      incrementValue: -10,
+      weekly: { ...charge!, model: CHEAP },
+    });
+    await reservations.release();
+
+    const record = await Balance.findOne({ user }).select('+weekly +reservations').lean();
+    expect(record?.tokenCredits).toBe(0);
+    expect(record?.weekly?.used.general).toBe(0);
+    expect(record?.reservations ?? []).toEqual([]);
   });
 
   it('changes nothing when the weekly limit is off', async () => {

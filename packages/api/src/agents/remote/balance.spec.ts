@@ -367,11 +367,29 @@ describe('createAgentRunBilling', () => {
         await Balance.create({ user, tokenCredits: 0 });
         const { billing } = billingFor(user, { weekly: weekly(0) });
 
-        await expect(billing.admit({ ...admission, agents })).rejects.toBeInstanceOf(
-          AgentRunBalanceRefusal,
-        );
-        await billing.release();
+        const refusal = await billing.admit({ ...admission, agents }).catch((error) => error);
+
+        expect(refusal).toBeInstanceOf(AgentRunBalanceRefusal);
+        /** The refusal itself frees the primary's general hold, without a call to release. */
         expect(await holds(user)).toEqual([]);
+      });
+
+      it('names the exhausted connected bar on the refusal the agents API renders', async () => {
+        const user = newUser();
+        await Balance.create({ user, tokenCredits: 0 });
+        const { billing } = billingFor(user, { weekly: weekly(0) });
+
+        const refusal = await billing.admit({ ...admission, agents }).catch((error) => error);
+
+        expect(refusal.details).toEqual({
+          type: 'token_balance',
+          weekly: {
+            bar: 'premium',
+            resetsAt: expect.any(String),
+            timezone: expect.any(String),
+            connected: true,
+          },
+        });
       });
 
       it('admits it while the premium bar has room, holding both bars until release', async () => {

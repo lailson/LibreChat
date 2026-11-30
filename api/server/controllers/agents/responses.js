@@ -708,6 +708,7 @@ const executeResponse = async (envelope, { req, res }) => {
           refusal.message,
           refusal.code,
           refusal.code,
+          refusal.details,
         ),
     },
     execute: async (execution, billing) => {

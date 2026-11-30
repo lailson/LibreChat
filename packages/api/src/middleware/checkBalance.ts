@@ -60,15 +60,32 @@ export interface BalanceReservation {
   release: () => Promise<void>;
 }
 
-/** Request identity travels as billing input, never as configuration or request mutation. */
+/**
+ * Request identity travels as billing input, never as configuration or request mutation.
+ * `connected` are the holds `checkReachableBars` took on the other bars of the turn; each bar's
+ * usage then settles against its own hold.
+ */
 export function weeklyChargeContext(
   config: BalanceConfig | null | undefined,
   reservation?: BalanceReservation,
+  connected: readonly BalanceReservation[] = [],
 ): WeeklyCharge | undefined {
   const policy = resolveWeeklyPolicy(config?.weekly);
-  return policy
-    ? { policy, reservationId: reservation?.reservationId, windowStart: reservation?.windowStart }
-    : undefined;
+  if (!policy) {
+    return undefined;
+  }
+  const charge: WeeklyCharge = {
+    policy,
+    reservationId: reservation?.reservationId,
+    windowStart: reservation?.windowStart,
+  };
+  const barReservations: Partial<Record<WeeklyBar, string>> = {};
+  for (const held of [reservation, ...connected]) {
+    if (held?.bar && held.reservationId) {
+      barReservations[held.bar] ??= held.reservationId;
+    }
+  }
+  return connected.length > 0 ? { ...charge, barReservations } : charge;
 }
 
 /** Legacy Assistants only record a ledger; enable their settlement for the opt-in policy. */
@@ -396,8 +413,9 @@ export async function checkBalance(
  * bar of the model that produced it, so a turn admitted only by a general primary would otherwise
  * grow an exhausted premium bar without limit. Each extra bar is admitted once, with the same
  * prompt priced at its first model, and held on `reservations` until the turn releases them.
- * Refuses with the exhausted bar marked `connected`. Without an enabled weekly policy it does
- * nothing: credits are one pool, already admitted by the primary.
+ * Returns those holds so the turn's charge settles each bar against its own
+ * (`weeklyChargeContext`). Refuses with the exhausted bar marked `connected`. Without an enabled
+ * weekly policy it does nothing: credits are one pool, already admitted by the primary.
  */
 export async function checkReachableBars(
   {
@@ -407,26 +425,29 @@ export async function checkReachableBars(
     models,
   }: { req?: ServerRequest; res?: Response; txData: TxData; models: readonly string[] },
   deps: CheckBalanceDeps & {
-    /** The price key the store classifies bars with (`getValueKey`); lower-cased otherwise. */
-    priceKey?: (model: string) => string | undefined;
+    /** The price key the store settles bars with (`getValueKey`), so both classify alike. */
+    priceKey: (model: string) => string | undefined;
   },
   reservations: Pick<BalanceReservations, 'track'>,
-): Promise<void> {
+): Promise<BalanceReservation[]> {
   const policy = resolveWeeklyPolicy(deps.balanceConfig?.weekly);
   if (!policy || models.length === 0) {
-    return;
+    return [];
   }
-  const priceKey = deps.priceKey ?? ((model: string) => model.toLowerCase());
-  const barOf = (model?: string) => classifyWeeklyModel(model, policy.premiumModels, priceKey);
+  const barOf = (model?: string) => classifyWeeklyModel(model, policy.premiumModels, deps.priceKey);
   const admitted = new Set<WeeklyBar>([barOf(txData.model)]);
+  const held: BalanceReservation[] = [];
   for (const model of models) {
     const bar = barOf(model);
     if (admitted.has(bar)) {
       continue;
     }
     admitted.add(bar);
-    await reservations.track(
-      checkBalance({ req, res, txData: { ...txData, model }, connected: true }, deps),
+    held.push(
+      await reservations.track(
+        checkBalance({ req, res, txData: { ...txData, model }, connected: true }, deps),
+      ),
     );
   }
+  return held;
 }

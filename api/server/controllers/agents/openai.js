@@ -236,8 +236,19 @@ function collectModelBoundAgentFiles(agents) {
 /**
  * Send an error response in OpenAI format
  */
-function sendErrorResponse(res, statusCode, message, type = 'invalid_request_error', code = null) {
-  res.status(statusCode).json(createErrorResponse(message, type, code));
+function sendErrorResponse(
+  res,
+  statusCode,
+  message,
+  type = 'invalid_request_error',
+  code = null,
+  details,
+) {
+  const body =
+    details != null
+      ? createErrorResponse(message, type, code, details)
+      : createErrorResponse(message, type, code);
+  res.status(statusCode).json(body);
 }
 
 function handleExecutionError({ error, res, context, appConfig }) {
@@ -465,7 +476,14 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
         logger,
       }),
       refuse: (refusal) =>
-        sendErrorResponse(res, refusal.status, refusal.message, refusal.code, refusal.code),
+        sendErrorResponse(
+          res,
+          refusal.status,
+          refusal.message,
+          refusal.code,
+          refusal.code,
+          refusal.details,
+        ),
     },
     execute: async (execution, billing) => {
       if (request.conversation_id != null) {

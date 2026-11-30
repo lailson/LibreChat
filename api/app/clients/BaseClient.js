@@ -1033,15 +1033,14 @@ class BaseClient {
           releaseBalanceReservation: db.releaseBalanceReservation,
           balanceConfig,
         };
-        this.weeklyCharge = weeklyChargeContext(
-          balanceConfig,
-          await balanceReservations.track(checkBalance(admission, balanceDeps)),
-        );
-        await checkReachableBars(
+        const primaryHold = await balanceReservations.track(checkBalance(admission, balanceDeps));
+        this.weeklyCharge = weeklyChargeContext(balanceConfig, primaryHold);
+        const connectedHolds = await checkReachableBars(
           { ...admission, models: this.getReachableModels() },
           { ...balanceDeps, priceKey: db.getValueKey },
           balanceReservations,
         );
+        this.weeklyCharge = weeklyChargeContext(balanceConfig, primaryHold, connectedHolds);
       }
 
       completionResult = await this.sendCompletion(payload, opts);

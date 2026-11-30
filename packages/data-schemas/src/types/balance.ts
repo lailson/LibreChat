@@ -121,6 +121,12 @@ export interface WeeklyCharge {
   policy: TWeeklyBalanceConfig;
   model?: string;
   reservationId?: string;
+  /**
+   * The turn's hold on each weekly bar, when it admitted more than one (a turn whose connected
+   * agents use another bar). A debit settles against the hold of its own bar, so the credits
+   * held for that bar are the ones spent; `reservationId` is the fallback.
+   */
+  barReservations?: Partial<Record<WeeklyBar, string>>;
 }
 
 export interface WeeklyDebit {
