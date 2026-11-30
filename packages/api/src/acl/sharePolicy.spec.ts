@@ -1,15 +1,21 @@
-import { PrincipalType, ResourceType } from 'librechat-data-provider';
+import { PrincipalType, ResourceType, SystemRoles } from 'librechat-data-provider';
 import type { Response } from 'express';
 import type { ServerRequest } from '~/types';
 import { enforceShareOfferPolicy } from './sharePolicy';
 
 describe('share offer policy', () => {
-  const run = (enabled: boolean, resourceType: ResourceType, body: object) => {
+  const run = (
+    enabled: boolean,
+    resourceType: ResourceType,
+    body: object,
+    role: string = SystemRoles.USER,
+  ) => {
     const next = jest.fn();
     const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
     const req = {
       config: { config: { shareOffers: { enabled } } },
       params: { resourceType },
+      user: { id: 'caller', role },
       body,
     };
     enforceShareOfferPolicy(req as ServerRequest, res as unknown as Response, next);
@@ -86,6 +92,73 @@ describe('share offer policy', () => {
     const { res, next } = run(true, ResourceType.AGENT, { public: value });
     expect(res.status).toHaveBeenCalledWith(400);
     expect(next).not.toHaveBeenCalled();
+  });
+
+  describe('public sharing while offers are enabled is for admins only', () => {
+    const types = [ResourceType.AGENT, ResourceType.REMOTE_AGENT, ResourceType.PROMPTGROUP];
+    const publish = { public: true, publicAccessRoleId: 'agent_viewer' };
+
+    it.each(types)('rejects a user making %s public with a stable code', (resourceType) => {
+      const { res, next } = run(true, resourceType, publish);
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({ error: 'PUBLIC_SHARE_ADMIN_ONLY' }),
+      );
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it.each(types)('rejects a user changing the public role on %s', (resourceType) => {
+      expect(
+        run(true, resourceType, { publicAccessRoleId: 'agent_editor' }).res.status,
+      ).toHaveBeenCalledWith(403);
+    });
+
+    it.each(types)('lets an admin make %s public', (resourceType) => {
+      const { res, next } = run(true, resourceType, publish, SystemRoles.ADMIN);
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(res.status).not.toHaveBeenCalled();
+    });
+
+    it.each(types)('lets an admin unpublish %s', (resourceType) => {
+      expect(
+        run(true, resourceType, { public: false }, SystemRoles.ADMIN).next,
+      ).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets an admin publish alongside group changes, but not alongside user grants', () => {
+      expect(
+        run(
+          true,
+          ResourceType.AGENT,
+          { ...publish, updated: [{ type: PrincipalType.GROUP, id: 'g1' }], removed: [] },
+          SystemRoles.ADMIN,
+        ).next,
+      ).toHaveBeenCalledTimes(1);
+      const { res, next } = run(
+        true,
+        ResourceType.AGENT,
+        { ...publish, updated: [{ type: PrincipalType.USER, id: 'u1' }] },
+        SystemRoles.ADMIN,
+      );
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({ error: 'SHARE_OFFER_REQUIRED' }),
+      );
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('still validates the public flag for an admin', () => {
+      expect(
+        run(true, ResourceType.AGENT, { public: 'true' }, SystemRoles.ADMIN).res.status,
+      ).toHaveBeenCalledWith(400);
+    });
+
+    it('leaves public sharing to the legacy checks when offers are off', () => {
+      expect(run(false, ResourceType.AGENT, publish).next).toHaveBeenCalledTimes(1);
+      expect(run(false, ResourceType.AGENT, publish, SystemRoles.ADMIN).next).toHaveBeenCalledTimes(
+        1,
+      );
+    });
   });
 
   it('preserves legacy updates when disabled', () => {

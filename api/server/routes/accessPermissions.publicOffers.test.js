@@ -1,0 +1,170 @@
+jest.mock('~/models', () => ({
+  getAgent: jest.fn(),
+  getRoleByName: jest.fn(),
+  findMCPServerByObjectId: jest.fn(),
+  getSkillById: jest.fn(),
+  setShareGrantsCheck: jest.fn(),
+}));
+
+let mockShareOffersEnabled = true;
+jest.mock('~/server/middleware', () => ({
+  requireJwtAuth: (req, _res, next) => next(),
+  checkBan: (_req, _res, next) => next(),
+  uaParser: (_req, _res, next) => next(),
+  configMiddleware: (req, _res, next) => {
+    req.config = { config: { shareOffers: { enabled: mockShareOffersEnabled } } };
+    next();
+  },
+  canAccessResource: jest.fn(() => (_req, _res, next) => next()),
+}));
+
+jest.mock('~/server/middleware/checkPeoplePickerAccess', () => ({
+  checkPeoplePickerAccess: jest.fn((_req, _res, next) => next()),
+}));
+
+jest.mock('~/server/middleware/roles/capabilities', () => ({
+  hasCapability: jest.fn(),
+}));
+
+jest.mock('~/server/controllers/PermissionsController', () => ({
+  getUserEffectivePermissions: jest.fn((_req, res) => res.json({ permissions: [] })),
+  getAllEffectivePermissions: jest.fn((_req, res) => res.json({ permissions: [] })),
+  updateResourcePermissions: jest.fn((_req, res) => res.json({ success: true })),
+  getResourcePermissions: jest.fn((_req, res) => res.json({ permissions: [] })),
+  getResourceRoles: jest.fn((_req, res) => res.json({ roles: [] })),
+  searchPrincipals: jest.fn((_req, res) => res.json({ principals: [] })),
+}));
+
+const express = require('express');
+const request = require('supertest');
+const {
+  SystemRoles,
+  ResourceType,
+  AccessRoleIds,
+  PermissionTypes,
+  Permissions,
+} = require('librechat-data-provider');
+
+const { updateResourcePermissions } = require('~/server/controllers/PermissionsController');
+const { hasCapability } = require('~/server/middleware/roles/capabilities');
+const accessPermissionsRouter = require('./accessPermissions');
+const { getAgent, getRoleByName } = require('~/models');
+
+/**
+ * Public sharing while share offers are on (task #631): only an ADMIN may publish or
+ * unpublish, a USER is refused even when its role carries SHARE_PUBLIC, and the ADMIN's
+ * agent bypass stays fenced to its own tenant.
+ */
+describe('Access permissions: public sharing in offer mode', () => {
+  const agentId = '507f1f77bcf86cd799439011';
+  const promptGroupId = '507f1f77bcf86cd799439012';
+  const ownTenant = 'tenant-a';
+  let currentUser;
+
+  const sharingPermissions = {
+    [Permissions.SHARE]: true,
+    [Permissions.SHARE_PUBLIC]: true,
+  };
+
+  const buildApp = () => {
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      req.user = currentUser;
+      next();
+    });
+    app.use('/api/permissions', accessPermissionsRouter);
+    return app;
+  };
+
+  const put = (resourceType, resourceId, body) =>
+    request(buildApp()).put(`/api/permissions/${resourceType}/${resourceId}`).send(body);
+
+  const publishAgent = { public: true, publicAccessRoleId: AccessRoleIds.AGENT_VIEWER };
+  const publishPrompt = { public: true, publicAccessRoleId: AccessRoleIds.PROMPTGROUP_VIEWER };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockShareOffersEnabled = true;
+    hasCapability.mockResolvedValue(false);
+    getRoleByName.mockResolvedValue({
+      permissions: {
+        [PermissionTypes.AGENTS]: sharingPermissions,
+        [PermissionTypes.PROMPTS]: sharingPermissions,
+      },
+    });
+    /** The agent lives in tenant-a; the admin lookup must carry the caller's tenant. */
+    getAgent.mockImplementation(async (filter) =>
+      filter._id === agentId && filter.tenantId === ownTenant ? { _id: agentId } : null,
+    );
+    currentUser = { id: 'caller', role: SystemRoles.USER, tenantId: ownTenant };
+  });
+
+  it.each([
+    ['agent', ResourceType.AGENT, agentId, publishAgent],
+    ['prompt group', ResourceType.PROMPTGROUP, promptGroupId, publishPrompt],
+  ])('refuses a user publishing a %s with 403', async (_label, type, id, body) => {
+    const response = await put(type, id, body);
+
+    expect(response.status).toBe(403);
+    expect(response.body.error).toBe('PUBLIC_SHARE_ADMIN_ONLY');
+    expect(updateResourcePermissions).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['agent', ResourceType.AGENT, agentId, publishAgent],
+    ['prompt group', ResourceType.PROMPTGROUP, promptGroupId, publishPrompt],
+  ])('lets an admin publish a %s', async (_label, type, id, body) => {
+    currentUser = { ...currentUser, role: SystemRoles.ADMIN };
+
+    const response = await put(type, id, body);
+
+    expect(response.status).toBe(200);
+    expect(updateResourcePermissions).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets an admin unpublish an agent', async () => {
+    currentUser = { ...currentUser, role: SystemRoles.ADMIN };
+
+    const response = await put(ResourceType.AGENT, agentId, { public: false });
+
+    expect(response.status).toBe(200);
+    expect(updateResourcePermissions).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an admin from publishing an agent of another tenant', async () => {
+    currentUser = { id: 'caller', role: SystemRoles.ADMIN, tenantId: 'tenant-b' };
+
+    const response = await put(ResourceType.AGENT, agentId, publishAgent);
+
+    expect(response.status).toBe(404);
+    expect(getAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: agentId, tenantId: 'tenant-b' }),
+      '_id',
+    );
+    expect(updateResourcePermissions).not.toHaveBeenCalled();
+  });
+
+  it('still requires SHARE_PUBLIC from an admin role', async () => {
+    currentUser = { ...currentUser, role: SystemRoles.ADMIN };
+    getRoleByName.mockResolvedValue({
+      permissions: {
+        [PermissionTypes.AGENTS]: { [Permissions.SHARE]: true, [Permissions.SHARE_PUBLIC]: false },
+      },
+    });
+
+    const response = await put(ResourceType.AGENT, agentId, publishAgent);
+
+    expect(response.status).toBe(403);
+    expect(updateResourcePermissions).not.toHaveBeenCalled();
+  });
+
+  it('leaves a user with SHARE_PUBLIC free to publish when offers are off', async () => {
+    mockShareOffersEnabled = false;
+
+    const response = await put(ResourceType.AGENT, agentId, publishAgent);
+
+    expect(response.status).toBe(200);
+    expect(updateResourcePermissions).toHaveBeenCalledTimes(1);
+  });
+});

@@ -21,6 +21,7 @@ const mockUseShareOfferMode = jest.fn(() => ({
 const mockShowToast = jest.fn();
 const mockLocalize = jest.fn((key: string, _values?: Record<string, string>) => key);
 let mockListProps: Record<string, unknown> = {};
+let mockToggleProps: Record<string, unknown> = {};
 
 const config = {
   defaultViewerRoleId: 'viewer',
@@ -77,7 +78,10 @@ jest.mock('../PeoplePickerAdminSettings', () => ({
 }));
 jest.mock('../PublicSharingToggle', () => ({
   __esModule: true,
-  default: () => <div data-testid="public-toggle" />,
+  default: (props: Record<string, unknown>) => {
+    mockToggleProps = props;
+    return <div data-testid="public-toggle" />;
+  },
 }));
 jest.mock('../PeoplePicker', () => ({
   __esModule: true,
@@ -199,6 +203,17 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
     expect(screen.queryByTestId('public-toggle')).not.toBeInTheDocument();
   });
 
+  it('keeps the public toggle for a user with the share-public capability when offers are off', () => {
+    mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
+    mockUseResourcePermissionState.mockReturnValue(baseState());
+
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    expect(screen.getByTestId('public-toggle')).toBeInTheDocument();
+    expect(screen.queryByTestId('share-public-direct-access')).not.toBeInTheDocument();
+  });
+
   it('discards the draft through the shared close path', () => {
     const setIsPublic = jest.fn();
     const setPublicRole = jest.fn();
@@ -256,11 +271,19 @@ describe('GenericGrantAccessDialog - share offers', () => {
     });
   });
 
-  it('hides public and insights access and locks direct access', () => {
+  it('hides public and insights access from a user and locks direct access', () => {
+    mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
     renderDialog();
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
 
     expect(screen.queryByTestId('public-toggle')).not.toBeInTheDocument();
+    expect(mockListProps.includeInsightsRole).toBe(false);
+  });
+
+  it('hides insights access and locks direct access for an admin', () => {
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
     expect(screen.getByTestId('share-offer-hint')).toHaveTextContent(
       'com_ui_share_offer_mode_hint',
     );
@@ -443,7 +466,8 @@ describe('GenericGrantAccessDialog - share offers', () => {
     );
   });
 
-  it('shows an existing public grant read-only in offer mode', () => {
+  it('shows an existing public grant read-only to a user in offer mode', () => {
+    mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
     mockUseResourcePermissionState.mockReturnValue(
       baseState({
         permissionsData: { principals: [owner], public: true, publicAccessRoleId: 'agent_viewer' },
@@ -457,6 +481,116 @@ describe('GenericGrantAccessDialog - share offers', () => {
       'com_ui_share_public_direct_access',
     );
     expect(screen.queryByTestId('public-toggle')).not.toBeInTheDocument();
+  });
+
+  it('gives an admin the public toggle instead of the read-only note in offer mode', () => {
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({
+        permissionsData: { principals: [owner], public: true, publicAccessRoleId: 'agent_viewer' },
+        currentShares: [owner],
+        currentIsPublic: true,
+        isPublic: true,
+      }),
+    );
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    expect(screen.getByTestId('public-toggle')).toBeInTheDocument();
+    expect(mockToggleProps.isPublic).toBe(true);
+    expect(screen.queryByTestId('share-public-direct-access')).not.toBeInTheDocument();
+  });
+
+  it('keeps the public toggle hidden from an admin without the share-public capability', () => {
+    mockUseCanSharePublic.mockReturnValue(false);
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    expect(screen.queryByTestId('public-toggle')).not.toBeInTheDocument();
+  });
+
+  it('lets an admin make a resource public in offer mode through the permission update', async () => {
+    const updatePermissions = jest.fn().mockResolvedValue({});
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({
+        permissionsData: { principals: [owner], public: false },
+        currentShares: [owner],
+        currentIsPublic: false,
+        isPublic: true,
+        publicRole: 'agent_viewer',
+        updatePermissionsMutation: { isLoading: false, mutateAsync: updatePermissions },
+      }),
+    );
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+    });
+
+    expect(updatePermissions).toHaveBeenCalledWith({
+      resourceType: ResourceType.AGENT,
+      resourceId: 'agent-db-1',
+      data: { updated: [], removed: [], public: true, publicAccessRoleId: 'agent_viewer' },
+    });
+    expect(mockSaveOffers).not.toHaveBeenCalled();
+    expect(mockShowToast).toHaveBeenCalledWith({
+      message: 'com_ui_permissions_updated_success',
+      status: 'success',
+    });
+  });
+
+  it('lets an admin unpublish a public resource in offer mode', async () => {
+    const updatePermissions = jest.fn().mockResolvedValue({});
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({
+        permissionsData: { principals: [owner], public: true, publicAccessRoleId: 'agent_viewer' },
+        currentShares: [owner],
+        currentIsPublic: true,
+        currentPublicRole: 'agent_viewer',
+        isPublic: false,
+        publicRole: 'viewer',
+        updatePermissionsMutation: { isLoading: false, mutateAsync: updatePermissions },
+      }),
+    );
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+    });
+
+    expect(updatePermissions).toHaveBeenCalledWith({
+      resourceType: ResourceType.AGENT,
+      resourceId: 'agent-db-1',
+      data: { updated: [], removed: [], public: false },
+    });
+    expect(mockSaveOffers).not.toHaveBeenCalled();
+  });
+
+  it('sends a public change from an admin together with a group change in one update', async () => {
+    const group = { type: 'group', id: 'g1', name: 'Group', accessRoleId: 'viewer' };
+    const updatePermissions = jest.fn().mockResolvedValue({});
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({
+        permissionsData: { principals: [owner, group], public: false },
+        currentShares: [owner, group],
+        currentIsPublic: false,
+        isPublic: true,
+        publicRole: 'agent_viewer',
+        updatePermissionsMutation: { isLoading: false, mutateAsync: updatePermissions },
+      }),
+    );
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+    const onRemove = mockListProps.onRemoveHandler as (key: string) => void;
+    act(() => onRemove('group-g1'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+    });
+
+    expect(updatePermissions).toHaveBeenCalledTimes(1);
+    const { data } = updatePermissions.mock.calls[0][0];
+    expect(data.public).toBe(true);
+    expect(data.publicAccessRoleId).toBe('agent_viewer');
+    expect(data.removed).toHaveLength(1);
   });
 
   it('offers groups as direct grants in offer mode', async () => {

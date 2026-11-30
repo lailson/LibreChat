@@ -1,4 +1,4 @@
-import { PrincipalType, ResourceType } from 'librechat-data-provider';
+import { PrincipalType, ResourceType, SystemRoles } from 'librechat-data-provider';
 import type { NextFunction, Response } from 'express';
 import type { ServerRequest } from '~/types';
 
@@ -15,7 +15,13 @@ const isGroupsOnlyOrAbsent = (value: unknown): boolean =>
     (item) => (item as { type?: unknown } | null | undefined)?.type === PrincipalType.GROUP,
   );
 
-/** Require offers for new user/public grants; revocations and group grants remain direct. */
+/**
+ * Require offers for new user grants; revocations and group grants remain direct. Public
+ * sharing has no offer, so while offers are on only an ADMIN may grant it or change its role
+ * (the role's SHARE_PUBLIC capability is still checked upstream, and the resource access
+ * check before this keeps the admin inside its own tenant). Unpublishing stays open to anyone
+ * who can share the resource: it only narrows access.
+ */
 export function enforceShareOfferPolicy(
   req: ServerRequest,
   res: Response,
@@ -40,14 +46,19 @@ export function enforceShareOfferPolicy(
     res.status(400).json({ error: 'INVALID_PUBLIC', message: 'public must be a boolean' });
     return;
   }
-  if (
-    !isGroupsOnlyOrAbsent(body?.updated) ||
-    body?.public === true ||
-    (body?.public !== false && body?.publicAccessRoleId !== undefined)
-  ) {
+  if (!isGroupsOnlyOrAbsent(body?.updated)) {
     res.status(403).json({
       error: 'SHARE_OFFER_REQUIRED',
       message: 'Use share offers to change user access; only group grants may change directly',
+    });
+    return;
+  }
+  const grantsPublic =
+    body?.public === true || (body?.public !== false && body?.publicAccessRoleId !== undefined);
+  if (grantsPublic && req.user?.role !== SystemRoles.ADMIN) {
+    res.status(403).json({
+      error: 'PUBLIC_SHARE_ADMIN_ONLY',
+      message: 'Only an administrator can share this resource with everyone',
     });
     return;
   }
