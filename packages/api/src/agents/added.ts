@@ -25,7 +25,7 @@ import {
 } from '~/mcp/utils';
 import { ASK_USER_QUESTION_TOOL_NAME } from '~/agents/hitl/askUserQuestionTool';
 import { CALCULATOR_TOOL_NAME, wantsCalculator } from '~/agents/calculator';
-import { wantsWebSearch } from '~/agents/webSearchToggle';
+import { inheritsWebSearch, wantsWebSearch } from '~/agents/webSearchToggle';
 import { createResidencyTurn, isResidencyAgentAllowed } from '../residency';
 import { synthesizeBackgroundToolOptions } from '~/agents/background';
 import { mergeSynthesizedToolOptions } from '~/agents/selection';
@@ -88,7 +88,7 @@ interface LoadAddedAgentParams {
     user?: { id?: string; role?: string };
     config?: AppConfig;
     /** The chat's tool toggles travel here, not on the added conversation. */
-    body?: { ephemeralAgent?: Pick<TEphemeralAgent, 'calculator'> | null };
+    body?: { ephemeralAgent?: Pick<TEphemeralAgent, 'calculator' | 'web_search'> | null };
   };
   conversation: TConversation | null;
   primaryAgent?: Agent | null;
@@ -178,8 +178,9 @@ export async function loadAddedAgent(
       }
     | undefined;
   /** The client sends the added conversation without its own toggles, so the chat's
-   *  calculator toggle comes from the request, with the added spec as the default. */
-  const calculatorToggle = req.body?.ephemeralAgent;
+   *  calculator and web search toggles come from the request, with the added spec as
+   *  the default. */
+  const chatToggles = req.body?.ephemeralAgent;
 
   const primaryIsEphemeral = primaryAgent && isEphemeralAgentId(primaryAgent.id);
   if (primaryIsEphemeral && Array.isArray(primaryAgent.tools)) {
@@ -211,10 +212,16 @@ export async function loadAddedAgent(
       provider: endpoint,
       model_parameters: {},
       model,
-      /** The calculator is decided by this chat's own toggle and spec, not the primary's. */
+      /** The calculator is decided by this chat's own toggle and spec, not the primary's;
+       *  web search is inherited, but this chat's spec can refuse or add it. */
       tools: [
-        ...primaryAgent.tools.filter((tool) => tool !== CALCULATOR_TOOL_NAME),
-        ...(wantsCalculator(calculatorToggle, modelSpec) ? [CALCULATOR_TOOL_NAME] : []),
+        ...primaryAgent.tools.filter(
+          (tool) => tool !== CALCULATOR_TOOL_NAME && tool !== Tools.web_search,
+        ),
+        ...(inheritsWebSearch(primaryAgent.tools, chatToggles, modelSpec)
+          ? [Tools.web_search]
+          : []),
+        ...(wantsCalculator(chatToggles, modelSpec) ? [CALCULATOR_TOOL_NAME] : []),
       ],
     };
     applyModelSpecSkills(result, modelSpec);
@@ -269,7 +276,7 @@ export async function loadAddedAgent(
   if (wantsWebSearch(ephemeralAgent, modelSpec)) {
     tools.push(Tools.web_search);
   }
-  if (wantsCalculator(calculatorToggle, modelSpec)) {
+  if (wantsCalculator(chatToggles, modelSpec)) {
     tools.push(CALCULATOR_TOOL_NAME);
   }
   if (ephemeralAgent?.memory === true || modelSpec?.memory === true) {

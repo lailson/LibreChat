@@ -1,3 +1,4 @@
+import { Tools } from 'librechat-data-provider';
 import type { TEphemeralAgent, TModelSpec } from 'librechat-data-provider';
 
 /**
@@ -17,4 +18,22 @@ export function wantsWebSearch(
     return false;
   }
   return ephemeralAgent?.web_search === true || modelSpec?.webSearch === true;
+}
+
+/**
+ * Whether an added agent built from an ephemeral primary keeps `web_search`.
+ *
+ * It inherits the primary's tools, so the primary's toggle carries over; its
+ * own spec still has the last word, refusing the tool (`webSearch: false`) on
+ * a model that searches natively, or adding it when the primary had none.
+ */
+export function inheritsWebSearch(
+  primaryTools: readonly string[],
+  chatToggles: Pick<TEphemeralAgent, 'web_search'> | null | undefined,
+  modelSpec: Pick<TModelSpec, 'webSearch'> | null | undefined,
+): boolean {
+  if (modelSpec?.webSearch === false) {
+    return false;
+  }
+  return primaryTools.includes(Tools.web_search) || wantsWebSearch(chatToggles, modelSpec);
 }

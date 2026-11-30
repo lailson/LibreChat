@@ -1249,6 +1249,94 @@ describe('loadAgent', () => {
     });
   });
 
+  describe('added agent web search', () => {
+    const loadAddedWithWebSearch = ({
+      ephemeralAgent,
+      specWebSearch,
+      primaryTools,
+    }: {
+      ephemeralAgent?: TEphemeralAgent;
+      specWebSearch?: boolean;
+      primaryTools?: string[];
+    }) =>
+      loadAddedAgent(
+        {
+          req: {
+            user: { id: 'user123' },
+            body: ephemeralAgent ? { ephemeralAgent } : {},
+            config: {
+              config: {},
+              fileStrategy: FileSources.local,
+              imageOutputType: 'png',
+              modelSpecs: {
+                list: [
+                  {
+                    name: 'added-native-search',
+                    label: 'Added Native Search',
+                    preset: { endpoint: 'openai', model: 'gpt-4' },
+                    webSearch: specWebSearch,
+                  },
+                ],
+              },
+            },
+          },
+          conversation: {
+            endpoint: 'openai',
+            model: 'gpt-4',
+            spec: 'added-native-search',
+          } as unknown as TConversation,
+          primaryAgent: primaryTools
+            ? ({
+                id: Constants.EPHEMERAL_AGENT_ID as string,
+                tools: primaryTools,
+              } as LibreChatAgent)
+            : undefined,
+        },
+        deps,
+      );
+
+    test('drops the web search an ephemeral primary carries when its own spec refuses it', async () => {
+      const result = await loadAddedWithWebSearch({
+        ephemeralAgent: { web_search: true },
+        specWebSearch: false,
+        primaryTools: ['web_search', 'execute_code'],
+      });
+      expect(result?.tools).toEqual(['execute_code']);
+    });
+
+    test('keeps the web search an ephemeral primary carries when its own spec is silent', async () => {
+      const result = await loadAddedWithWebSearch({
+        ephemeralAgent: { web_search: true },
+        primaryTools: ['web_search'],
+      });
+      expect(result?.tools).toEqual(['web_search']);
+    });
+
+    test('equips web search from its own spec when the ephemeral primary has none', async () => {
+      const result = await loadAddedWithWebSearch({
+        specWebSearch: true,
+        primaryTools: ['execute_code'],
+      });
+      expect(result?.tools).toEqual(['execute_code', 'web_search']);
+    });
+
+    test("equips web search from the request's toggle when the primary's spec refused it", async () => {
+      const result = await loadAddedWithWebSearch({
+        ephemeralAgent: { web_search: true },
+        primaryTools: [],
+      });
+      expect(result?.tools).toEqual(['web_search']);
+    });
+
+    test('refuses web search on a non-ephemeral primary when its own spec refuses it', async () => {
+      const result = await loadAddedWithWebSearch({
+        ephemeralAgent: { web_search: true },
+        specWebSearch: false,
+      });
+      expect(result?.tools).not.toContain('web_search');
+    });
+  });
+
   describe('Edge Cases', () => {
     test('should handle loadAgent with malformed req object', async () => {
       const result = await loadAgent(
