@@ -7,13 +7,17 @@ process.env.USE_REDIS = 'false';
 const { MeiliSearch } = require('meilisearch');
 const { createHarness } = require('./harness');
 
+/** A cold Meili container can take longer than the client's 5 s default on its first task. */
+const TASK_TIMEOUT = { timeOutMs: 30000 };
+
 /** Index both tenants' rows the way indexSync does: one shared index per collection. */
 async function seedIndex(client, name, primaryKey, documents) {
   const index = client.index(name);
   const settings = await index.updateFilterableAttributes(['user']);
-  await client.waitForTask(settings.taskUid);
+  await client.waitForTask(settings.taskUid, TASK_TIMEOUT);
   const added = await client.waitForTask(
     (await index.addDocuments(documents, { primaryKey })).taskUid,
+    TASK_TIMEOUT,
   );
   if (added.status !== 'succeeded') {
     throw new Error(`Meili fixture indexing failed for ${name}`);

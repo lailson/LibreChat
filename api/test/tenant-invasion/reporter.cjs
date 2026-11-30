@@ -2,8 +2,18 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-/** F1 (http), F2 (search, vectors); F3 is the probe inside every one of them. */
-const REQUIRED_SUITES = ['http.spec.js', 'search.spec.js', 'vectors.spec.js'];
+/**
+ * F1 (http, surface), F2 (search, vectors); F3 is the probe inside every one of
+ * them. Each suite must pass at least this many cases: a suite emptied or cut
+ * down would otherwise still count as present. Raise a floor with its suite.
+ */
+const REQUIRED_SUITES = {
+  'http.spec.js': 103,
+  'reporter.spec.js': 4,
+  'search.spec.js': 4,
+  'surface.spec.js': 38,
+  'vectors.spec.js': 7,
+};
 
 /** Keep tokens, request bodies and database diagnostics out of the release artifact. */
 class InvasionReporter {
@@ -19,29 +29,41 @@ class InvasionReporter {
         durationMs: test.duration,
       })),
     );
-    const ran = new Set(results.testResults.map((suite) => path.basename(suite.testFilePath)));
-    const missing = REQUIRED_SUITES.filter((suite) => !ran.has(suite));
+    const passedBySuite = new Map(
+      results.testResults.map((suite) => [
+        path.basename(suite.testFilePath),
+        suite.testResults.filter((test) => test.status === 'passed').length,
+      ]),
+    );
+    const missing = Object.keys(REQUIRED_SUITES).filter((suite) => !passedBySuite.has(suite));
+    const belowMinimum = Object.entries(REQUIRED_SUITES)
+      .filter(([suite, minimum]) => passedBySuite.has(suite) && passedBySuite.get(suite) < minimum)
+      .map(([suite, minimum]) => ({ suite, passed: passedBySuite.get(suite), minimum }));
     const complete =
       missing.length === 0 &&
+      belowMinimum.length === 0 &&
       results.numFailedTestSuites === 0 &&
       results.numFailedTests === 0 &&
       results.numPendingTests === 0 &&
       results.numTotalTests > 0;
+    // A pull_request run tests the merge commit, not the pushed head: record both.
+    const testedCommit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
     const report = {
-      schemaVersion: 1,
-      commit:
-        process.env.TENANT_INVASION_COMMIT ||
-        execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+      schemaVersion: 2,
+      headCommit: process.env.TENANT_INVASION_HEAD_COMMIT || testedCommit,
+      testedCommit,
       result: complete ? 'negative' : 'failed',
       completedAt: new Date().toISOString(),
       suites: results.testResults.map((suite) => ({
         file: path.basename(suite.testFilePath),
         // A suite that fails in beforeAll reports its error here, not as cases.
         failed: suite.numFailingTests > 0 || Boolean(suite.testExecError),
+        passedCases: passedBySuite.get(path.basename(suite.testFilePath)),
       })),
       cases,
       failedSuites: results.numFailedTestSuites,
       missingSuites: missing,
+      belowMinimum,
     };
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.writeFileSync(destination, `${JSON.stringify(report, null, 2)}\n`);
@@ -49,3 +71,4 @@ class InvasionReporter {
 }
 
 module.exports = InvasionReporter;
+module.exports.REQUIRED_SUITES = REQUIRED_SUITES;

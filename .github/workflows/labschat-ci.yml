@@ -474,6 +474,9 @@ jobs:
   # backend change, drafts included, because the light scope must not be the
   # way a cross-tenant regression gets in; it takes about a minute. Docker for
   # the Meili service container. The release gate requires it by name.
+  # `changes.outputs.api` is CI_API_RE (scripts/lib/ci-paths.sh), which already
+  # covers packages/: a PR touching only the probe or the joins in
+  # packages/data-schemas, or scopeAclJoins in packages/api, runs this job.
   tenant-invasion:
     name: Tests (tenant invasion)
     runs-on: [self-hosted, labschat, docker]
@@ -493,8 +496,9 @@ jobs:
     env:
       MEILI_MASTER_KEY: tenant-invasion-ci-only
       TENANT_INVASION_REPORT: ${{ github.workspace }}/tenant-invasion-report.json
-      # The tree under test: a pull_request run checks out the merge commit.
-      TENANT_INVASION_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      # A pull_request run tests the merge commit; the report records this pushed
+      # head beside it (testedCommit comes from the checkout itself).
+      TENANT_INVASION_HEAD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       NODE_OPTIONS: '--max-old-space-size=2048'
     steps:
       - uses: actions/checkout@v6
@@ -506,10 +510,11 @@ jobs:
         env:
           MEILI_HOST: http://127.0.0.1:${{ job.services.meili.ports['7700'] }}
         run: cd api && npx --no-install jest --config test/tenant-invasion/jest.config.cjs --runInBand --forceExit
-      # Jest's exit code cannot see a suite that was renamed away or never ran.
-      - name: Report is negative with every suite present
-        run: jq -e '.result == "negative" and (.missingSuites | length) == 0' tenant-invasion-report.json
-      - name: Preserve case results and exact tested commit
+      # Jest's exit code cannot see a suite that was renamed away, never ran, or
+      # was emptied: each suite must also pass its floor of cases (reporter.cjs).
+      - name: Report is negative with every suite present and at its floor
+        run: jq -e '.result == "negative" and (.missingSuites | length) == 0 and (.belowMinimum | length) == 0' tenant-invasion-report.json
+      - name: Preserve case results, pushed head and tested merge commit
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:

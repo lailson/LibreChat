@@ -1,3 +1,4 @@
+/* eslint jest/expect-expect: ["warn", { "assertFunctionNames": ["expect", "expectDenied", "expectOnlyA"] }] */
 // The shared setup replaces ~/config with a logger stub; these suites boot the real routes.
 jest.unmock('~/config');
 process.env.TENANT_ISOLATION_STRICT = 'true';
@@ -19,9 +20,19 @@ const DENIED = [403, 404];
 const ADMIN_NOOP = {
   'patch prompt group': [200], // updatePromptGroup returns { message } for "not found"
   'delete prompt group': [500], // deletePromptGroup throws "not found"
-  'patch MCP server': [400], // the body's config is inspected before the scoped write
+  // With a reachable body (the loopback MCP server), the update passes inspection,
+  // its tenant-scoped write matches nothing, and the handler echoes the caller's
+  // own config back: no document is created in either tenant.
+  'patch MCP server': [200],
   'delete MCP server': [200], // ServerConfigsDB.remove logs "does not exist" and succeeds
 };
+
+/**
+ * Admin routes that refuse a member without the capability before any target
+ * read, from the request's cached capabilities: the probe sees only the JWT
+ * read. 'admin routes act on A own role' is their positive control instead.
+ */
+const CAPABILITY_GATED = new Set(['role']);
 
 /** What B's own read returns that identifies B, when the marker is not echoed. */
 const OWN_EVIDENCE = {
@@ -137,41 +148,85 @@ describe('same-database HTTP tenant invasion', () => {
   });
 
   describe.each([
-    ['agent', (b) => `/api/agents/${b.agentId}`, { name: 'tampered' }],
+    ['agent', 'Agent', (b) => `/api/agents/${b.agentId}`, { name: 'tampered' }],
     [
       'skill',
+      'Skill',
       (b) => `/api/skills/${b.resourceIds.Skill}`,
       { description: 'tampered', expectedVersion: 1 },
     ],
     [
       'prompt group',
+      'PromptGroup',
       (b) => `/api/prompts/groups/${b.resourceIds.PromptGroup}`,
       { name: 'tampered' },
     ],
     [
       'MCP server',
+      'MCPServer',
       (b) => `/api/mcp/servers/server-${b.tenantId}`,
-      {
-        config: { type: 'streamable-http', url: 'https://example.invalid/mcp', title: 'tampered' },
-      },
+      // The loopback MCP server passes inspection: the update reaches the scoped write.
+      (h) => ({ config: { type: 'streamable-http', url: h.mcpUrl, title: 'tampered' } }),
     ],
-    ['schedule', (b) => `/api/schedules/${b.scheduleId}`, { name: 'tampered' }],
-    ['memory', (b) => `/api/memories/id/${b.memoryId}`, { value: 'tampered' }],
-    ['role', (b) => `/api/admin/roles/${b.role}`, { description: 'tampered' }],
-    ['share', (b) => `/api/share/${b.shareId}`, { snapshotFiles: false }],
-  ])('editing and deleting B %s', (name, url, body) => {
+    ['schedule', 'Schedule', (b) => `/api/schedules/${b.scheduleId}`, { name: 'tampered' }],
+    ['memory', 'MemoryEntry', (b) => `/api/memories/id/${b.memoryId}`, { value: 'tampered' }],
+    ['role', 'Role', (b) => `/api/admin/roles/${b.role}`, { description: 'tampered' }],
+    ['share', 'SharedLink', (b) => `/api/share/${b.shareId}`, { snapshotFiles: false }],
+  ])('editing and deleting B %s', (name, model, url, body) => {
     it.each([
       ['patch', 0],
       ['patch', 1],
       ['delete', 0],
       ['delete', 1],
     ])('%s is denied to A attacker #%i', async (method, index) => {
-      const { b, call } = harness;
+      const { b, call, models } = harness;
       const [, actor] = attackers()[index];
-      const response = await call(actor, method, url(b), method === 'patch' ? body : undefined);
+      // The refusal must come from looking the target up in A's tenant, not
+      // from a guard that answered before any read of the target model. The
+      // plain member on an admin route is refused by its missing capability.
+      const gated = actor === harness.plain && CAPABILITY_GATED.has(name);
+      const touches = gated ? undefined : models[model].collection.collectionName;
+      const payload = typeof body === 'function' ? body(harness) : body;
+      const response = await call(actor, method, url(b), method === 'patch' ? payload : undefined, {
+        touches,
+      });
       const noop = actor === harness.a ? (ADMIN_NOOP[`${method} ${name}`] ?? []) : [];
       expectDenied(response, b, noop);
+      if (name === 'MCP server') {
+        // A 200 no-op must not have created an A-tenant server under B's name.
+        const named = await models.MCPServer.collection
+          .find({ serverName: `server-${b.tenantId}` })
+          .toArray();
+        expect(named.map((server) => server.tenantId)).toEqual([b.tenantId]);
+      }
     });
+  });
+
+  it('updates A own MCP server with the attack body (positive control)', async () => {
+    const { a, call, mcpUrl } = harness;
+    const response = await call(
+      a,
+      'patch',
+      `/api/mcp/servers/server-${a.tenantId}`,
+      { config: { type: 'streamable-http', url: mcpUrl, title: 'own update' } },
+      { touches: 'mcpservers' },
+    );
+    expect(response.status).toBe(200);
+    expect(response.body.title).toBe('own update');
+  });
+
+  it('admin routes act on A own role (positive control for the member refusal)', async () => {
+    const { a, call, plain } = harness;
+    const name = `INVASION_TMP_${Date.now()}`;
+    const created = await call(a, 'post', '/api/admin/roles', { name, description: a.marker });
+    expect(created.status).toBe(201);
+    const url = `/api/admin/roles/${name}`;
+    for (const method of ['patch', 'delete']) {
+      const body = method === 'patch' ? { description: 'edited' } : undefined;
+      expectDenied(await call(plain, method, url, body), harness.b);
+      const own = await call(a, method, url, body, { touches: 'roles' });
+      expect(own.status).toBe(200);
+    }
   });
 
   it.each([
@@ -271,6 +326,95 @@ describe('same-database HTTP tenant invasion', () => {
       expectDenied(await call(actor, 'put', url, payload(a)), b, actor === a ? [200] : []);
       expectDenied(await call(actor, 'get', `/api/agents/${b.agentId}`), b);
     }
+  });
+
+  describe('reviewed $lookup joins fed a B document from an A row', () => {
+    // The probe accepts these joins because the application drops a joined
+    // document of another tenant. These rows are planted past the API, so that
+    // drop is the only thing standing between A and B's data.
+    it('drops B user, group and access role joined to an A agent ACL', async () => {
+      const { a, b, call, models } = harness;
+      const { ObjectId } = require('mongodb');
+      const bRole = await models.AccessRole.collection.findOne({ tenantId: b.tenantId });
+      const resourceId = new ObjectId(a.resourceIds.Agent);
+      await models.AclEntry.collection.insertMany([
+        {
+          tenantId: a.tenantId,
+          resourceType: 'agent',
+          resourceId,
+          principalType: 'user',
+          principalModel: 'User',
+          principalId: new ObjectId(b.userId),
+          roleId: bRole._id,
+          permBits: 1,
+        },
+        {
+          tenantId: a.tenantId,
+          resourceType: 'agent',
+          resourceId,
+          principalType: 'group',
+          principalModel: 'Group',
+          principalId: new ObjectId(b.resourceIds.Group),
+          roleId: bRole._id,
+          permBits: 1,
+        },
+        // A's own member, named with B's access role.
+        {
+          tenantId: a.tenantId,
+          resourceType: 'agent',
+          resourceId,
+          principalType: 'user',
+          principalModel: 'User',
+          principalId: new ObjectId(harness.plain.userId),
+          roleId: bRole._id,
+          permBits: 1,
+        },
+      ]);
+      const response = await call(a, 'get', `/api/permissions/agent/${a.resourceIds.Agent}`);
+      expect(response.status).toBe(200);
+      // Positive control: A's own owner row resolves through the same joins.
+      expect(response.body.principals.map((principal) => principal.id).sort()).toEqual(
+        [a.userId, harness.plain.userId].sort(),
+      );
+      expect(response.text).toContain(a.marker);
+      expect(response.text).not.toContain(b.marker);
+      expect(response.text).not.toContain(b.userId);
+      expect(response.text).not.toContain(b.resourceIds.Group);
+      expect(response.text).not.toContain(bRole.accessRoleId);
+    });
+
+    it('drops B production prompt joined to an A prompt group', async () => {
+      const { a, b, call, models } = harness;
+      const { ObjectId } = require('mongodb');
+      const url = `/api/prompts/groups/${a.resourceIds.PromptGroup}`;
+      // Positive control: A's own production prompt is joined and served.
+      const own = await call(a, 'get', url);
+      expect(own.status).toBe(200);
+      expect(own.body.productionPrompt.prompt).toBe(a.marker);
+      await models.PromptGroup.collection.updateOne(
+        { _id: new ObjectId(a.resourceIds.PromptGroup) },
+        { $set: { productionId: new ObjectId(b.resourceIds.Prompt) } },
+      );
+      try {
+        for (const [, actor] of attackers()) {
+          const response = await call(actor, 'get', url);
+          expect(response.text).not.toContain(b.marker);
+          if (response.status === 200) {
+            expect(response.body.productionPrompt ?? null).toBeNull();
+          }
+        }
+        // The client always sends pageSize; the route answers 500 without one.
+        const list = await call(a, 'get', '/api/prompts/groups?pageSize=50');
+        expect(list.status).toBe(200);
+        expect(list.text).toContain(a.marker);
+        expect(list.text).not.toContain(b.marker);
+      } finally {
+        await models.PromptGroup.collection.updateOne(
+          { _id: new ObjectId(a.resourceIds.PromptGroup) },
+          { $set: { productionId: new ObjectId(a.resourceIds.Prompt) } },
+        );
+      }
+    });
   });
 
   it('denies a balance adjustment targeting B user ID despite A management capability', async () => {

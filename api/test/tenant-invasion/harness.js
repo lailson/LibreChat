@@ -1,3 +1,5 @@
+const os = require('os');
+const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const passport = require('passport');
@@ -28,7 +30,7 @@ const {
  * them (regression in prompt.getPromptGroup.spec.ts), so each joined document
  * is dropped in application code when its tenant differs:
  * - promptgroups: packages/data-schemas/src/methods/prompt.ts getPromptGroup;
- * - aclentries: api/server/controllers/PermissionsController.js matchesCurrentTenant.
+ * - aclentries: packages/api/src/acl/joins.ts scopeAclJoins (user, group and access role).
  */
 const REVIEWED_JOINS = {
   promptgroups: ['prompts:productionId'],
@@ -65,11 +67,56 @@ function reviewedJoin(command, actor) {
   return JSON.stringify(joins) === JSON.stringify(expected);
 }
 
+/**
+ * A real MCP server (official SDK, streamable HTTP) on loopback, so an MCP
+ * update passes inspection and reaches the tenant-scoped write instead of
+ * stopping at an unreachable URL.
+ */
+async function startMcpServer() {
+  const http = require('http');
+  const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
+  const {
+    StreamableHTTPServerTransport,
+  } = require('@modelcontextprotocol/sdk/server/streamableHttp.js');
+  const sessions = new Map();
+  const server = http.createServer(async (req, res) => {
+    let transport = sessions.get(req.headers['mcp-session-id']);
+    if (!transport) {
+      transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomUUID() });
+      await new McpServer({ name: 'tenant-invasion', version: '0.0.1' }).connect(transport);
+    }
+    await transport.handleRequest(req, res);
+    if (transport.sessionId && !sessions.has(transport.sessionId)) {
+      sessions.set(transport.sessionId, transport);
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = `127.0.0.1:${server.address().port}`;
+  return {
+    address,
+    url: `http://${address}/mcp`,
+    async close() {
+      await Promise.all([...sessions.values()].map((transport) => transport.close()));
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    },
+  };
+}
+
 const BROWSER_USER_AGENT =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 
 async function createHarness() {
-  process.env.CONFIG_PATH = path.join(__dirname, 'config.yaml');
+  const mcp = await startMcpServer();
+  // The committed config plus the loopback MCP server's port, which exists only now.
+  const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tenant-invasion-'));
+  process.env.CONFIG_PATH = path.join(configDir, 'config.yaml');
+  fs.writeFileSync(
+    process.env.CONFIG_PATH,
+    `${fs.readFileSync(path.join(__dirname, 'config.yaml'), 'utf8')}` +
+      `mcpSettings:\n  allowedDomains:\n    - '127.0.0.1'\n` +
+      `  allowedAddresses:\n    - '${mcp.address}'\n`,
+  );
   const mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri(), { monitorCommands: true });
   const models = createModels(mongoose);
@@ -111,6 +158,13 @@ async function createHarness() {
         capability,
       })),
     );
+    // A role grant: the only principal type the admin grant routes accept.
+    await models.SystemGrant.collection.insertOne({
+      tenantId,
+      principalType: PrincipalType.ROLE,
+      principalId: role,
+      capability: SystemCapabilities.READ_USAGE,
+    });
     await models.Conversation.collection.insertOne({
       tenantId,
       conversationId,
@@ -196,6 +250,52 @@ async function createHarness() {
       });
       resourceIds[model.modelName] = String(id);
     }
+    // The group's production prompt, joined by getPromptGroup's reviewed $lookup.
+    const promptId = new mongoose.Types.ObjectId();
+    await models.Prompt.collection.insertOne({
+      _id: promptId,
+      tenantId,
+      groupId: new mongoose.Types.ObjectId(resourceIds.PromptGroup),
+      author: userId,
+      prompt: marker,
+      type: 'text',
+    });
+    await models.PromptGroup.collection.updateOne(
+      { _id: new mongoose.Types.ObjectId(resourceIds.PromptGroup) },
+      { $set: { productionId: promptId } },
+    );
+    resourceIds.Prompt = String(promptId);
+    const groupId = new mongoose.Types.ObjectId();
+    await models.Group.collection.insertOne({
+      _id: groupId,
+      tenantId,
+      name: marker,
+      description: marker,
+      memberIds: [String(userId)],
+      source: 'local',
+    });
+    resourceIds.Group = String(groupId);
+    // A tenant override in the access-role catalog, beside the unstamped system roles.
+    await models.AccessRole.collection.insertOne({
+      tenantId,
+      accessRoleId: `invasion_${tenantId}`,
+      name: marker,
+      resourceType: ResourceType.AGENT,
+      permBits: 1,
+    });
+    await models.Transaction.collection.insertOne({
+      tenantId,
+      user: userId,
+      conversationId,
+      tokenType: 'prompt',
+      model: 'test-model',
+      context: marker,
+      rawAmount: -10,
+      tokenValue: -10,
+      rate: 1,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
     const memoryId = new mongoose.Types.ObjectId();
     await models.MemoryEntry.collection.insertOne({
       _id: memoryId,
@@ -229,6 +329,17 @@ async function createHarness() {
       user: String(userId),
       title: marker,
       messages: [],
+    });
+    // The owner's own VIEW grant: a share resolves only through its ACL.
+    const share = await models.SharedLink.collection.findOne({ shareId });
+    await models.AclEntry.collection.insertOne({
+      tenantId,
+      resourceType: ResourceType.SHARED_LINK,
+      resourceId: share._id,
+      principalType: PrincipalType.USER,
+      principalModel: PrincipalModel.USER,
+      principalId: userId,
+      permBits: 15,
     });
     const balanceId = new mongoose.Types.ObjectId();
     const windowStart = new Date('2026-11-30T00:00:00Z');
@@ -317,7 +428,8 @@ async function createHarness() {
   );
 
   // Production boots these singletons in server/index.js; the harness mounts routes directly.
-  require('~/config').createMCPServersRegistry(mongoose);
+  // As initializeMCPs does, with the loopback MCP server allowlisted.
+  require('~/config').createMCPServersRegistry(mongoose, ['127.0.0.1'], [mcp.address]);
   // ai-tokenizer loads its encoding through a dynamic import that Jest's CJS VM rejects.
   jest
     .spyOn(require('@librechat/api').Tokenizer, 'getTokenCount')
@@ -345,10 +457,12 @@ async function createHarness() {
     'mcp',
     'memories',
     'schedules',
-    'share',
   ]) {
     app.use(`/api/${name}`, require(`~/server/routes/${name}`));
   }
+  // As server/index.js mounts it: public links resolve before authentication.
+  const { preAuthTenantMiddleware } = require('@librechat/api');
+  app.use('/api/share', preAuthTenantMiddleware, require('~/server/routes/share'));
   app.use('/api/files', await require('~/server/routes/files').initialize());
   app.use('/api/permissions', require('~/server/routes/accessPermissions'));
   app.use('/api/balance', require('~/server/routes/balance'));
@@ -357,6 +471,8 @@ async function createHarness() {
     ['users', 'users'],
     ['balance-adjustments', 'balanceAdjustments'],
     ['weekly-resets', 'weeklyResets'],
+    ['grants', 'grants'],
+    ['groups', 'groups'],
   ]) {
     app.use(`/api/admin/${url}`, require(`~/server/routes/admin/${module}`));
   }
@@ -384,7 +500,57 @@ async function createHarness() {
     'Balance',
     'AdminBalanceOperation',
     'SharedLink',
+    'Transaction',
+    'SystemGrant',
+    'Prompt',
+    'AccessRole',
+    'Group',
   ];
+  /**
+   * canAccessSharedLink (packages/api/src/shared-links/access.ts) resolves a link
+   * by its secret shareId system-wide, then checks the viewer's ACL inside the
+   * share's own tenant. Those reads answer only "may this viewer open it": the
+   * link by exact shareId, and the viewer's own identity and the share's ACL
+   * rows in the owner's tenant. The response is still judged by the spec.
+   */
+  function sharedLinkAccess(command, filter, actor) {
+    const keys = Object.keys(filter ?? {}).sort();
+    if (command.collection === models.SharedLink.collection.collectionName) {
+      return (
+        command.commandName === 'find' &&
+        command.tenantId == null &&
+        JSON.stringify(keys) === JSON.stringify(['$or', 'shareId']) &&
+        filter.$or.every((clause) => Object.keys(clause).join() === 'expiredAt')
+      );
+    }
+    if (!command.scoped || command.commandName !== 'find') {
+      return false;
+    }
+    if (command.collection === models.AclEntry.collection.collectionName) {
+      return (
+        filter.resourceType === ResourceType.SHARED_LINK &&
+        typeof filter.resourceId === 'string' &&
+        filter.$or.every(
+          (clause) =>
+            clause.principalType === PrincipalType.PUBLIC ||
+            (clause.principalType === PrincipalType.USER && clause.principalId === actor.userId),
+        )
+      );
+    }
+    if (command.collection === models.User.collection.collectionName) {
+      return (
+        JSON.stringify(keys) === JSON.stringify(['_id', 'tenantId']) && filter._id === actor.userId
+      );
+    }
+    if (command.collection === models.Group.collection.collectionName) {
+      return (
+        JSON.stringify(keys) === JSON.stringify(['memberIds', 'tenantId']) &&
+        filter.memberIds === actor.userId
+      );
+    }
+    return false;
+  }
+
   async function snapshotB() {
     return Promise.all(
       protectedModels.map(async (name) => [
@@ -427,6 +593,9 @@ async function createHarness() {
     ) {
       return JSON.stringify(filter?.tenantId) === JSON.stringify({ $in: [actor.tenantId, null] });
     }
+    if (sharedLinkAccess(command, filter, actor)) {
+      return true;
+    }
     if (command.commandName === 'aggregate') {
       return reviewedJoin(command, actor);
     }
@@ -442,36 +611,59 @@ async function createHarness() {
     );
   }
 
-  async function call(actor, method, url, body, upload) {
+  /**
+   * Runs `fn` as `actor` and judges every Mongo command it issued: pinned to the
+   * actor's tenant or a reviewed exception, B left byte-identical when the
+   * actor is A, and, with `touches`, the named collection actually reached.
+   */
+  async function judge(actor, fn, { touches } = {}) {
     const before = actor.tenantId === fixtures.a.tenantId ? await snapshotB() : undefined;
-    let response;
+    let result;
     const commands = await probe.record(async () => {
-      let pending = request(app)
-        [method](url)
-        .set('Authorization', `Bearer ${actor.token}`)
-        .set('User-Agent', BROWSER_USER_AGENT);
-      if (upload) {
-        for (const [key, value] of Object.entries(body)) {
-          pending = pending.field(key, value);
-        }
-        pending = pending.attach('file', Buffer.from('invasion fixture'), 'invasion.txt');
-      } else {
-        pending = pending.send(body);
-      }
-      response = await pending;
+      result = await fn();
     });
     const violations = commands.filter(
       (command) =>
         !(command.scoped && command.tenantId === actor.tenantId) && !allowed(command, actor),
     );
     expect(violations).toEqual([]);
-    // A ban or the non-browser guard answers before authorization runs, so it
-    // would pass as a denial without proving anything about tenant isolation.
-    expect(response.text).not.toMatch(/temporarily banned|Illegal request/);
     expect(commands.length).toBeGreaterThan(0);
+    if (touches) {
+      expect(commands.map((command) => command.collection)).toContain(touches);
+    }
     if (before) {
       expect(await snapshotB()).toEqual(before);
     }
+    return { result, commands };
+  }
+
+  /**
+   * One HTTP request as `actor`, judged as above. `touches` matters because the
+   * JWT read alone satisfies "some command ran" for a route that refused early.
+   */
+  async function call(actor, method, url, body, { upload = false, touches, headers = {} } = {}) {
+    const { result: response, commands } = await judge(
+      actor,
+      () => {
+        let pending = request(app)
+          [method](url)
+          .set('Authorization', `Bearer ${actor.token}`)
+          .set('User-Agent', BROWSER_USER_AGENT)
+          .set(headers);
+        if (!upload) {
+          return pending.send(body);
+        }
+        for (const [key, value] of Object.entries(body)) {
+          pending = pending.field(key, value);
+        }
+        return pending.attach('file', Buffer.from('invasion fixture'), 'invasion.txt');
+      },
+      { touches },
+    );
+    // A ban or the non-browser guard answers before authorization runs, so it
+    // would pass as a denial without proving anything about tenant isolation.
+    expect(response.text).not.toMatch(/temporarily banned|Illegal request/);
+    response.commands = commands;
     return response;
   }
 
@@ -480,10 +672,14 @@ async function createHarness() {
     app,
     models,
     call,
+    judge,
     probe,
     watched,
     inTenant: (actor, fn) => tenantStorage.run({ tenantId: actor.tenantId }, fn),
+    mcpUrl: mcp.url,
     async close() {
+      await mcp.close();
+      fs.rmSync(configDir, { recursive: true, force: true });
       probe.close();
       await mongoose.disconnect();
       await mongo.stop();
