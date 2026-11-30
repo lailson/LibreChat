@@ -8,6 +8,12 @@ New tenant roles, whether provisioned by this command or created lazily on first
 2. after G1, the policy loaded by startup in the same process (code defaults plus `librechat.yaml`). Every `createMethods(mongoose)` instance on that connection shares it, so roles created by services outside the main model instance follow the YAML too;
 3. nothing else: with no base role and no loaded policy, creation fails with `ROLE_POLICY_NOT_LOADED` instead of falling back to code defaults that ignore the YAML.
 
+This inheritance covers only USER and ADMIN. It does not reach custom roles (for example `Coordenador`): they are neither created nor backfilled for a new tenant, and each tenant grants them its own permissions.
+
+A role read or write without a tenant (the system context used at boot, or no context at all, such as a platform administrator without tenant scope) addresses only the base partition (`tenantId: null`), never a same-named role of some tenant. With `TENANT_ISOLATION_STRICT` enabled, a call with no context at all is rejected instead.
+
+When a new or backfilled tenant role inherits a grant above the code default, startup or provisioning logs `[roles] Tenant role inherited grants above the code default` with the tenant, role and keys. That is expected when `librechat.yaml` or a base-role edit widened the policy on purpose; otherwise, review the base policy.
+
 The deployment or admin provisioning workflow must call this command after creating a tenant. This repository does not include that external workflow; it must be updated separately before relying on automatic provisioning.
 
 The provisioning CLI reads the local YAML from `CONFIG_PATH` (default: `librechat.yaml` at the project root) and computes the policy with the same function as boot. **A missing file is always fatal** (`librechat.yaml not found`), whether `CONFIG_PATH` is set or the default is used: there is no fallback to built-in defaults. Before G1 the YAML-configured keys must match what this version's boot recorded on the base roles; after G1 they must match the target tenant's keys that still follow boot (see [tenant policy migration](tenant-role-policy.md)). The command loads the policy in memory and writes only the requested tenant roles.

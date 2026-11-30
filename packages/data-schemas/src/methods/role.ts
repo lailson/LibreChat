@@ -30,6 +30,18 @@ function isAuthUserDocCacheEnabled(): boolean {
   return process.env.AUTH_USER_CACHE_MODE === 'on';
 }
 
+function isDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000
+  );
+}
+
+/** Without a tenant only the base partition is eligible, never another tenant's role. */
+function basePartitionFilter(): { tenantId?: null } {
+  const tenantId = getTenantId();
+  return !tenantId || tenantId === SYSTEM_TENANT_ID ? { tenantId: null } : {};
+}
+
 export class RoleConflictError extends Error {
   constructor(message: string) {
     super(message);
@@ -80,7 +92,7 @@ export function createRoleMethods(
     roleName: string,
     options?: { limit?: number; offset?: number },
   ) => Promise<IUser[]>;
-  countUsersByRole: (roleName: string) => Promise<number>;
+  countUsersByRole: (roleName: string, options?: { tenantId?: string | null }) => Promise<number>;
 } {
   const policy = createRolePolicyMethods(mongoose, deps);
 
@@ -138,78 +150,123 @@ export function createRoleMethods(
   }
 
   async function initializeRolesInPartition(tenantId: string | null): Promise<void> {
-    const Role = mongoose.models.Role;
-
     for (const roleName of [SystemRoles.ADMIN, SystemRoles.USER]) {
-      // Strict mode hides off-schema SHARED_GLOBAL and won't $unset it on save; migrate it via the raw driver.
-      // eslint-disable-next-line no-restricted-syntax -- Raw read is required to see the off-schema field; tenantId explicitly fences the partition.
-      const legacyDoc = await Role.collection.findOne({ name: roleName, tenantId });
-      if (legacyDoc?.permissions) {
-        const set: Record<string, unknown> = {};
-        const unset: Record<string, ''> = {};
-        for (const permType of ['PROMPTS', 'AGENTS']) {
-          const block = legacyDoc.permissions[permType];
-          if (block && 'SHARED_GLOBAL' in block) {
-            if (!('SHARE' in block)) {
-              set[`permissions.${permType}.SHARE`] = block.SHARED_GLOBAL;
-            }
-            unset[`permissions.${permType}.SHARED_GLOBAL`] = '';
-          }
-        }
-        if (Object.keys(unset).length) {
-          const update: Record<string, unknown> = { $unset: unset };
-          if (Object.keys(set).length) {
-            update.$set = set;
-          }
-          // eslint-disable-next-line no-restricted-syntax -- Raw $unset is required for the off-schema field; tenantId explicitly fences the partition.
-          await Role.collection.updateOne({ name: roleName, tenantId }, update);
-        }
-      }
-      let role = await Role.findOne({ name: roleName, tenantId });
-      const defaultPerms = roleDefaults[roleName].permissions;
-      // Tenant partitions fill missing leaves from the boot policy and record that provenance.
-      const inherited: Record<string, Record<string, boolean>> = tenantId
-        ? await policy.initialPolicy(roleName)
-        : {};
-      const fill = (permType: string, field: string) => {
-        const value = inherited[permType]?.[field];
-        if (value === undefined) {
-          return (defaultPerms[permType as keyof typeof defaultPerms] as Record<string, unknown>)[
-            field
-          ];
-        }
-        role!.set(`inheritedPermissions.${permType}.${field}`, value);
-        return value;
-      };
+      await initializeRoleInPartition(roleName, tenantId);
+    }
+  }
 
-      if (!role) {
-        role = new Role({
-          ...(await getInitialRole(roleName, tenantId)),
-          description: '',
-          ...(tenantId ? { tenantId } : {}),
-        });
-      } else {
-        if (role.description == null) {
-          role.description = '';
-        }
-        const permissions = role.toObject()?.permissions ?? {};
-        role.permissions = role.permissions || {};
-        for (const permType of Object.keys(defaultPerms)) {
-          const defaultBlock = defaultPerms[permType as keyof typeof defaultPerms] as Record<
-            string,
-            unknown
-          >;
-          const existingBlock = permissions[permType] as Record<string, unknown> | null | undefined;
-          const mergedBlock: Record<string, unknown> = { ...existingBlock };
-          for (const field of Object.keys(defaultBlock)) {
-            if (mergedBlock[field] == null) {
-              mergedBlock[field] = fill(permType, field);
-            }
+  /**
+   * Find-then-save: when another replica or request inserts the role between the read and
+   * the save, the unique `{ name, tenantId }` index rejects ours. That role now exists, so
+   * reread it and backfill it once instead of failing boot or the request.
+   */
+  async function initializeRoleInPartition(
+    roleName: SystemRoles,
+    tenantId: string | null,
+    retried = false,
+  ): Promise<void> {
+    const Role = mongoose.models.Role;
+    // Strict mode hides off-schema SHARED_GLOBAL and won't $unset it on save; migrate it via the raw driver.
+    // eslint-disable-next-line no-restricted-syntax -- Raw read is required to see the off-schema field; tenantId explicitly fences the partition.
+    const legacyDoc = await Role.collection.findOne({ name: roleName, tenantId });
+    if (legacyDoc?.permissions) {
+      const set: Record<string, unknown> = {};
+      const unset: Record<string, ''> = {};
+      for (const permType of ['PROMPTS', 'AGENTS']) {
+        const block = legacyDoc.permissions[permType];
+        if (block && 'SHARED_GLOBAL' in block) {
+          if (!('SHARE' in block)) {
+            set[`permissions.${permType}.SHARE`] = block.SHARED_GLOBAL;
           }
-          role.permissions[permType] = mergedBlock;
+          unset[`permissions.${permType}.SHARED_GLOBAL`] = '';
         }
       }
+      if (Object.keys(unset).length) {
+        const update: Record<string, unknown> = { $unset: unset };
+        if (Object.keys(set).length) {
+          update.$set = set;
+        }
+        // eslint-disable-next-line no-restricted-syntax -- Raw $unset is required for the off-schema field; tenantId explicitly fences the partition.
+        await Role.collection.updateOne({ name: roleName, tenantId }, update);
+      }
+    }
+    let role = await Role.findOne({ name: roleName, tenantId });
+    const defaultPerms = roleDefaults[roleName].permissions;
+    // Tenant partitions fill missing leaves from the boot policy and record that provenance.
+    const inherited: Record<string, Record<string, boolean>> = tenantId
+      ? await policy.initialPolicy(roleName)
+      : {};
+    const aboveDefault: string[] = [];
+    const recordGrant = (permType: string, field: string, value: unknown) => {
+      const block = defaultPerms[permType as keyof typeof defaultPerms] as
+        | Record<string, unknown>
+        | undefined;
+      // A key missing from the code default counts as denied there. validatePolicy keeps only
+      // schema keys, which all have defaults today; this covers a key added without one.
+      if (value === true && block?.[field] !== true) {
+        aboveDefault.push(`${permType}.${field}`);
+      }
+    };
+    const fill = (permType: string, field: string) => {
+      const value = inherited[permType]?.[field];
+      if (value === undefined) {
+        return (defaultPerms[permType as keyof typeof defaultPerms] as Record<string, unknown>)[
+          field
+        ];
+      }
+      role!.set(`inheritedPermissions.${permType}.${field}`, value);
+      recordGrant(permType, field, value);
+      return value;
+    };
+
+    const isNew = !role;
+    if (!role) {
+      role = new Role({
+        ...(await getInitialRole(roleName, tenantId)),
+        description: '',
+        ...(tenantId ? { tenantId } : {}),
+      });
+      for (const [permType, block] of Object.entries(inherited)) {
+        for (const [field, value] of Object.entries(block)) {
+          recordGrant(permType, field, value);
+        }
+      }
+    } else {
+      if (role.description == null) {
+        role.description = '';
+      }
+      const permissions = role.toObject()?.permissions ?? {};
+      role.permissions = role.permissions || {};
+      for (const permType of Object.keys(defaultPerms)) {
+        const defaultBlock = defaultPerms[permType as keyof typeof defaultPerms] as Record<
+          string,
+          unknown
+        >;
+        const existingBlock = permissions[permType] as Record<string, unknown> | null | undefined;
+        const mergedBlock: Record<string, unknown> = { ...existingBlock };
+        for (const field of Object.keys(defaultBlock)) {
+          if (mergedBlock[field] == null) {
+            mergedBlock[field] = fill(permType, field);
+          }
+        }
+        role.permissions[permType] = mergedBlock;
+      }
+    }
+    try {
       await role.save();
+    } catch (error) {
+      if (isNew && !retried && isDuplicateKeyError(error)) {
+        return initializeRoleInPartition(roleName, tenantId, true);
+      }
+      throw error;
+    }
+    if (tenantId && aboveDefault.length) {
+      // The base (or loaded policy) grants more than code defaults; a new tenant inherits it.
+      logger.warn('[roles] Tenant role inherited grants above the code default', {
+        tenantId,
+        role: roleName,
+        keys: aboveDefault,
+      });
     }
   }
 
@@ -257,25 +314,35 @@ export function createRoleMethods(
       }
       const Role = mongoose.models.Role;
       const tenantId = getTenantId();
-      // Without a tenant only the base partition is eligible, never another tenant's role.
-      let query = Role.findOne({
-        name: roleName,
-        ...(!tenantId || tenantId === SYSTEM_TENANT_ID ? { tenantId: null } : {}),
-      });
-      if (fieldsToSelect) {
-        query = query.select(fieldsToSelect);
-      }
-      const role = await query.lean().exec();
+      const readRole = () => {
+        let query = Role.findOne({ name: roleName, ...basePartitionFilter() });
+        if (fieldsToSelect) {
+          query = query.select(fieldsToSelect);
+        }
+        return query.lean().exec();
+      };
+      let role = await readRole();
 
       const isBase = !tenantId || tenantId === SYSTEM_TENANT_ID;
       if (!role && systemRoleValues.has(roleName) && !(isBase && (await isTenantPartitioned()))) {
-        const newRole = await new Role(
-          await getInitialRole(roleName as SystemRoles, tenantId),
-        ).save();
-        if (cache) {
-          await cache.set(scopedCacheKey(roleName), newRole);
+        try {
+          const newRole = await new Role(
+            await getInitialRole(roleName as SystemRoles, tenantId),
+          ).save();
+          if (cache) {
+            await cache.set(scopedCacheKey(roleName), newRole);
+          }
+          return newRole.toObject() as IRole;
+        } catch (error) {
+          if (!isDuplicateKeyError(error)) {
+            throw error;
+          }
+          // Another replica or request created it after our read: serve theirs like any read.
+          role = await readRole();
+          if (!role) {
+            throw error;
+          }
         }
-        return newRole.toObject() as IRole;
       }
       if (cache) {
         await cache.set(scopedCacheKey(roleName), role);
@@ -360,7 +427,7 @@ export function createRoleMethods(
     try {
       const Role = mongoose.models.Role;
       const role = await Role.findOneAndUpdate(
-        { name: roleName, ...(getTenantId() === SYSTEM_TENANT_ID ? { tenantId: null } : {}) },
+        { name: roleName, ...basePartitionFilter() },
         { $set: updates, ...overrideUpdate(explicitPermissions) },
         { new: true },
       )
@@ -540,7 +607,7 @@ export function createRoleMethods(
 
           try {
             const { matchedCount } = await Role.updateOne(
-              { name: roleName, ...(getTenantId() === SYSTEM_TENANT_ID ? { tenantId: null } : {}) },
+              { name: roleName, ...basePartitionFilter() },
               {
                 $set: updateObj,
                 $unset: unsetFields,
@@ -554,7 +621,7 @@ export function createRoleMethods(
             const cache = deps.getCache?.(CacheKeys.ROLES);
             const updatedRole = await Role.findOne({
               name: roleName,
-              ...(getTenantId() === SYSTEM_TENANT_ID ? { tenantId: null } : {}),
+              ...basePartitionFilter(),
             })
               .select('-__v')
               .lean()
@@ -669,7 +736,7 @@ export function createRoleMethods(
       throw new RoleConflictError(`Cannot create role with reserved system name: ${name}`);
     }
     const Role = mongoose.models.Role;
-    const existing = await Role.findOne({ name: trimmed }).lean();
+    const existing = await Role.findOne({ name: trimmed, ...basePartitionFilter() }).lean();
     if (existing) {
       throw new RoleConflictError(`Role "${trimmed}" already exists`);
     }
@@ -720,9 +787,11 @@ export function createRoleMethods(
     const Role = mongoose.models.Role;
     const User = mongoose.models.User as Model<IUser>;
     const affectedUserIds = await findUserIdsByRole(roleName);
-    await User.updateMany({ role: roleName }, { $set: { role: SystemRoles.USER } });
+    // Base users carry no tenantId, so the same filter keeps another tenant's members in place.
+    const partition = basePartitionFilter();
+    await User.updateMany({ role: roleName, ...partition }, { $set: { role: SystemRoles.USER } });
     await invalidateAuthUserDocCache(affectedUserIds);
-    const deleted = await Role.findOneAndDelete({ name: roleName }).lean();
+    const deleted = await Role.findOneAndDelete({ name: roleName, ...partition }).lean();
     try {
       const cache = deps.getCache?.(CacheKeys.ROLES);
       if (cache) {
@@ -740,13 +809,15 @@ export function createRoleMethods(
   async function updateUsersByRole(oldRole: string, newRole: string): Promise<void> {
     const User = mongoose.models.User as Model<IUser>;
     const affectedUserIds = await findUserIdsByRole(oldRole);
-    await User.updateMany({ role: oldRole }, { $set: { role: newRole } });
+    await User.updateMany({ role: oldRole, ...basePartitionFilter() }, { $set: { role: newRole } });
     await invalidateAuthUserDocCache(affectedUserIds);
   }
 
   async function findUserIdsByRole(roleName: string): Promise<string[]> {
     const User = mongoose.models.User as Model<IUser>;
-    const users = await User.find({ role: roleName }).select('_id').lean();
+    const users = await User.find({ role: roleName, ...basePartitionFilter() })
+      .select('_id')
+      .lean();
     return users.map((u) => u._id.toString());
   }
 
@@ -801,9 +872,19 @@ export function createRoleMethods(
       .lean<IUser[]>();
   }
 
-  async function countUsersByRole(roleName: string): Promise<number> {
+  /**
+   * Counts a role's members. A `tenantId` (`null` for the base) counts that partition only, as
+   * the last-admin guard needs; without it the count matches `listUsersByRole`, which still
+   * spans tenants when no context is active.
+   */
+  async function countUsersByRole(
+    roleName: string,
+    options?: { tenantId?: string | null },
+  ): Promise<number> {
     const User = mongoose.models.User as Model<IUser>;
-    return await User.countDocuments({ role: roleName });
+    const partition =
+      options && 'tenantId' in options ? { tenantId: options.tenantId ?? null } : {};
+    return await User.countDocuments({ role: roleName, ...partition });
   }
 
   return {

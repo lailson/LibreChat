@@ -66,7 +66,7 @@ export function createConfigMethods(mongoose: typeof import('mongoose')): {
     principalType: PrincipalType,
     principalId: string | Types.ObjectId,
     session?: ClientSession,
-    options?: { expectEmpty?: boolean },
+    options?: { expectEmpty?: boolean; tenantId?: string | null },
   ) => Promise<IConfig | null>;
   toggleConfigActive: (
     principalType: PrincipalType,
@@ -304,13 +304,17 @@ export function createConfigMethods(mongoose: typeof import('mongoose')): {
     principalType: PrincipalType,
     principalId: string | Types.ObjectId,
     session?: ClientSession,
-    options?: { expectEmpty?: boolean },
+    /** `tenantId` (`null` = base) fences a principal name that several tenants may use. */
+    options?: { expectEmpty?: boolean; tenantId?: string | null },
   ): Promise<IConfig | null> {
     const Config = mongoose.models.Config as Model<IConfig>;
     const filter: FilterQuery<IConfig> = {
       principalType,
       principalId: principalId.toString(),
     };
+    if (options && 'tenantId' in options) {
+      filter.tenantId = options.tenantId ?? null;
+    }
     if (options?.expectEmpty) {
       filter.$and = [
         { $or: [{ overrides: { $eq: {} } }, { overrides: { $exists: false } }] },
@@ -325,13 +329,17 @@ export function createConfigMethods(mongoose: typeof import('mongoose')): {
     principalId: string | Types.ObjectId,
     isActive: boolean,
     session?: ClientSession,
-    options?: { expectEmpty?: boolean },
+    /** `tenantId` (`null` = base) fences a principal name that several tenants may use. */
+    options?: { expectEmpty?: boolean; tenantId?: string | null },
   ): Promise<IConfig | null> {
     const Config = mongoose.models.Config as Model<IConfig>;
     const filter: FilterQuery<IConfig> = {
       principalType,
       principalId: principalId.toString(),
     };
+    if (options && 'tenantId' in options) {
+      filter.tenantId = options.tenantId ?? null;
+    }
     if (options?.expectEmpty) {
       filter.$and = [
         { $or: [{ overrides: { $eq: {} } }, { overrides: { $exists: false } }] },

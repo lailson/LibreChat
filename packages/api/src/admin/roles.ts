@@ -113,16 +113,21 @@ export interface AdminRolesDeps {
     roleName: string,
     options?: { limit?: number; offset?: number },
   ) => Promise<IUser[]>;
-  countUsersByRole: (roleName: string) => Promise<number>;
-  /** Removes the per-principal config override (keyed by type + name, not ObjectId). */
+  /** `tenantId` (`null` = base) counts one partition instead of the caller's. */
+  countUsersByRole: (roleName: string, options?: { tenantId?: string | null }) => Promise<number>;
+  /** Removes the per-principal config override (keyed by type + name, not ObjectId).
+   *  `tenantId` (`null` = base) fences a name that several tenants may use. */
   deleteConfig: (
     principalType: PrincipalType,
     principalId: string | Types.ObjectId,
+    session?: undefined,
+    options?: { tenantId?: string | null },
   ) => Promise<IConfig | null>;
   /** Removes all ACL entries scoped to this principal. */
   deleteAclEntries: (filter: {
     principalType: PrincipalType;
     principalId: string | Types.ObjectId;
+    tenantId?: string | null;
   }) => Promise<void>;
   /** Drops cached prompt group access IDs; role deletion can remove PROMPTGROUP grants. */
   invalidatePromptGroupAccessContext?: () => Promise<void>;
@@ -131,7 +136,8 @@ export interface AdminRolesDeps {
   deleteGrantsForPrincipal: (
     principalType: PrincipalType,
     principalId: string | Types.ObjectId,
-    options?: { tenantId?: string },
+    /** `null` removes only platform grants; omitted removes them in every tenant. */
+    options?: { tenantId?: string | null },
   ) => Promise<ISystemGrant[]>;
   /** Optional audit emission for grants removed by the role-deletion cascade.
    * Failure is logged but never blocks the deletion (which has already happened). */
@@ -453,10 +459,12 @@ export function createAdminRolesHandlers(deps: AdminRolesDeps): {
         return res.status(404).json({ error: 'Role not found' });
       }
 
-      const tenantId = req.user?.tenantId;
+      /** Role names repeat across tenants, so the cascade is fenced to the partition the
+       *  role was deleted from: the admin's tenant, or the base (`null`) without one. */
+      const tenantId = req.user?.tenantId ?? null;
       const [configResult, aclResult, grantsResult] = await Promise.allSettled([
-        deleteConfig(PrincipalType.ROLE, name),
-        deleteAclEntries({ principalType: PrincipalType.ROLE, principalId: name }),
+        deleteConfig(PrincipalType.ROLE, name, undefined, { tenantId }),
+        deleteAclEntries({ principalType: PrincipalType.ROLE, principalId: name, tenantId }),
         deleteGrantsForPrincipal(PrincipalType.ROLE, name, { tenantId }),
       ]);
       for (const result of [configResult, aclResult, grantsResult]) {
@@ -545,7 +553,10 @@ export function createAdminRolesHandlers(deps: AdminRolesDeps): {
       }
 
       if (user.role === SystemRoles.ADMIN && name !== SystemRoles.ADMIN) {
-        const adminCount = await countUsersByRole(SystemRoles.ADMIN);
+        /** The last-admin guard judges the target user's partition, not every tenant's. */
+        const adminCount = await countUsersByRole(SystemRoles.ADMIN, {
+          tenantId: user.tenantId ?? null,
+        });
         if (adminCount <= 1) {
           return res.status(400).json({ error: 'Cannot remove the last admin user' });
         }
@@ -557,7 +568,9 @@ export function createAdminRolesHandlers(deps: AdminRolesDeps): {
       }
 
       if (user.role === SystemRoles.ADMIN && name !== SystemRoles.ADMIN) {
-        const postCount = await countUsersByRole(SystemRoles.ADMIN);
+        const postCount = await countUsersByRole(SystemRoles.ADMIN, {
+          tenantId: user.tenantId ?? null,
+        });
         if (postCount === 0) {
           try {
             await updateUser(userId, { role: SystemRoles.ADMIN });
@@ -608,7 +621,9 @@ export function createAdminRolesHandlers(deps: AdminRolesDeps): {
       }
 
       if (name === SystemRoles.ADMIN) {
-        const adminCount = await countUsersByRole(SystemRoles.ADMIN);
+        const adminCount = await countUsersByRole(SystemRoles.ADMIN, {
+          tenantId: user.tenantId ?? null,
+        });
         if (adminCount <= 1) {
           return res.status(400).json({ error: 'Cannot remove the last admin user' });
         }
@@ -620,7 +635,9 @@ export function createAdminRolesHandlers(deps: AdminRolesDeps): {
       }
 
       if (name === SystemRoles.ADMIN) {
-        const postCount = await countUsersByRole(SystemRoles.ADMIN);
+        const postCount = await countUsersByRole(SystemRoles.ADMIN, {
+          tenantId: user.tenantId ?? null,
+        });
         if (postCount === 0) {
           try {
             await updateUser(userId, { role: SystemRoles.ADMIN });
