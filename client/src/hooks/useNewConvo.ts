@@ -285,8 +285,13 @@ const useNewConvo = (index = 0) => {
         }
         const isCancelled = conversation.conversationId?.startsWith('_');
         /** The conversation is set: the chat route's first-load init must not replace it, as
-         * when the agent marketplace, opened directly, starts a chat with its agent. */
-        hasSetConversation.current = true;
+         * when the agent marketplace, opened directly, starts a chat with its agent. A chat
+         * without an endpoint is not: built before the endpoints config arrived (a "New chat"
+         * click right after login), it has no model and no composer, and only the chat route
+         * applies the default spec once the config loads. */
+        if (conversation.endpoint) {
+          hasSetConversation.current = true;
+        }
         if (isCancelled) {
           logger.log(
             'conversation',

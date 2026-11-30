@@ -305,6 +305,20 @@ describe('useNewConvo route wiring', () => {
 
     expect(mockHasSetConversation.current).toBe(true);
   });
+
+  /** Production, 30/11 (#625): "New chat" clicked right after login, before the endpoints
+   * config arrived, built a chat with no endpoint. Marking it set kept the chat route from
+   * applying the default spec once the config loaded: no model and no textarea until reload. */
+  it('leaves a chat built without an endpoint for the chat route to initialize', async () => {
+    mockLocation = { pathname: `/c/${Constants.NEW_CONVO}`, search: '' };
+    const { result } = renderHook(() => useNewConvo());
+
+    await act(async () => {
+      result.current.newConversation();
+    });
+
+    expect(mockHasSetConversation.current).toBe(false);
+  });
 });
 
 describe('useNewConvo reset cleanup', () => {
