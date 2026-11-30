@@ -2,6 +2,16 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.27",
+      "novidades": [
+        "Os arquivos de um agente aparecem com o nome para quem pode editá-lo ou administra agentes, em vez de \"Document\", e essas pessoas também conseguem desvinculá-los."
+      ],
+      "correcoes": [
+        "Nos modelos Gemini 4, o raciocínio \"mínimo\" deixa de ser oferecido, porque o Google o recusa; conversas e agentes que já o usavam passam a usar o nível baixo, sem erro.",
+        "O DeepSeek V4 Pro volta a ficar disponível."
+      ]
+    },
+    {
       "version": "0.7.26",
       "novidades": [
         "Texto grande colado ou arquivo de texto anexado: quando não cabe inteiro, o modelo é avisado de quanto foi lido, e modelos com janela grande leem arquivos maiores do que antes.",
