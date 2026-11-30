@@ -72,6 +72,10 @@ on:
         description: 'Alvo com fileConfig.disabled de propósito (1 = composer sem clipe não falha)'
         required: false
         default: ''
+      versao:
+        description: 'Versão da imagem no alvo (ex.: 0.7.28). Sem ela, a corrida do novo chat (#625) só avisa'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -201,6 +205,9 @@ jobs:
           URL_ALVO: ${{ github.event.inputs.url }}
           # Por env, pelo mesmo motivo da URL. Só '1' liga (browser-smoke.cjs).
           SMOKE_ANEXO_DESLIGADO: ${{ github.event.inputs.anexo_desligado }}
+          # O app não expõe a própria versão; quem dispara sabe qual imagem
+          # implantou. Por env, pelo mesmo motivo da URL.
+          SMOKE_VERSAO_ALVO: ${{ github.event.inputs.versao }}
           # Qual expressão de cron disparou esta run (vazia fora de schedule).
           CRON_DISPARADO: ${{ github.event.schedule }}
         run: |

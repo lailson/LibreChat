@@ -20,6 +20,11 @@
  *      sem o nome do usuário") não era alcançável pela tela pública, e
  *      nenhum sensor do fork passa da porta.
  *
+ *  2b. CORRIDA DO NOVO CHAT, com credencial (#625): /api/endpoints atrasado de
+ *      propósito, "novo chat" clicado antes da resposta, e a conversa tem de
+ *      ganhar modelo e caixa de texto quando ela chega. Reprova só com a versão
+ *      do alvo declarada (SMOKE_VERSAO_ALVO) e já consertada; senão, avisa.
+ *
  *   3. SERVICE WORKER, em contexto próprio com SW PERMITIDO. Verifica que ele
  *      registra, ativa e assume o controle — as consequências OBSERVÁVEIS.
  *      Nasceu de 12/09/2026, quando um defeito de `navigateFallback` fazia o
@@ -55,6 +60,9 @@
  *       SMOKE_PAINEL_DUPLO=0 · SMOKE_PILL_MODELO=0 (hosts em base < 0.8.7:
  *       layout/sidebar única e pill sem o testid do upstream)
  *       SMOKE_ANEXO=0 (desliga a passagem 4 — anexo sem texto)
+ *       SMOKE_CORRIDA=0 (desliga a passagem 2b — novo chat antes dos endpoints)
+ *       SMOKE_VERSAO_ALVO (versão da imagem no alvo; sem ela a 2b só avisa)
+ *       SMOKE_ATRASO_ENDPOINTS_MS (atraso de /api/endpoints na 2b; padrão 6000)
  *       SMOKE_ANEXO_DESLIGADO=1 (o alvo tem fileConfig.disabled de propósito:
  *       composer SEM controle de anexo vira PULADA em vez de falha; clipe
  *       presente e desabilitado falha sempre)
@@ -73,6 +81,10 @@ const {
   achaExecutavel,
   abrirSeletorDeAnexo,
   esperarComposer,
+  atrasarEndpoints,
+  conferirNovoChatNaCorrida,
+  corridaReprova,
+  VERSAO_COM_CONSERTO_625,
   conferirUploadComoTexto,
   caminhoDe,
   capturarAuth,
@@ -137,6 +149,13 @@ const CONSOLE_RELEVANTE =
 
 const erros = [];
 const avisos = [];
+// Idem para a corrida do novo chat: só nomeada quando foi exercitada e passou.
+let corridaConferida = false;
+// A versão do alvo, de quem dispara o smoke: o app não a expõe. Sem ela, ou
+// abaixo da que tem o conserto, a corrida do #625 é aviso (ver `corridaReprova`).
+const VERSAO_ALVO = process.env.SMOKE_VERSAO_ALVO || '';
+const ATRASO_BRUTO = Number(process.env.SMOKE_ATRASO_ENDPOINTS_MS);
+const ATRASO_ENDPOINTS_MS = Number.isFinite(ATRASO_BRUTO) && ATRASO_BRUTO > 0 ? ATRASO_BRUTO : 6000;
 // A linha final só nomeia a passagem 4 quando o turno foi conferido no
 // servidor: PULADA é aviso, e um "ok (… + anexo-sem-texto …)" sobre ela diria
 // que o sensor mediu o que não mediu.
@@ -473,6 +492,80 @@ function entrarComCredencial(page, opcoes = {}) {
 }
 
 /**
+ * Passagem 2b: novo chat antes de /api/endpoints responder (#625).
+ *
+ * Num servidor frio o `nav-user` aparece antes de /api/endpoints responder, e
+ * um "novo chat" clicado nessa janela montava a conversa sem endpoint: 'Select
+ * a model' e sem #prompt-textarea até recarregar. O gate pós-deploy de 30/11
+ * caiu nisso por acaso; a passagem 4 agora espera o composer antes do clique
+ * para medir o anexo, e por isso não pega mais a corrida. Esta a provoca de
+ * propósito: atrasa /api/endpoints em SMOKE_ATRASO_ENDPOINTS_MS (6s), clica em
+ * novo chat dentro da janela e exige caixa de texto e modelo quando os
+ * endpoints chegam.
+ *
+ * Reprova só com SMOKE_VERSAO_ALVO conhecida e >= a versão do conserto; abaixo
+ * dela, ou sem versão, o defeito vira aviso — a frota passa dias em versões
+ * anteriores e o gate delas não pode ficar vermelho por um defeito conhecido.
+ * SMOKE_CORRIDA=0 desliga a passagem.
+ */
+async function passagemCorridaNovoChat(browser) {
+  if (process.env.SMOKE_CORRIDA === '0') {
+    avisos.push('passagem corrida-novo-chat DESLIGADA por SMOKE_CORRIDA=0');
+    return;
+  }
+  if (!TEM_CREDENCIAL) {
+    avisos.push('passagem corrida-novo-chat PULADA — sem SMOKE_USER/SMOKE_PASS');
+    return;
+  }
+  if (!hostPermitido(URL_ALVO)) {
+    erros.push(
+      `passagem corrida-novo-chat: recusei digitar credencial em ${URL_ALVO} (fora de SMOKE_HOSTS_PERMITIDOS)`,
+    );
+    return;
+  }
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  vigiaContexto(ctx, 'corrida');
+  const errosAoEntrar = erros.length;
+  try {
+    const estado = await atrasarEndpoints(page, ATRASO_ENDPOINTS_MS);
+    if (!(await entrarComCredencial(page))) {
+      erros.push(`o /login de ${URL_ALVO} levou a ${page.url()} — não digitei credencial ali`);
+      return;
+    }
+    let r;
+    try {
+      r = await conferirNovoChatNaCorrida(page, estado, { timeoutMs: TIMEOUT_MS });
+    } catch (e) {
+      const motivo = e.message.split('\n')[0];
+      if (corridaReprova(VERSAO_ALVO)) {
+        erros.push(`passagem corrida-novo-chat (${VERSAO_ALVO}): ${motivo}`);
+      } else {
+        avisos.push(
+          `corrida-novo-chat: defeito conhecido #625, corrigido na ${VERSAO_COM_CONSERTO_625} ` +
+            `(alvo ${VERSAO_ALVO || 'em versão desconhecida'}) — ${motivo}`,
+        );
+        await screenshot(page, 'corrida-aviso');
+      }
+      return;
+    }
+    if (r.inconclusiva) {
+      avisos.push(
+        `passagem corrida-novo-chat INCONCLUSIVA — ${r.inconclusiva}; o atraso de ` +
+          `${ATRASO_ENDPOINTS_MS}ms não cobriu o login`,
+      );
+      return;
+    }
+    corridaConferida = true;
+  } finally {
+    if (erros.length > errosAoEntrar) {
+      await screenshot(page, 'corrida-falha');
+    }
+    await ctx.close();
+  }
+}
+
+/**
  * Passagem 4: anexo sem texto — o fluxo do incidente 2026-10-02.
  *
  * Anexa um documento cujo CONTEÚDO é uma instrução ("ecoe este marcador") e
@@ -774,6 +867,7 @@ async function passagemServiceWorker(browser) {
   for (const [nome, passagem] of [
     ['pública', passagemPublica],
     ['autenticada', passagemAutenticada],
+    ['corrida do novo chat', passagemCorridaNovoChat],
     ['anexo sem texto', passagemAnexoSemTexto],
     ['service worker', passagemServiceWorker],
   ]) {
@@ -811,6 +905,7 @@ async function passagemServiceWorker(browser) {
   const passagens = [
     'pública',
     ...(TEM_CREDENCIAL ? ['autenticada'] : []),
+    ...(corridaConferida ? ['corrida-novo-chat'] : []),
     ...(anexoConferido ? ['anexo-sem-texto'] : []),
     'service worker',
   ].join(' + ');

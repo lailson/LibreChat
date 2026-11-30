@@ -34,6 +34,10 @@ const {
   carregaChromium,
   achaExecutavel,
   abrirSeletorDeAnexo,
+  esperarComposer,
+  atrasarEndpoints,
+  conferirNovoChatNaCorrida,
+  corridaReprova,
   conferirUploadComoTexto,
   vereditoDasMensagens,
   vereditoDaLeitura,
@@ -490,6 +494,138 @@ async function roda(browser, caso, arquivo) {
   }
 }
 
+/**
+ * A SPA falsa da corrida do #625: pede /api/endpoints ao carregar e tem o
+ * botão de novo chat. Clicado antes da resposta, o cliente SEM o conserto
+ * deixa o pill em 'Select a model' e nenhuma caixa de texto, para sempre; o
+ * consertado monta o chat com modelo quando os endpoints chegam. `pillPreso`
+ * monta a caixa de texto mas deixa o pill sem modelo.
+ */
+const spaCorrida = ({ consertado, pillPreso = false }) => `
+<button data-testid="new-chat-button" onclick="novo()">novo chat</button>
+<div id="chat"></div>
+<script>
+  let endpoints = null;
+  let pendente = false;
+  const chat = document.getElementById('chat');
+  const rotulo = ${pillPreso ? "'Select a model'" : "'Modelo padrão'"};
+  const monta = () => {
+    chat.innerHTML =
+      '<button data-testid="model-selector-button">' + rotulo + '</button>' +
+      '<textarea id="prompt-textarea"></textarea>';
+  };
+  const semModelo = () => {
+    chat.innerHTML = '<button data-testid="model-selector-button">Select a model</button>';
+  };
+  fetch('/api/endpoints').then((r) => r.json()).then((d) => {
+    endpoints = d;
+    if (pendente && ${consertado}) monta();
+  });
+  function novo() {
+    if (endpoints) return monta();
+    pendente = true;
+    if (!${consertado}) semModelo();
+  }
+</script>`;
+
+const CASOS_CORRIDA = [
+  { nome: 'cliente com o conserto', html: spaCorrida({ consertado: true }), espera: { ok: true } },
+  {
+    nome: 'cliente sem o conserto (0.7.27)',
+    html: spaCorrida({ consertado: false }),
+    espera: { lanca: /antes de \/api\/endpoints responder: .*ficou sem modelo .*#625/ },
+  },
+  {
+    nome: 'caixa de texto com o pill sem modelo',
+    html: spaCorrida({ consertado: true, pillPreso: true }),
+    espera: { lanca: /pill segue em 'Select a model' \(#625\)/ },
+  },
+  {
+    nome: 'endpoints responderam antes do clique',
+    html: spaCorrida({ consertado: false }),
+    esperarEndpoints: true,
+    espera: { inconclusiva: /respondeu antes do clique/ },
+  },
+];
+
+async function provasCorrida(browser) {
+  const ATRASO = 400;
+  for (const caso of CASOS_CORRIDA) {
+    console.log(`\n[corrida: ${caso.nome}]`);
+    const c = (rotulo, ok, detalhe) => checa(`corrida: ${caso.nome}`, rotulo, ok, detalhe);
+    const page = await browser.newPage();
+    try {
+      await page.route(`${ORIGEM}/**`, (route) =>
+        new URL(route.request().url()).pathname === '/api/endpoints'
+          ? route.fulfill(json({ openAI: {} }))
+          : route.fulfill({
+              status: 200,
+              contentType: 'text/html; charset=utf-8',
+              body: caso.html,
+            }),
+      );
+      const estado = await atrasarEndpoints(page, ATRASO);
+      await page.goto(`${ORIGEM}/c/new`);
+      if (caso.esperarEndpoints) {
+        await estado.chegou;
+      }
+      let r;
+      try {
+        r = await conferirNovoChatNaCorrida(page, estado, { timeoutMs: TIMEOUT_MS });
+      } catch (e) {
+        const msg = e.message.split('\n')[0];
+        c('lança (a passagem acusa)', Boolean(caso.espera.lanca?.test(msg)), `mensagem: ${msg}`);
+        continue;
+      }
+      if (caso.espera.lanca) {
+        c('lança (a passagem acusa)', false, JSON.stringify(r));
+      } else if (caso.espera.inconclusiva) {
+        c('inconclusiva', caso.espera.inconclusiva.test(r.inconclusiva ?? ''), JSON.stringify(r));
+      } else {
+        c('passa', r.ok === true, JSON.stringify(r));
+      }
+    } finally {
+      await page.close();
+    }
+  }
+
+  // Item 4 da revisão: só o prazo vira "o composer não montou". A página
+  // fechada no meio da espera propaga a causa real.
+  console.log('\n[esperarComposer com a página fechada]');
+  const page = await browser.newPage();
+  await page.route(`${ORIGEM}/**`, (route) =>
+    route.fulfill({ status: 200, contentType: 'text/html', body: '<div>sem composer</div>' }),
+  );
+  await page.goto(`${ORIGEM}/c/new`);
+  const espera = esperarComposer(page, TIMEOUT_MS, 'prova').then(
+    () => 'resolveu',
+    (e) => e.message.split('\n')[0],
+  );
+  await page.close();
+  const msg = await espera;
+  checa(
+    'esperarComposer',
+    'a página fechada não vira falha de composer',
+    !/composer não montou/.test(msg) && /closed/i.test(msg),
+    `mensagem: ${msg}`,
+  );
+}
+
+/** Quando a corrida do #625 reprova o alvo, e quando só avisa. */
+const VERSOES_CORRIDA = [
+  ['', false],
+  ['lixo', false],
+  ['0.7.27', false],
+  ['v0.7.27', false],
+  ['0.6.99', false],
+  ['0.7.28', true],
+  ['v0.7.28', true],
+  ['0.7.28-rc.1', true],
+  ['0.7.30', true],
+  ['0.8.0', true],
+  ['1.0.0', true],
+];
+
 /** A SPA falsa dos sentinelas: composer que só habilita o envio com texto, a
  *  consulta (`agent_id`/`spec`) consumida da URL depois de um tick — ou nunca,
  *  com `?preso=1` —, e o envio levando a rota a /c/<uuid>. O servidor falso
@@ -729,6 +865,16 @@ async function provasSentinelas(browser) {
     checa(`leitura ${nome}`, tipo, typeof valor === 'string' && re.test(valor), JSON.stringify(r));
   }
 
+  console.log('\n[versão do alvo e a corrida do #625]');
+  for (const [versao, reprova] of VERSOES_CORRIDA) {
+    checa(
+      `versão '${versao}'`,
+      reprova ? 'reprova' : 'só avisa',
+      corridaReprova(versao) === reprova,
+      `corridaReprova = ${corridaReprova(versao)}`,
+    );
+  }
+
   console.log('\n[marcador não-ASCII é recusado]');
   for (const m of ['conteúdo', 'MARCA—1', 'AÇÃO']) {
     let recusou = false;
@@ -745,6 +891,7 @@ async function provasSentinelas(browser) {
       console.log(`\n[${caso.nome}]`);
       await roda(browser, caso, arquivo);
     }
+    await provasCorrida(browser);
     await provasSentinelas(browser);
   } finally {
     await browser.close();
@@ -763,7 +910,7 @@ async function provasSentinelas(browser) {
     return;
   }
   console.log(
-    `browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos de navegador, ${TURNOS.length} de turno, 8 de leitura, 3 de marcador, sentinelas pela página).`,
+    `browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos de navegador, ${TURNOS.length} de turno, 8 de leitura, 3 de marcador, ${CASOS_CORRIDA.length + 1} de corrida, ${VERSOES_CORRIDA.length} de versão, sentinelas pela página).`,
   );
 })().catch((e) => {
   console.error(`browser-smoke.selftest: erro de execução — ${e.message}`);
