@@ -3,7 +3,7 @@
  */
 
 const mongoose = require('mongoose');
-const { logger, getTenantId, SYSTEM_TENANT_ID } = require('@librechat/data-schemas');
+const { logger, getTenantId } = require('@librechat/data-schemas');
 const { ResourceType, PrincipalType, PermissionBits } = require('librechat-data-provider');
 const {
   enrichRemoteAgentPrincipals,
@@ -11,6 +11,7 @@ const {
   backfillRemoteAgentPermissions,
   auditInsightsPermissionChanges,
   getInsightsPrincipalState,
+  scopeAclJoins,
   maskAgentInsightsBit,
   sanitizeInsightsPermissionPrincipals,
   validateInsightsPermissionUpdates,
@@ -32,13 +33,6 @@ const {
 } = require('~/server/services/GraphApiService');
 const db = require('~/models');
 const { invalidateCodeEnvironmentConfigCache } = require('~/server/services/Config');
-
-const matchesCurrentTenant = (principal, tenantId) => {
-  if (!tenantId || tenantId === SYSTEM_TENANT_ID) {
-    return true;
-  }
-  return principal?.tenantId === tenantId;
-};
 
 /**
  * Generic controller for resource permission endpoints
@@ -297,6 +291,7 @@ const getResourcePermissions = async (req, res) => {
           principalType: 1,
           principalId: 1,
           accessRoleId: { $arrayElemAt: ['$role.accessRoleId', 0] },
+          roleTenantId: { $arrayElemAt: ['$role.tenantId', 0] },
           userInfo: { $arrayElemAt: ['$userInfo', 0] },
           groupInfo: { $arrayElemAt: ['$groupInfo', 0] },
           permBits: 1,
@@ -307,17 +302,13 @@ const getResourcePermissions = async (req, res) => {
     let principals = [];
     let publicPermission = null;
 
-    for (const result of results) {
+    for (const result of results.map((entry) => scopeAclJoins(entry, tenantId))) {
       if (result.principalType === PrincipalType.PUBLIC) {
         publicPermission = {
           public: true,
           publicAccessRoleId: result.accessRoleId,
         };
-      } else if (
-        result.principalType === PrincipalType.USER &&
-        result.userInfo &&
-        matchesCurrentTenant(result.userInfo, tenantId)
-      ) {
+      } else if (result.principalType === PrincipalType.USER && result.userInfo) {
         principals.push({
           type: PrincipalType.USER,
           id: result.userInfo._id.toString(),
@@ -334,11 +325,7 @@ const getResourcePermissions = async (req, res) => {
             permBits: result.permBits,
           }),
         });
-      } else if (
-        result.principalType === PrincipalType.GROUP &&
-        result.groupInfo &&
-        matchesCurrentTenant(result.groupInfo, tenantId)
-      ) {
+      } else if (result.principalType === PrincipalType.GROUP && result.groupInfo) {
         principals.push({
           type: PrincipalType.GROUP,
           id: result.groupInfo._id.toString(),
