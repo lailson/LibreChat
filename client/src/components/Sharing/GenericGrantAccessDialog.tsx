@@ -73,13 +73,15 @@ export default function GenericGrantAccessDialog({
    * While share offers are on, agents and prompts are shared by consent: adding a user sends an
    * offer, removing an offer recipient revokes it, and direct user access granted before is
    * read-only. Groups are direct grants by design, so existing group rows stay editable. Public
-   * sharing has no offer: an ADMIN (with the role's SHARE_PUBLIC) keeps the toggle, which the
-   * server enforces too; anyone else sees an existing public grant read-only.
+   * sharing has no offer: while offers are on, on every catalog resource (MCP servers and skills
+   * included) only an ADMIN (with the role's SHARE_PUBLIC) keeps the toggle, which the server
+   * enforces too; anyone else sees an existing public grant read-only.
    */
   const shareOffers = useShareOfferMode(resourceType, resourceDbId);
   const offerMode = shareOffers.enabled;
   const isAdmin = user?.role === SystemRoles.ADMIN;
-  const canSharePublic = useCanSharePublic(resourceType) && (!offerMode || isAdmin);
+  const canSharePublic =
+    useCanSharePublic(resourceType) && (!shareOffers.publicAdminOnly || isAdmin);
   const canEditAgentInsights = resourceType === ResourceType.AGENT && isAdmin && !offerMode;
   const { hasPeoplePickerAccess, peoplePickerTypeFilter } = usePeoplePickerPermissions();
   const canManagePrincipals = hasPeoplePickerAccess || canEditAgentInsights;
@@ -251,7 +253,7 @@ export default function GenericGrantAccessDialog({
           data: { updated: groupChanges.updated, removed: groupChanges.removed, ...publicUpdate },
         });
       } catch (error) {
-        console.error('Error updating group permissions:', error);
+        console.error('Error applying direct permission changes (groups and public):', error);
         showToast({
           message: localize('com_ui_permissions_failed_update'),
           status: 'error',
@@ -540,7 +542,7 @@ export default function GenericGrantAccessDialog({
                 </div>
               )}
 
-              {offerMode && currentIsPublic && !canSharePublic && (
+              {shareOffers.publicAdminOnly && currentIsPublic && !canSharePublic && (
                 <div className="mt-4 border-t border-border-light pt-4">
                   <Alert variant="info" role="note" data-testid="share-public-direct-access">
                     {localize('com_ui_share_public_direct_access')}

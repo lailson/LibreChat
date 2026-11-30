@@ -15,6 +15,7 @@ const mockUseCanSharePublic = jest.fn(() => true);
 const mockSaveOffers = jest.fn();
 const mockUseShareOfferMode = jest.fn(() => ({
   enabled: false,
+  publicAdminOnly: false,
   save: mockSaveOffers,
   isSaving: false,
 }));
@@ -91,13 +92,13 @@ jest.mock('../PeoplePicker', () => ({
   },
 }));
 
-const renderDialog = () =>
+const renderDialog = (resourceType: ResourceType = ResourceType.AGENT) =>
   render(
     <GenericGrantAccessDialog
       resourceDbId="agent-db-1"
       resourceId="agent-1"
       resourceName="Test Agent"
-      resourceType={ResourceType.AGENT}
+      resourceType={resourceType}
     />,
   );
 
@@ -252,6 +253,7 @@ describe('GenericGrantAccessDialog - share offers', () => {
     mockUseCanSharePublic.mockReturnValue(true);
     mockUseShareOfferMode.mockReturnValue({
       enabled: true,
+      publicAdminOnly: true,
       save: mockSaveOffers,
       isSaving: false,
     });
@@ -266,6 +268,7 @@ describe('GenericGrantAccessDialog - share offers', () => {
   afterAll(() => {
     mockUseShareOfferMode.mockReturnValue({
       enabled: false,
+      publicAdminOnly: false,
       save: mockSaveOffers,
       isSaving: false,
     });
@@ -639,4 +642,71 @@ describe('GenericGrantAccessDialog - share offers', () => {
       'com_ui_share_offer_no_user_search',
     );
   });
+});
+
+describe('GenericGrantAccessDialog - public sharing on MCP servers and skills', () => {
+  const owner = { type: 'user', id: 'owner', name: 'Owner', accessRoleId: 'owner' };
+  const publicState = (isPublic: boolean) =>
+    baseState({
+      permissionsData: { principals: [owner], public: isPublic },
+      currentShares: [owner],
+      currentIsPublic: isPublic,
+      isPublic,
+    });
+  const shareOfferMode = (publicAdminOnly: boolean) => ({
+    /** MCP servers and skills have no offers; only their public toggle changes. */
+    enabled: false,
+    publicAdminOnly,
+    save: mockSaveOffers,
+    isSaving: false,
+  });
+
+  beforeEach(() => {
+    mockUseCanSharePublic.mockReturnValue(true);
+    mockUsePeoplePickerPermissions.mockReturnValue({
+      hasPeoplePickerAccess: true,
+      peoplePickerTypeFilter: null,
+    });
+  });
+
+  it.each([ResourceType.MCPSERVER, ResourceType.SKILL])(
+    'shows a public %s read-only to a user while offers are on',
+    (resourceType) => {
+      mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
+      mockUseShareOfferMode.mockReturnValue(shareOfferMode(true));
+      mockUseResourcePermissionState.mockReturnValue(publicState(true));
+      renderDialog(resourceType);
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+      expect(screen.queryByTestId('public-toggle')).not.toBeInTheDocument();
+      expect(screen.getByTestId('share-public-direct-access')).toBeInTheDocument();
+    },
+  );
+
+  it.each([ResourceType.MCPSERVER, ResourceType.SKILL])(
+    'keeps the public toggle on a %s for an admin while offers are on',
+    (resourceType) => {
+      mockUseAuthContext.mockReturnValue({ user: { role: 'ADMIN' } });
+      mockUseShareOfferMode.mockReturnValue(shareOfferMode(true));
+      mockUseResourcePermissionState.mockReturnValue(publicState(true));
+      renderDialog(resourceType);
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+      expect(screen.getByTestId('public-toggle')).toBeInTheDocument();
+      expect(screen.queryByTestId('share-public-direct-access')).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([ResourceType.MCPSERVER, ResourceType.SKILL])(
+    'keeps the public toggle on a %s for a user when offers are off',
+    (resourceType) => {
+      mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
+      mockUseShareOfferMode.mockReturnValue(shareOfferMode(false));
+      mockUseResourcePermissionState.mockReturnValue(publicState(false));
+      renderDialog(resourceType);
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+      expect(screen.getByTestId('public-toggle')).toBeInTheDocument();
+    },
+  );
 });

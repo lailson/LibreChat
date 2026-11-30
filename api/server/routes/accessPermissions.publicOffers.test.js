@@ -91,6 +91,10 @@ describe('Access permissions: public sharing in offer mode', () => {
       permissions: {
         [PermissionTypes.AGENTS]: sharingPermissions,
         [PermissionTypes.PROMPTS]: sharingPermissions,
+        [PermissionTypes.REMOTE_AGENTS]: sharingPermissions,
+        [PermissionTypes.MCP_SERVERS]: sharingPermissions,
+        [PermissionTypes.SKILLS]: sharingPermissions,
+        [PermissionTypes.SHARED_LINKS]: sharingPermissions,
       },
     });
     /** The agent lives in tenant-a; the admin lookup must carry the caller's tenant. */
@@ -157,6 +161,83 @@ describe('Access permissions: public sharing in offer mode', () => {
 
     expect(response.status).toBe(403);
     expect(updateResourcePermissions).not.toHaveBeenCalled();
+  });
+
+  describe('every catalog resource, in every public form', () => {
+    const resourceId = '507f1f77bcf86cd799439013';
+    const catalog = [
+      ['remote agent', ResourceType.REMOTE_AGENT, 'remoteAgent'],
+      ['prompt group', ResourceType.PROMPTGROUP, 'promptGroup'],
+      ['MCP server', ResourceType.MCPSERVER, 'mcpServer'],
+      ['skill', ResourceType.SKILL, 'skill'],
+    ];
+    const forms = (prefix) => [
+      ['publish', { public: true, publicAccessRoleId: `${prefix}_viewer` }],
+      ['raise the public role', { public: true, publicAccessRoleId: `${prefix}_editor` }],
+      [
+        'grant public in a batch',
+        { updated: [{ type: 'public', id: null, accessRoleId: `${prefix}_editor` }] },
+      ],
+    ];
+    const cases = catalog.flatMap(([label, type, prefix]) =>
+      forms(prefix).map(([form, body]) => [form, label, type, body]),
+    );
+
+    it.each(cases)('refuses a user who tries to %s: %s', async (_label, _form, type, body) => {
+      const response = await put(type, resourceId, body);
+
+      expect(response.status).toBe(403);
+      expect(response.body.error).toBe('PUBLIC_SHARE_ADMIN_ONLY');
+      expect(updateResourcePermissions).not.toHaveBeenCalled();
+    });
+
+    it.each(cases)('lets an admin %s: %s', async (_label, _form, type, body) => {
+      currentUser = { ...currentUser, role: SystemRoles.ADMIN };
+
+      const response = await put(type, resourceId, body);
+
+      expect(response.status).toBe(200);
+      expect(updateResourcePermissions).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers a batched public grant on an agent with PUBLIC_SHARE_ADMIN_ONLY', async () => {
+      const response = await put(ResourceType.AGENT, agentId, {
+        updated: [{ type: 'public', id: null, accessRoleId: AccessRoleIds.AGENT_EDITOR }],
+      });
+
+      expect(response.status).toBe(403);
+      expect(response.body.error).toBe('PUBLIC_SHARE_ADMIN_ONLY');
+      expect(updateResourcePermissions).not.toHaveBeenCalled();
+    });
+
+    it.each(catalog)('lets a user unpublish a %s', async (_label, type) => {
+      const response = await put(type, resourceId, { public: false });
+
+      expect(response.status).toBe(200);
+      expect(updateResourcePermissions).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(cases)(
+      'leaves a user free to %s: %s when offers are off',
+      async (_label, _form, type, body) => {
+        mockShareOffersEnabled = false;
+
+        const response = await put(type, resourceId, body);
+
+        expect(response.status).toBe(200);
+        expect(updateResourcePermissions).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('leaves conversation shared links as they are: a user still makes one public', async () => {
+      const response = await put(ResourceType.SHARED_LINK, resourceId, {
+        public: true,
+        publicAccessRoleId: AccessRoleIds.SHARED_LINK_VIEWER,
+      });
+
+      expect(response.status).toBe(200);
+      expect(updateResourcePermissions).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('leaves a user with SHARE_PUBLIC free to publish when offers are off', async () => {

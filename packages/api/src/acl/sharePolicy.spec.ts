@@ -161,6 +161,99 @@ describe('share offer policy', () => {
     });
   });
 
+  describe('public sharing covers every catalog resource, not only offer types', () => {
+    const catalog = [
+      ResourceType.AGENT,
+      ResourceType.REMOTE_AGENT,
+      ResourceType.PROMPTGROUP,
+      ResourceType.MCPSERVER,
+      ResourceType.SKILL,
+    ];
+    const batchPublic = { updated: [{ type: PrincipalType.PUBLIC, id: null, accessRoleId: 'x' }] };
+    const forms: Array<[string, object]> = [
+      ['publishing', { public: true, publicAccessRoleId: 'viewer' }],
+      ['changing the public role', { publicAccessRoleId: 'editor' }],
+      ['granting public in a batch', batchPublic],
+    ];
+
+    describe.each(catalog)('%s', (resourceType) => {
+      it.each(forms)('refuses a user %s with PUBLIC_SHARE_ADMIN_ONLY', (_label, body) => {
+        const { res, next } = run(true, resourceType, body);
+        expect(res.status).toHaveBeenCalledWith(403);
+        expect(res.json).toHaveBeenCalledWith(
+          expect.objectContaining({ error: 'PUBLIC_SHARE_ADMIN_ONLY' }),
+        );
+        expect(next).not.toHaveBeenCalled();
+      });
+
+      it.each(forms)('lets an admin go on %s', (_label, body) => {
+        const { res, next } = run(true, resourceType, body, SystemRoles.ADMIN);
+        expect(next).toHaveBeenCalledTimes(1);
+        expect(res.status).not.toHaveBeenCalled();
+      });
+
+      it('lets a user unpublish', () => {
+        for (const body of [{ public: false }, { removed: [{ type: PrincipalType.PUBLIC }] }]) {
+          expect(run(true, resourceType, body).next).toHaveBeenCalledTimes(1);
+        }
+      });
+
+      it.each(forms)('leaves a user free on %s when offers are off', (_label, body) => {
+        expect(run(false, resourceType, body).next).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it.each([ResourceType.MCPSERVER, ResourceType.SKILL])(
+      'keeps direct user and group grants on %s, which have no offers',
+      (resourceType) => {
+        expect(
+          run(true, resourceType, {
+            updated: [{ type: PrincipalType.USER, id: 'u1' }, { type: PrincipalType.GROUP }],
+          }).next,
+        ).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('still requires an offer for a user grant batched with an admin public grant', () => {
+      const { res } = run(
+        true,
+        ResourceType.AGENT,
+        { updated: [...batchPublic.updated, { type: PrincipalType.USER, id: 'u1' }] },
+        SystemRoles.ADMIN,
+      );
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({ error: 'SHARE_OFFER_REQUIRED' }),
+      );
+    });
+
+    it.each([SystemRoles.USER, SystemRoles.ADMIN])(
+      'requires an offer for a whole-role grant on agents, even from %s',
+      (role) => {
+        for (const resourceType of [
+          ResourceType.AGENT,
+          ResourceType.REMOTE_AGENT,
+          ResourceType.PROMPTGROUP,
+        ]) {
+          const { res } = run(
+            true,
+            resourceType,
+            { updated: [{ type: PrincipalType.ROLE, id: SystemRoles.USER }] },
+            role,
+          );
+          expect(res.json).toHaveBeenCalledWith(
+            expect.objectContaining({ error: 'SHARE_OFFER_REQUIRED' }),
+          );
+        }
+      },
+    );
+
+    it('leaves conversation shared links out: a user still makes them public', () => {
+      for (const body of [{ public: true, publicAccessRoleId: 'viewer' }, batchPublic]) {
+        expect(run(true, ResourceType.SHARED_LINK, body).next).toHaveBeenCalledTimes(1);
+      }
+    });
+  });
+
   it('preserves legacy updates when disabled', () => {
     expect(
       run(false, ResourceType.AGENT, { updated: [{ type: PrincipalType.USER }] }).next,
