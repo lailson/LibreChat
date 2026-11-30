@@ -163,6 +163,7 @@ const {
   hasModelBoundContentProtection,
   assertResumeRuntimeContentAllowed,
   collectReachableAgents,
+  collectReachableModels,
   isStatefulCodeEnvironmentToolName,
   stampMcpServerIdentities,
   getDynamicToolContexts,
@@ -2106,6 +2107,11 @@ class AgentClient extends BaseClient {
     );
     message.image_urls = image_urls.length ? image_urls : undefined;
     return files;
+  }
+
+  /** Subagent, handoff and chain models, admitted against their own weekly bars. */
+  getReachableModels() {
+    return collectReachableModels([this.options.agent, ...(this.agentConfigs?.values() ?? [])]);
   }
 
   getEventActorAgents() {

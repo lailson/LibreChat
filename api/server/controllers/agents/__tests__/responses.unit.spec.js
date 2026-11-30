@@ -2392,6 +2392,32 @@ describe('createResponse controller', () => {
         'No credits.',
         'insufficient_quota',
         'insufficient_quota',
+        undefined,
+      );
+    });
+
+    it('renders a weekly refusal with the bar that refused it', async () => {
+      const api = require('@librechat/api');
+      const details = {
+        type: 'token_balance',
+        weekly: {
+          bar: 'premium',
+          resetsAt: '2026-12-05T03:00:00.000Z',
+          timezone: 'UTC',
+          connected: true,
+        },
+      };
+      mockBilling.admit.mockRejectedValueOnce(new api.AgentRunBalanceRefusal(details));
+
+      await createResponse(req, res);
+
+      expect(api.sendResponsesErrorResponse).toHaveBeenCalledWith(
+        res,
+        402,
+        'Insufficient balance to run this agent.',
+        'insufficient_quota',
+        'insufficient_quota',
+        details,
       );
     });
 
@@ -2440,6 +2466,8 @@ describe('createResponse controller', () => {
       expect(admission).toEqual(
         expect.objectContaining({
           agent: expect.objectContaining({ id: 'agent-123' }),
+          /** Every agent the run starts with, so admission checks each one's weekly bar. */
+          agents: [expect.objectContaining({ id: 'agent-123' })],
           messages: expect.any(Array),
         }),
       );
@@ -2473,6 +2501,7 @@ describe('createResponse controller', () => {
           'Insufficient balance to run this agent.',
           'insufficient_quota',
           'insufficient_quota',
+          undefined,
         );
         expect(api.setupStreamingResponse).not.toHaveBeenCalled();
         expect(api.createRun).not.toHaveBeenCalled();

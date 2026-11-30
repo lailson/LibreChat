@@ -106,6 +106,7 @@ function weeklyChargeForTransaction(
     model: txData.model,
     reservationId: weekly?.reservationId ?? reservationId,
     windowStart: weekly?.windowStart,
+    ...(weekly?.barReservations ? { barReservations: weekly.barReservations } : {}),
   };
 }
 

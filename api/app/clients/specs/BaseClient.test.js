@@ -2521,6 +2521,64 @@ describe('BaseClient', () => {
     });
   });
 
+  describe('weekly bars of the agents a turn can invoke', () => {
+    const weekly = { enabled: true, general: 1000, premium: 0, premiumModels: ['claude-opus-4.6'] };
+    let priorEndpoint;
+    let priorEndpointType;
+
+    beforeEach(() => {
+      priorEndpoint = TestClient.options.endpoint;
+      priorEndpointType = TestClient.options.endpointType;
+      TestClient.options.endpoint = EModelEndpoint.openAI;
+      delete TestClient.options.endpointType;
+      getMultiplier.mockReturnValue(1);
+      releaseBalanceReservation.mockResolvedValue(undefined);
+      TestClient.sendCompletion.mockResolvedValue({ completion: 'ok', metadata: undefined });
+      TestClient.getTokenCountForResponse = jest.fn().mockReturnValue(50);
+      TestClient.recordTokenUsage = jest.fn().mockResolvedValue(undefined);
+      TestClient.buildMessages.mockReturnValue({ prompt: [], tokenCountMap: { res: 50 } });
+      TestClient.modelOptions = { model: 'gpt-4o-mini' };
+      TestClient.getReachableModels = jest.fn(() => ['gpt-4o-mini', 'claude-opus-4.6']);
+    });
+
+    afterEach(() => {
+      delete TestClient.options.req;
+      delete TestClient.getReachableModels;
+      TestClient.options.endpoint = priorEndpoint;
+      TestClient.options.endpointType = priorEndpointType;
+    });
+
+    test('refuses a cheap turn whose connected agent needs an exhausted premium bar', async () => {
+      TestClient.options.req = { config: { balance: { enabled: true, weekly } } };
+      const windowStart = new Date();
+      reserveBalance.mockImplementation(async ({ model }) =>
+        model === 'claude-opus-4.6'
+          ? { reserved: false, balance: 0, bar: 'premium', windowStart }
+          : { reserved: true, balance: 1000, bar: 'general', windowStart },
+      );
+
+      await expect(TestClient.sendMessage('Hello', {})).rejects.toThrow('"connected":true');
+
+      expect(reserveBalance.mock.calls.map(([request]) => request.model)).toEqual([
+        'gpt-4o-mini',
+        'claude-opus-4.6',
+      ]);
+      expect(TestClient.sendCompletion).not.toHaveBeenCalled();
+      /** The primary's hold is released with the refused turn. */
+      expect(releaseBalanceReservation).toHaveBeenCalledTimes(1);
+    });
+
+    test('admits only the primary when the weekly limit is off', async () => {
+      TestClient.options.req = { config: { balance: { enabled: true } } };
+      reserveBalance.mockResolvedValue({ reserved: true, balance: 1000 });
+
+      await TestClient.sendMessage('Hello', {});
+
+      expect(reserveBalance).toHaveBeenCalledTimes(1);
+      expect(TestClient.sendCompletion).toHaveBeenCalled();
+    });
+  });
+
   describe('getMessagesWithinTokenLimit with instructions', () => {
     test('should always include instructions when present', async () => {
       TestClient.maxContextTokens = 50;

@@ -708,6 +708,7 @@ const executeResponse = async (envelope, { req, res }) => {
           refusal.message,
           refusal.code,
           refusal.code,
+          refusal.details,
         ),
     },
     execute: async (execution, billing) => {
@@ -1207,6 +1208,7 @@ const executeResponse = async (envelope, { req, res }) => {
         model: primaryConfig.model || agent.model_parameters?.model,
         endpointTokenConfig: primaryConfig.endpointTokenConfig,
         agent: primaryConfig,
+        agents: [primaryConfig, ...handoffAgentConfigs.values()],
         summary: initialSummary,
         messages: formattedMessages,
       });

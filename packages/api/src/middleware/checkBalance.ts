@@ -4,6 +4,7 @@ import {
   weekWindow,
   ViolationTypes,
   resolveWeeklyPolicy,
+  classifyWeeklyModel,
   MIN_BALANCE_RESERVATION_TTL_MS,
   DEFAULT_BALANCE_RESERVATION_TTL_MS,
 } from 'librechat-data-provider';
@@ -59,15 +60,32 @@ export interface BalanceReservation {
   release: () => Promise<void>;
 }
 
-/** Request identity travels as billing input, never as configuration or request mutation. */
+/**
+ * Request identity travels as billing input, never as configuration or request mutation.
+ * `connected` are the holds `checkReachableBars` took on the other bars of the turn; each bar's
+ * usage then settles against its own hold.
+ */
 export function weeklyChargeContext(
   config: BalanceConfig | null | undefined,
   reservation?: BalanceReservation,
+  connected: readonly BalanceReservation[] = [],
 ): WeeklyCharge | undefined {
   const policy = resolveWeeklyPolicy(config?.weekly);
-  return policy
-    ? { policy, reservationId: reservation?.reservationId, windowStart: reservation?.windowStart }
-    : undefined;
+  if (!policy) {
+    return undefined;
+  }
+  const charge: WeeklyCharge = {
+    policy,
+    reservationId: reservation?.reservationId,
+    windowStart: reservation?.windowStart,
+  };
+  const barReservations: Partial<Record<WeeklyBar, string>> = {};
+  for (const held of [reservation, ...connected]) {
+    if (held?.bar && held.reservationId) {
+      barReservations[held.bar] ??= held.reservationId;
+    }
+  }
+  return connected.length > 0 ? { ...charge, barReservations } : charge;
 }
 
 /** Legacy Assistants only record a ledger; enable their settlement for the opt-in policy. */
@@ -289,13 +307,15 @@ function weeklyRefusal(
   policy: TWeeklyBalanceConfig,
   bar: WeeklyBar,
   windowStart: Date | undefined,
-): { bar: WeeklyBar; resetsAt: string; timezone: string } {
+  connected: boolean,
+): { bar: WeeklyBar; resetsAt: string; timezone: string; connected?: true } {
   const { tz, weekday, hour } = policy.reset;
   const judgedAt = windowStart ?? new Date();
   return {
     bar,
     resetsAt: weekWindow(judgedAt, tz, weekday, hour).resetsAt.toISOString(),
     timezone: tz,
+    ...(connected ? { connected: true as const } : {}),
   };
 }
 
@@ -306,7 +326,18 @@ function weeklyRefusal(
  * Throws with the balance info if the credits are insufficient.
  */
 export async function checkBalance(
-  { req, res, txData }: { req?: ServerRequest; res?: Response; txData: TxData },
+  {
+    req,
+    res,
+    txData,
+    connected = false,
+  }: {
+    req?: ServerRequest;
+    res?: Response;
+    txData: TxData;
+    /** The model belongs to an agent the turn can invoke, not to the agent the user chose. */
+    connected?: boolean;
+  },
   deps: CheckBalanceDeps,
 ): Promise<BalanceReservation> {
   const { user, model, endpoint, valueKey, tokenType, amount, endpointTokenConfig } = txData;
@@ -366,10 +397,57 @@ export async function checkBalance(
       ? {
           type,
           /** Every weekly refusal keeps the safe contract; without a bar the UI shows generic copy. */
-          weekly: result?.bar ? weeklyRefusal(weekly, result.bar, result.windowStart) : {},
+          weekly: result?.bar
+            ? weeklyRefusal(weekly, result.bar, result.windowStart, connected)
+            : {},
         }
       : legacyRefusal(type, result?.balance, tokenCost, txData);
 
   await deps.logViolation(req, res, type, errorMessage, 0);
   throw new InsufficientBalanceError(errorMessage);
+}
+
+/**
+ * Admits, besides the primary agent's bar, the weekly bar of every other model the turn can
+ * invoke (subagents, handoff and chain agents; see `collectReachableModels`). Usage settles on the
+ * bar of the model that produced it, so a turn admitted only by a general primary would otherwise
+ * grow an exhausted premium bar without limit. Each extra bar is admitted once, with the same
+ * prompt priced at its first model, and held on `reservations` until the turn releases them.
+ * Returns those holds so the turn's charge settles each bar against its own
+ * (`weeklyChargeContext`). Refuses with the exhausted bar marked `connected`. Without an enabled
+ * weekly policy it does nothing: credits are one pool, already admitted by the primary.
+ */
+export async function checkReachableBars(
+  {
+    req,
+    res,
+    txData,
+    models,
+  }: { req?: ServerRequest; res?: Response; txData: TxData; models: readonly string[] },
+  deps: CheckBalanceDeps & {
+    /** The price key the store settles bars with (`getValueKey`), so both classify alike. */
+    priceKey: (model: string) => string | undefined;
+  },
+  reservations: Pick<BalanceReservations, 'track'>,
+): Promise<BalanceReservation[]> {
+  const policy = resolveWeeklyPolicy(deps.balanceConfig?.weekly);
+  if (!policy || models.length === 0) {
+    return [];
+  }
+  const barOf = (model?: string) => classifyWeeklyModel(model, policy.premiumModels, deps.priceKey);
+  const admitted = new Set<WeeklyBar>([barOf(txData.model)]);
+  const held: BalanceReservation[] = [];
+  for (const model of models) {
+    const bar = barOf(model);
+    if (admitted.has(bar)) {
+      continue;
+    }
+    admitted.add(bar);
+    held.push(
+      await reservations.track(
+        checkBalance({ req, res, txData: { ...txData, model }, connected: true }, deps),
+      ),
+    );
+  }
+  return held;
 }

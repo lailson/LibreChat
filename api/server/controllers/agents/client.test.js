@@ -485,6 +485,18 @@ describe('AgentClient - event actor history adapter', () => {
     ]);
   });
 
+  it.each([
+    ['subagent', { subagentAgentConfigs: [{ id: 'child', model: 'claude-opus-4.6' }] }, []],
+    ['handoff', {}, [['handoff', { id: 'handoff', model: 'claude-opus-4.6' }]]],
+    ['chain', {}, [['chain', { id: 'chain', model_parameters: { model: 'claude-opus-4.6' } }]]],
+  ])('offers the %s model to the weekly admission', (_path, primaryExtra, configs) => {
+    const client = Object.create(AgentClient.prototype);
+    client.options = { agent: { id: 'primary', model: 'gpt-4o-mini', ...primaryExtra } };
+    client.agentConfigs = new Map(configs);
+
+    expect(client.getReachableModels()).toEqual(['gpt-4o-mini', 'claude-opus-4.6']);
+  });
+
   it('snapshots only memory partitions that can reach model context', async () => {
     const getFormattedMemories = require('~/models').getFormattedMemories;
     getFormattedMemories.mockClear();

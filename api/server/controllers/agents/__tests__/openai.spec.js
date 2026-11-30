@@ -1983,6 +1983,50 @@ describe('OpenAIChatCompletionController', () => {
       );
     });
 
+    it('renders a weekly refusal with the bar that refused it', async () => {
+      const api = require('@librechat/api');
+      const details = {
+        type: 'token_balance',
+        weekly: {
+          bar: 'premium',
+          resetsAt: '2026-12-05T03:00:00.000Z',
+          timezone: 'UTC',
+          connected: true,
+        },
+      };
+      mockBilling.admit.mockRejectedValueOnce(new api.AgentRunBalanceRefusal(details));
+
+      await OpenAIChatCompletionController(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(402);
+      expect(api.createErrorResponse).toHaveBeenCalledWith(
+        'Insufficient balance to run this agent.',
+        'insufficient_quota',
+        'insufficient_quota',
+        details,
+      );
+    });
+
+    it('admits every agent the run executes, so a chain (agent_ids) adds none unadmitted', async () => {
+      const api = require('@librechat/api');
+      const primary = { id: 'agent-123', model: 'gpt-4', edges: [{ from: 'agent-123', to: 'h' }] };
+      api.initializeAgent.mockResolvedValueOnce({ ...primary, agent_ids: ['chain-agent'] });
+      api.discoverConnectedAgents.mockResolvedValueOnce({
+        agentConfigs: new Map([['h', { id: 'h', model: 'claude-opus-4.6' }]]),
+        edges: primary.edges,
+        userMCPAuthMap: undefined,
+      });
+
+      await OpenAIChatCompletionController(req, res);
+
+      const [admission] = mockBilling.admit.mock.calls[0];
+      const ran = api.createRun.mock.calls[0][0].agents.map(({ id }) => id);
+      expect(admission.agents.map(({ id }) => id)).toEqual(ran);
+      expect(ran).toEqual(['agent-123', 'h']);
+      /** The agents API never discovers legacy chain members, so none of them runs. */
+      expect(api.discoverConnectedAgents.mock.calls[0][0]).not.toHaveProperty('agent_ids');
+    });
+
     it('prechecks after request validation and before the agent is initialized', async () => {
       const api = require('@librechat/api');
 
@@ -2024,6 +2068,8 @@ describe('OpenAIChatCompletionController', () => {
         model: 'gpt-4',
         endpointTokenConfig: undefined,
         agent: expect.objectContaining({ id: 'agent-123' }),
+        /** Every agent the run starts with, so admission checks each one's weekly bar. */
+        agents: [expect.objectContaining({ id: 'agent-123' })],
         messages: expect.any(Array),
       });
       expect(mockApplyContextToAgent.mock.invocationCallOrder[0]).toBeLessThan(

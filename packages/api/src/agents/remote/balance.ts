@@ -3,11 +3,14 @@ import { EModelEndpoint, resolveWeeklyPolicy, classifyWeeklyModel } from 'librec
 import type { AppConfig, IBalance } from '@librechat/data-schemas';
 import type { UsageMetadata } from '~/stream/interfaces/IJobStore';
 import type { CheckBalanceDeps } from '~/middleware/checkBalance';
+import type { UserFacingErrorDetails } from '~/agents/errors';
 import type { ProviderEventEmitter } from '~/events/types';
 import type { EndpointTokenConfig } from '~/types/tokens';
+import type { ModelBoundAgent } from '~/balance/reach';
 import type { RecordUsageDeps } from '~/agents/usage';
 import {
   checkBalance,
+  checkReachableBars,
   weeklyChargeContext,
   InsufficientBalanceError,
   createBalanceReservations,
@@ -19,6 +22,7 @@ import {
 } from '~/agents/usage';
 import { countFormattedMessageTokens, getTokenizerEncoding } from '~/agents/client';
 import { getBalanceConfig, getTransactionsConfig } from '~/app/config';
+import { collectReachableModels } from '~/balance/reach';
 import Tokenizer from '~/utils/tokenizer';
 
 export const INSUFFICIENT_QUOTA = 'insufficient_quota' as const;
@@ -27,11 +31,27 @@ export const INSUFFICIENT_QUOTA = 'insufficient_quota' as const;
 export class AgentRunBalanceRefusal extends Error {
   readonly status = 402 as const;
   readonly code: typeof INSUFFICIENT_QUOTA = INSUFFICIENT_QUOTA;
+  /**
+   * The weekly refusal (`{ type, weekly: { bar, resetsAt, timezone, connected? } }`) when a weekly
+   * bar refused the run; the same safe contract the chat client receives. Absent otherwise.
+   */
+  readonly details?: UserFacingErrorDetails;
 
-  constructor() {
+  constructor(details?: UserFacingErrorDetails) {
     super('Insufficient balance to run this agent.');
     this.name = 'AgentRunBalanceRefusal';
+    if (details != null) {
+      this.details = details;
+    }
   }
+}
+
+/** Only a weekly refusal's payload is forwarded: it carries no amounts or balances. */
+function weeklyRefusalDetails(error: InsufficientBalanceError): UserFacingErrorDetails | undefined {
+  const { type, weekly } = error.details;
+  return typeof type === 'string' && weekly != null && typeof weekly === 'object'
+    ? { type, weekly }
+    : undefined;
 }
 
 type ReservationDeps = Omit<CheckBalanceDeps, 'balanceConfig' | 'logViolation' | 'getMultiplier'>;
@@ -70,6 +90,11 @@ export interface AgentRunPrompt {
     additional_instructions?: unknown;
     toolDefinitions?: ReadonlyArray<ToolDefinition>;
   };
+  /**
+   * Every agent the run starts with (the primary and its handoff and chain agents); their
+   * subagents are reached through them. Each model's weekly bar is admitted with the primary's.
+   */
+  agents?: ReadonlyArray<ModelBoundAgent>;
   /** The conversation summary the run opens with, from `formatAgentMessages`. */
   summary?: { text?: unknown } | null;
   /** Formatted messages (plain or LangChain), skill primes and stored history included. */
@@ -415,33 +440,35 @@ export function createAgentRunBilling({
       if (!enabled) {
         return;
       }
+      const txData = {
+        user,
+        tokenType: 'prompt',
+        amount: promptTokens,
+        endpoint: EModelEndpoint.agents,
+        model: prompt.model,
+        endpointTokenConfig: prompt.endpointTokenConfig,
+      };
+      const deps = {
+        getMultiplier: db.getMultiplier,
+        reserveBalance: db.reserveBalance,
+        renewBalanceReservation: db.renewBalanceReservation,
+        releaseBalanceReservation: db.releaseBalanceReservation,
+        logViolation: logRefusal,
+        balanceConfig: balance ?? undefined,
+      };
       try {
-        const reservation = await reservations.track(
-          checkBalance(
-            {
-              txData: {
-                user,
-                tokenType: 'prompt',
-                amount: promptTokens,
-                endpoint: EModelEndpoint.agents,
-                model: prompt.model,
-                endpointTokenConfig: prompt.endpointTokenConfig,
-              },
-            },
-            {
-              getMultiplier: db.getMultiplier,
-              reserveBalance: db.reserveBalance,
-              renewBalanceReservation: db.renewBalanceReservation,
-              releaseBalanceReservation: db.releaseBalanceReservation,
-              logViolation: logRefusal,
-              balanceConfig: balance ?? undefined,
-            },
-          ),
+        const reservation = await reservations.track(checkBalance({ txData }, deps));
+        const connected = await checkReachableBars(
+          { txData, models: collectReachableModels(prompt.agents ?? []) },
+          { ...deps, priceKey: (model: string) => db.getValueKey?.(model) },
+          reservations,
         );
-        weekly = weeklyChargeContext(balance, reservation);
+        weekly = weeklyChargeContext(balance, reservation, connected);
       } catch (error) {
+        /** A refused or failed admission runs nothing: free whatever bar it already held. */
+        await reservations.release();
         if (error instanceof InsufficientBalanceError) {
-          throw new AgentRunBalanceRefusal();
+          throw new AgentRunBalanceRefusal(weeklyRefusalDetails(error));
         }
         throw error;
       }

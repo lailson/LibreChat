@@ -806,6 +806,23 @@ describe('Error — token balance and context budget', () => {
   });
 
   it.each([
+    ['general', /^This agent calls another agent .+ weekly general limit.+ It resets .+ 00:00\.$/],
+    ['premium', /^This agent calls another agent .+ uses a premium model.+ It resets .+ 00:00; /],
+  ])('names a %s bar exhausted by an agent the chosen one invokes', (bar, copy) => {
+    renderError({
+      type: ViolationTypes.TOKEN_BALANCE,
+      weekly: {
+        bar,
+        resetsAt: '2026-11-28T03:00:00.000Z',
+        timezone: 'America/Fortaleza',
+        connected: true,
+      },
+    });
+
+    expect(screen.getByText(copy)).toBeInTheDocument();
+  });
+
+  it.each([
     ['without a bar', {}],
     ['with a malformed bar or instant', { bar: 'other', resetsAt: 'not a date' }],
   ])('a weekly refusal %s shows generic weekly copy, never credits', (_case, weekly) => {

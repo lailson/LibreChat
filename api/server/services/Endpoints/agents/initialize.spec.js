@@ -2324,6 +2324,52 @@ describe('initializeClient — subagent loading', () => {
     expect(userMCPAuthMap).toEqual(memberMCPAuthMap);
   });
 
+  it('refuses a lazy graph member whose model changed after the weekly admission', async () => {
+    const childId = 'agent_lazy_graph_swap_parent';
+    const memberId = 'agent_lazy_graph_swap_member';
+    const definition = {
+      type: 'swap_team',
+      name: 'Swap team',
+      description: 'Loads with its selected parent',
+      agent_ids: [childId, memberId],
+      edges: [{ from: childId, to: memberId, edgeType: 'direct' }],
+      entry_agent_id: childId,
+      result_agent_id: memberId,
+    };
+    await createViewableAgent(childId, { enabled: true, allowSelf: false, graphs: [definition] });
+    await createViewableAgent(memberId);
+    const primaryConfig = makePrimaryConfig({
+      subagents: { enabled: true, allowSelf: false, agent_ids: [childId] },
+    });
+    mockInitializeAgent.mockImplementation(({ agent }) =>
+      Promise.resolve(
+        agent.id === PRIMARY_ID
+          ? primaryConfig
+          : { ...makeSubagentConfig(agent.id), model: agent.model, subagents: agent.subagents },
+      ),
+    );
+
+    await initializeClient({
+      req: makeSubagentReq(),
+      res: {},
+      signal: new AbortController().signal,
+      endpointOption: makeEndpointOption(),
+    });
+    const descriptor = agentClientArgs.agent.lazySubagentConfigs[0];
+    /** The models the weekly admission saw for this turn. */
+    const admitted = descriptor.subagentGraphMemberMetadata.map((member) => member.model);
+    await updateAgent({ id: memberId }, { model: 'claude-opus-4.6' });
+
+    const resolvedChild = await descriptor.resolve({ signal: new AbortController().signal });
+
+    expect(admitted).toEqual(['gpt-4']);
+    expect(mockInitializeAgent).not.toHaveBeenCalledWith(
+      expect.objectContaining({ agent: expect.objectContaining({ id: memberId }) }),
+      expect.anything(),
+    );
+    expect(resolvedChild.subagentGraphConfigs).toEqual([]);
+  });
+
   it('aborts lazy graph member initialization with the descriptor signal', async () => {
     const childId = 'agent_lazy_cancel_parent';
     const memberId = 'agent_lazy_cancel_member';

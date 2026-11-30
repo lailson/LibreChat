@@ -4,6 +4,7 @@ const { logger } = require('@librechat/data-schemas');
 const {
   countTokens,
   checkBalance,
+  checkReachableBars,
   weeklyChargeContext,
   getBalanceConfig,
   buildMessageFiles,
@@ -347,6 +348,11 @@ class BaseClient {
   /**
    * @returns {string}
    */
+  /** Models of the other agents this turn can invoke; only agent runs have any. */
+  getReachableModels() {
+    return [];
+  }
+
   getResponseModel() {
     if (isAgentsEndpoint(this.options.endpoint) && this.options.agent && this.options.agent.id) {
       return this.options.agent.id;
@@ -1007,32 +1013,34 @@ class BaseClient {
         balanceConfig?.enabled &&
         supportsBalanceCheck[this.options.endpointType ?? this.options.endpoint]
       ) {
-        const balanceAdmission = checkBalance(
-          {
-            req: this.options.req,
-            res: this.options.res,
-            txData: {
-              user: this.user,
-              tokenType: 'prompt',
-              amount: promptTokens,
-              endpoint: this.options.endpoint,
-              model: this.modelOptions?.model ?? this.model,
-              endpointTokenConfig: this.options.endpointTokenConfig,
-            },
+        const admission = {
+          req: this.options.req,
+          res: this.options.res,
+          txData: {
+            user: this.user,
+            tokenType: 'prompt',
+            amount: promptTokens,
+            endpoint: this.options.endpoint,
+            model: this.modelOptions?.model ?? this.model,
+            endpointTokenConfig: this.options.endpointTokenConfig,
           },
-          {
-            logViolation,
-            getMultiplier: db.getMultiplier,
-            reserveBalance: db.reserveBalance,
-            renewBalanceReservation: db.renewBalanceReservation,
-            releaseBalanceReservation: db.releaseBalanceReservation,
-            balanceConfig,
-          },
-        );
-        this.weeklyCharge = weeklyChargeContext(
+        };
+        const balanceDeps = {
+          logViolation,
+          getMultiplier: db.getMultiplier,
+          reserveBalance: db.reserveBalance,
+          renewBalanceReservation: db.renewBalanceReservation,
+          releaseBalanceReservation: db.releaseBalanceReservation,
           balanceConfig,
-          await balanceReservations.track(balanceAdmission),
+        };
+        const primaryHold = await balanceReservations.track(checkBalance(admission, balanceDeps));
+        this.weeklyCharge = weeklyChargeContext(balanceConfig, primaryHold);
+        const connectedHolds = await checkReachableBars(
+          { ...admission, models: this.getReachableModels() },
+          { ...balanceDeps, priceKey: db.getValueKey },
+          balanceReservations,
         );
+        this.weeklyCharge = weeklyChargeContext(balanceConfig, primaryHold, connectedHolds);
       }
 
       completionResult = await this.sendCompletion(payload, opts);

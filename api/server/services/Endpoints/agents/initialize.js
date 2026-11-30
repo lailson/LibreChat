@@ -1514,10 +1514,13 @@ const initializeClientWithProvider = async ({
       return null;
     }
     try {
+      /** A member collected as lazy-parent metadata was admitted (weekly bar included) with that
+       *  snapshot; one changed since is refused here rather than run on an unadmitted model. */
+      const admittedConfigId = lazyMetadataByAgentId.get(memberId)?.configId;
       const config = await initializeLoadedSubagent({
         agent,
         agentId: memberId,
-        configId: getLazySubagentConfigId(agent),
+        configId: admittedConfigId ?? getLazySubagentConfigId(agent),
         context: { signal },
         lazyChildren: [],
         viewAccessChecked: true,

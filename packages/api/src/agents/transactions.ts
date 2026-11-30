@@ -366,7 +366,12 @@ export async function bulkWriteTransactions(
   const plainDocs = docs.map(({ doc, tokenValue, balance, weekly }) => {
     const policy = resolveWeeklyPolicy(balance?.weekly);
     if (balance?.enabled && policy) {
-      const key = JSON.stringify([doc.model, weekly?.reservationId, weekly?.windowStart]);
+      const key = JSON.stringify([
+        doc.model,
+        weekly?.reservationId,
+        weekly?.windowStart,
+        weekly?.barReservations,
+      ]);
       const prior = weeklyCharges.get(key);
       if (prior) {
         prior.incrementValue += tokenValue;
@@ -378,6 +383,7 @@ export async function bulkWriteTransactions(
             model: doc.model,
             reservationId: weekly?.reservationId,
             windowStart: weekly?.windowStart,
+            ...(weekly?.barReservations ? { barReservations: weekly.barReservations } : {}),
           },
         });
       }

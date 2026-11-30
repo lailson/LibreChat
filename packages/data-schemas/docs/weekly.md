@@ -38,3 +38,19 @@ The F5 spend collector must ignore `weekly-reset` (zero-valued audit entries).
 ## Settlement
 
 Settlement uses ordinary Mongo updates, preserving DocumentDB compatibility. Pipeline updates are intentionally excluded. A weekly-only debit increments usage under a window filter; extra-credit splitting and reservation reduction add guards only for the fields read by that operation, and use array filters for the specific reservation. Unrelated document changes do not invalidate the charge. A multi-model batch calculates its bar and hold deltas in order and commits them in one guarded update, so a conflict cannot leave a successful prefix without its ledger. An exhausted conflict budget raises `WEEKLY_SETTLEMENT_CONFLICT` with no partial debit for that operation.
+
+## Admission of the agents a turn can invoke
+
+Usage settles on the bar of the model that produced it (`usage.model`), not on the bar that admitted the turn. A turn admitted only by its primary agent could therefore grow an exhausted bar through another agent: a cheap primary with a premium subagent, handoff target (`edges`) or chain member (`agent_ids`) entered through the general bar while the premium bar kept growing without limit.
+
+Admission now checks every bar the turn can reach, before the run starts:
+
+- `collectReachableModels` (`packages/api/src/balance/reach.ts`) walks the primary and its handoff, chain and added-conversation agents (the `agentConfigs` that `discoverConnectedAgents` loads), and recursively their eager, lazy and graph subagents. Lazy subagent descriptors already carry their model, so the walk needs no extra read.
+- `checkReachableBars` (`packages/api/src/middleware/checkBalance.ts`) classifies each model with the store's price key (`getValueKey`, as `reserve` does) and, for each bar other than the primary's, admits the same prompt priced at the first model of that bar. That is at most one extra reservation per turn. It is held with the turn's other reservations and released when the turn ends.
+- Settlement debits each bar against that bar's own hold. `weeklyChargeContext(config, primary, connected)` records the turn's holds in `WeeklyCharge.barReservations` (`{ general?, premium? }`), and `settle` picks the hold of the debit's bar before falling back to `reservationId`. Without it, credits held by the extra general reservation looked reserved by someone else, so general overflow was booked to the exhausted bar instead of spending them.
+- Lazy graph members are admitted with the metadata collected before the run. When the lazy parent is selected, each member reloaded from the store must still match that snapshot's `configId`; a member changed since (for example, moved to a premium model) is refused and its graph skipped, instead of running on a model the admission never saw.
+- A refusal is the usual weekly payload with `connected: true`: `{ type, weekly: { bar, resetsAt, timezone, connected: true } }`. The client shows `com_error_weekly_<bar>_connected`, which says that an agent the chosen one invokes needs the exhausted bar.
+- The chat flow (`BaseClient` with `AgentClient.getReachableModels`) and the Agents API runs (`createAgentRunBilling().admit({ agents })` from the OpenAI-compatible and Responses controllers) both apply it. The Agents API admits exactly the agents it runs (the primary and its handoff targets): it never discovers legacy chain members. A refused admission there frees its holds at once and the `402 insufficient_quota` body carries the same weekly payload under `error.details`.
+- **Weekly limit off:** nothing changes. `checkReachableBars` returns before any read, and credits stay one pool admitted by the primary.
+
+The check is an admission, not a cap: like the primary's bar, a reachable bar with any room left admits the turn, and the turn may overshoot it by its own usage.

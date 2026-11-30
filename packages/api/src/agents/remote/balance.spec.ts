@@ -347,6 +347,66 @@ describe('createAgentRunBilling', () => {
       expect(events.emit.mock.calls[0][0]).toMatchObject({ cost_source: 'table' });
     });
 
+    describe('agents the run can invoke', () => {
+      const weekly = (premium: number) => ({
+        enabled: true,
+        general: 100_000,
+        premium,
+        premiumModels: ['claude-opus-4.6'],
+      });
+      /** A cheap primary whose handoff agent has a premium subagent. */
+      const agents = [
+        { model: 'gpt-4o' },
+        { model: 'gpt-4o-mini', subagentAgentConfigs: [{ model: 'claude-opus-4.6' }] },
+      ];
+      const holds = async (user: string) =>
+        (await Balance.findOne({ user }).select('+reservations').lean())?.reservations ?? [];
+
+      it('refuses a run that reaches an exhausted premium bar and holds nothing', async () => {
+        const user = newUser();
+        await Balance.create({ user, tokenCredits: 0 });
+        const { billing } = billingFor(user, { weekly: weekly(0) });
+
+        const refusal = await billing.admit({ ...admission, agents }).catch((error) => error);
+
+        expect(refusal).toBeInstanceOf(AgentRunBalanceRefusal);
+        /** The refusal itself frees the primary's general hold, without a call to release. */
+        expect(await holds(user)).toEqual([]);
+      });
+
+      it('names the exhausted connected bar on the refusal the agents API renders', async () => {
+        const user = newUser();
+        await Balance.create({ user, tokenCredits: 0 });
+        const { billing } = billingFor(user, { weekly: weekly(0) });
+
+        const refusal = await billing.admit({ ...admission, agents }).catch((error) => error);
+
+        expect(refusal.details).toEqual({
+          type: 'token_balance',
+          weekly: {
+            bar: 'premium',
+            resetsAt: expect.any(String),
+            timezone: expect.any(String),
+            connected: true,
+          },
+        });
+      });
+
+      it('admits it while the premium bar has room, holding both bars until release', async () => {
+        const user = newUser();
+        await Balance.create({ user, tokenCredits: 0 });
+        const { billing } = billingFor(user, { weekly: weekly(50) });
+
+        await billing.admit({ ...admission, agents });
+        expect((await holds(user)).map((hold) => hold.weekly?.bar).sort()).toEqual([
+          'general',
+          'premium',
+        ]);
+        await billing.release();
+        expect(await holds(user)).toEqual([]);
+      });
+    });
+
     it('refuses an admission the balance cannot cover and holds nothing', async () => {
       const user = newUser();
       await Balance.create({ user, tokenCredits: 1 });
