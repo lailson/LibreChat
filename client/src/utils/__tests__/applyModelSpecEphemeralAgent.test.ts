@@ -64,6 +64,7 @@ describe('applyModelSpecEphemeralAgent', () => {
         execute_code: true,
         web_search: false,
         file_search: true,
+        calculator: false,
         memory: false,
         artifacts: 'default',
       });
@@ -112,6 +113,24 @@ describe('applyModelSpecEphemeralAgent', () => {
       const disabled = createModelSpec({ memory: false });
       applyModelSpecEphemeralAgent({ convoId: null, modelSpec: disabled, updateEphemeralAgent });
       expect((updateEphemeralAgent.mock.calls[0][1] as TEphemeralAgent).memory).toBe(false);
+    });
+
+    it('should turn the calculator on by default only when the spec asks for it', () => {
+      applyModelSpecEphemeralAgent({
+        convoId: null,
+        modelSpec: createModelSpec({ calculator: true }),
+        updateEphemeralAgent,
+      });
+      expect((updateEphemeralAgent.mock.calls[0][1] as TEphemeralAgent).calculator).toBe(true);
+
+      updateEphemeralAgent.mockClear();
+
+      applyModelSpecEphemeralAgent({
+        convoId: null,
+        modelSpec: createModelSpec(),
+        updateEphemeralAgent,
+      });
+      expect((updateEphemeralAgent.mock.calls[0][1] as TEphemeralAgent).calculator).toBe(false);
     });
 
     it('should map artifacts: true to "default" string', () => {
@@ -165,6 +184,18 @@ describe('applyModelSpecEphemeralAgent', () => {
       expect(agent.execute_code).toBe(false); // user override
       expect(agent.file_search).toBe(true); // user override
       expect(agent.web_search).toBe(true); // not overridden, spec value
+    });
+
+    it("should keep the user's calculator opt-out over the spec default", () => {
+      writeToolToggle(LocalStorageKeys.LAST_CALCULATOR_TOGGLE_, convoId, false);
+
+      applyModelSpecEphemeralAgent({
+        convoId,
+        modelSpec: createModelSpec({ calculator: true }),
+        updateEphemeralAgent,
+      });
+
+      expect((updateEphemeralAgent.mock.calls[0][1] as TEphemeralAgent).calculator).toBe(false);
     });
 
     it('should preserve user-added MCP servers across navigation', () => {
@@ -240,6 +271,7 @@ describe('applyModelSpecEphemeralAgent', () => {
         execute_code: true,
         web_search: false,
         file_search: true,
+        calculator: false,
         memory: false,
         artifacts: 'default',
       });

@@ -18,6 +18,7 @@ export interface BadgeRowContextType {
   agentsConfig?: TAgentsEndpoint | null;
   skills: ReturnType<typeof useToolToggle>;
   memory: ReturnType<typeof useToolToggle>;
+  calculator: ReturnType<typeof useToolToggle>;
   webSearch: ReturnType<typeof useToolToggle>;
   artifacts: ReturnType<typeof useToolToggle>;
   fileSearch: ReturnType<typeof useToolToggle>;
@@ -104,6 +105,7 @@ export default function BadgeRowProvider({
       const artifactsToggleKey = `${LocalStorageKeys.LAST_ARTIFACTS_TOGGLE_}${storageSuffix}`;
       const skillsToggleKey = `${LocalStorageKeys.LAST_SKILLS_TOGGLE_}${storageSuffix}`;
       const memoryToggleKey = `${LocalStorageKeys.LAST_MEMORY_TOGGLE_}${storageSuffix}`;
+      const calculatorToggleKey = `${LocalStorageKeys.LAST_CALCULATOR_TOGGLE_}${storageSuffix}`;
 
       const codeToggleValue = getTimestampedValue(codeToggleKey);
       const webSearchToggleValue = getTimestampedValue(webSearchToggleKey);
@@ -111,6 +113,7 @@ export default function BadgeRowProvider({
       const artifactsToggleValue = getTimestampedValue(artifactsToggleKey);
       const skillsToggleValue = getTimestampedValue(skillsToggleKey);
       const memoryToggleValue = getTimestampedValue(memoryToggleKey);
+      const calculatorToggleValue = getTimestampedValue(calculatorToggleKey);
 
       const initialValues: Record<string, boolean | string> = {};
 
@@ -159,6 +162,14 @@ export default function BadgeRowProvider({
           initialValues[Tools.memory] = JSON.parse(memoryToggleValue);
         } catch (e) {
           console.error('Failed to parse memory toggle value:', e);
+        }
+      }
+
+      if (calculatorToggleValue !== null) {
+        try {
+          initialValues.calculator = JSON.parse(calculatorToggleValue);
+        } catch (e) {
+          console.error('Failed to parse calculator toggle value:', e);
         }
       }
 
@@ -272,6 +283,15 @@ export default function BadgeRowProvider({
     isAuthenticated: true,
   });
 
+  /** Calculator hook - built-in tool with no auth, on by default where a spec says so */
+  const calculator = useToolToggle({
+    conversationId,
+    storageContextKey,
+    toolKey: 'calculator',
+    localStorageKey: LocalStorageKeys.LAST_CALCULATOR_TOGGLE_,
+    isAuthenticated: true,
+  });
+
   const mcpServerManager = useMCPServerManager({
     conversationId,
     storageContextKey,
@@ -284,6 +304,7 @@ export default function BadgeRowProvider({
     skills,
     memory,
     webSearch,
+    calculator,
     artifacts,
     fileSearch,
     agentsConfig,

@@ -1,7 +1,15 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import * as Ariakit from '@ariakit/react';
 import { TooltipAnchor, DropdownPopup, PinIcon, VectorIcon } from '@librechat/client';
-import { Brain, Globe, ScrollText, Settings, Settings2, TerminalSquareIcon } from 'lucide-react';
+import {
+  Brain,
+  Globe,
+  Settings,
+  Settings2,
+  ScrollText,
+  Calculator,
+  TerminalSquareIcon,
+} from 'lucide-react';
 import {
   AuthType,
   Permissions,
@@ -80,6 +88,7 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
     memory,
     webSearch,
     artifacts,
+    calculator,
     fileSearch,
     mcpServerManager,
     codeInterpreter,
@@ -98,6 +107,7 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
   const { isPinned: isArtifactsPinned, setIsPinned: setIsArtifactsPinned } = artifacts ?? {};
   const { isPinned: isSkillsPinned, setIsPinned: setIsSkillsPinned } = skills ?? {};
   const { isPinned: isMemoryPinned, setIsPinned: setIsMemoryPinned } = memory ?? {};
+  const { isPinned: isCalculatorPinned, setIsPinned: setIsCalculatorPinned } = calculator ?? {};
 
   const showWebSearchSettings = useMemo(() => {
     const authTypes = webSearchAuthData?.authTypes ?? [];
@@ -151,6 +161,11 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
     const newValue = !skills?.toggleState;
     skills?.debouncedChange({ value: newValue });
   }, [skills]);
+
+  const handleCalculatorToggle = useCallback(() => {
+    const newValue = !calculator?.toggleState;
+    calculator?.debouncedChange({ value: newValue });
+  }, [calculator]);
 
   const handleMemoryToggle = useCallback(() => {
     const newValue = !memory?.toggleState;
@@ -278,6 +293,36 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
       ),
     });
   }
+
+  dropdownItems.push({
+    onClick: handleCalculatorToggle,
+    hideOnClick: false,
+    render: (props) => (
+      <div {...props} data-testid="tools-menu-calculator">
+        <div className="flex items-center gap-2">
+          <Calculator className="icon-md" aria-hidden="true" />
+          <span>{localize('com_ui_calculator')}</span>
+        </div>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsCalculatorPinned?.(!isCalculatorPinned);
+          }}
+          className={cn(
+            'rounded p-1 transition-all duration-200',
+            'hover:bg-surface-secondary hover:shadow-sm',
+            !isCalculatorPinned && 'text-text-secondary hover:text-text-primary',
+          )}
+          aria-label={isCalculatorPinned ? localize('com_ui_unpin') : localize('com_ui_pin')}
+        >
+          <div className="h-4 w-4">
+            <PinIcon unpin={isCalculatorPinned} />
+          </div>
+        </button>
+      </div>
+    ),
+  });
 
   if (showMemory) {
     dropdownItems.push({
