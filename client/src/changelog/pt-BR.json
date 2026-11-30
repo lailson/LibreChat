@@ -2,6 +2,18 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.28",
+      "novidades": [
+        "Em conversas sem agente, a Calculadora pode já vir ligada no modelo escolhido, para contas exatas; se não quiser, desligue-a pelo selo Calculadora ou pelo menu de ferramentas.",
+        "Modelos que já pesquisam na web por conta própria podem não mostrar o botão de busca na web, para a pesquisa não sair em dobro."
+      ],
+      "correcoes": [
+        "Abrir uma conversa nova logo depois de entrar, com o sistema ainda lento, não deixa mais a conversa sem modelo.",
+        "Onde há limite semanal, ele também vale para os agentes que um agente aciona; quando um deles atinge o limite, a mensagem explica isso e quando o limite reinicia.",
+        "Com o compartilhamento por convite ativo, administradores voltam a poder compartilhar com todos. Para as demais pessoas, compartilhar com todos fica reservado a administradores, inclusive em conectores (MCP) e skills, onde antes era possível; o compartilhamento com pessoas e grupos segue como antes."
+      ]
+    },
+    {
       "version": "0.7.27",
       "novidades": [
         "Os arquivos de um agente aparecem com o nome para quem pode editá-lo ou administra agentes, em vez de \"Document\", e essas pessoas também conseguem desvinculá-los."
