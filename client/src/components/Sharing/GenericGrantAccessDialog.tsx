@@ -20,6 +20,7 @@ import {
   useToastContext,
 } from '@librechat/client';
 import type { TPrincipal } from 'librechat-data-provider';
+import type { TranslationKeys } from '~/hooks';
 import {
   usePeoplePickerPermissions,
   useResourcePermissionState,
@@ -71,15 +72,17 @@ export default function GenericGrantAccessDialog({
   /**
    * While share offers are on, agents and prompts are shared by consent: adding a user sends an
    * offer, removing an offer recipient revokes it, and direct user access granted before is
-   * read-only. Groups are direct grants by design, so existing group rows stay editable, and an
-   * existing public grant is shown read-only (new groups and public sharing are not offered
-   * here yet).
+   * read-only. Groups are direct grants by design, so existing group rows stay editable. Public
+   * sharing has no offer: while offers are on, on every catalog resource (MCP servers and skills
+   * included) only an ADMIN (with the role's SHARE_PUBLIC) keeps the toggle, which the server
+   * enforces too; anyone else sees an existing public grant read-only.
    */
   const shareOffers = useShareOfferMode(resourceType, resourceDbId);
   const offerMode = shareOffers.enabled;
-  const canSharePublic = useCanSharePublic(resourceType) && !offerMode;
-  const canEditAgentInsights =
-    resourceType === ResourceType.AGENT && user?.role === SystemRoles.ADMIN && !offerMode;
+  const isAdmin = user?.role === SystemRoles.ADMIN;
+  const canSharePublic =
+    useCanSharePublic(resourceType) && (!shareOffers.publicAdminOnly || isAdmin);
+  const canEditAgentInsights = resourceType === ResourceType.AGENT && isAdmin && !offerMode;
   const { hasPeoplePickerAccess, peoplePickerTypeFilter } = usePeoplePickerPermissions();
   const canManagePrincipals = hasPeoplePickerAccess || canEditAgentInsights;
   const canOfferToUsers =
@@ -209,11 +212,22 @@ export default function GenericGrantAccessDialog({
     setHasChanges(true);
   };
 
+  /** The public fields of a permission update, present only when the draft changed them. */
+  const getPublicUpdate = () => {
+    const publicChanged = isPublic !== currentIsPublic;
+    const publicRoleChanged = isPublic && publicRole !== currentPublicRole;
+    if (!canSharePublic || (!publicChanged && !publicRoleChanged)) {
+      return {};
+    }
+    return isPublic ? { public: true, publicAccessRoleId: publicRole } : { public: false };
+  };
+
   const handleOfferSave = async () => {
     const changes = computeOfferChanges(currentShares, allShares);
     /**
      * Groups are direct grants: their role edits and removals go through the legacy
-     * permission update, which the share policy lets through for group-only lists. Both
+     * permission update, which the share policy lets through for group-only lists, and an
+     * admin's public change rides the same update. Both
      * change sets are snapshotted up front, so a mid-save permissions refetch that
      * replaces the draft cannot drop either half of a mixed save.
      */
@@ -221,21 +235,25 @@ export default function GenericGrantAccessDialog({
       currentShares.filter((share) => share.type === PrincipalType.GROUP),
       allShares.filter((share) => share.type === PrincipalType.GROUP),
     );
+    const publicUpdate = getPublicUpdate();
     const hasOfferChanges = changes.send.length > 0 || changes.revoke.length > 0;
-    const hasGroupChanges = groupChanges.updated.length > 0 || groupChanges.removed.length > 0;
-    if (!hasOfferChanges && !hasGroupChanges) {
+    const hasDirectChanges =
+      groupChanges.updated.length > 0 ||
+      groupChanges.removed.length > 0 ||
+      publicUpdate.public !== undefined;
+    if (!hasOfferChanges && !hasDirectChanges) {
       setHasChanges(false);
       return;
     }
-    if (hasGroupChanges) {
+    if (hasDirectChanges) {
       try {
         await updatePermissionsMutation.mutateAsync({
           resourceType,
           resourceId: resourceDbId,
-          data: { updated: groupChanges.updated, removed: groupChanges.removed },
+          data: { updated: groupChanges.updated, removed: groupChanges.removed, ...publicUpdate },
         });
       } catch (error) {
-        console.error('Error updating group permissions:', error);
+        console.error('Error applying direct permission changes (groups and public):', error);
         showToast({
           message: localize('com_ui_permissions_failed_update'),
           status: 'error',
@@ -257,16 +275,12 @@ export default function GenericGrantAccessDialog({
         return;
       }
     }
-    showToast({
-      message: localize(
-        hasOfferChanges && changes.send.length > 0
-          ? 'com_ui_share_offers_sent'
-          : hasOfferChanges
-            ? 'com_ui_share_offers_revoked'
-            : 'com_ui_permissions_updated_success',
-      ),
-      status: 'success',
-    });
+    let successMessage: TranslationKeys = 'com_ui_permissions_updated_success';
+    if (hasOfferChanges) {
+      successMessage =
+        changes.send.length > 0 ? 'com_ui_share_offers_sent' : 'com_ui_share_offers_revoked';
+    }
+    showToast({ message: localize(successMessage), status: 'success' });
     setHasChanges(false);
   };
 
@@ -285,19 +299,10 @@ export default function GenericGrantAccessDialog({
       // granted and revoked — see computeShareChanges.
       const { updated, removed } = computeShareChanges(currentShares, allShares);
 
-      const publicChanged = isPublic !== currentIsPublic;
-      const publicRoleChanged = isPublic && publicRole !== currentPublicRole;
-      const sendPublicUpdate = publicChanged || publicRoleChanged;
-
       await updatePermissionsMutation.mutateAsync({
         resourceType,
         resourceId: resourceDbId,
-        data: {
-          updated,
-          removed,
-          ...(sendPublicUpdate ? { public: isPublic } : {}),
-          ...(sendPublicUpdate && isPublic ? { publicAccessRoleId: publicRole } : {}),
-        },
+        data: { updated, removed, ...getPublicUpdate() },
       });
 
       if (onGrantAccess) {
@@ -518,7 +523,7 @@ export default function GenericGrantAccessDialog({
                             : undefined
                         }
                         excludeOwnerRole={offerMode}
-                        includeInsightsRole={offerMode && user?.role === SystemRoles.ADMIN}
+                        includeInsightsRole={offerMode && isAdmin}
                       />
                     )}
                   </>
@@ -537,7 +542,7 @@ export default function GenericGrantAccessDialog({
                 </div>
               )}
 
-              {offerMode && currentIsPublic && (
+              {shareOffers.publicAdminOnly && currentIsPublic && !canSharePublic && (
                 <div className="mt-4 border-t border-border-light pt-4">
                   <Alert variant="info" role="note" data-testid="share-public-direct-access">
                     {localize('com_ui_share_public_direct_access')}

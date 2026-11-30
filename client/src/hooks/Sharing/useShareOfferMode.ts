@@ -15,6 +15,19 @@ const OFFER_TYPES: Partial<Record<ResourceType, TShareOfferResourceType>> = {
 };
 
 /**
+ * Catalog resources whose public sharing only an ADMIN may change while share offers are on; the
+ * server enforces the same rule. A conversation shared link is public by nature and stays
+ * governed by its own permission.
+ */
+const ADMIN_PUBLIC_TYPES: ReadonlySet<ResourceType> = new Set([
+  ResourceType.AGENT,
+  ResourceType.REMOTE_AGENT,
+  ResourceType.PROMPTGROUP,
+  ResourceType.MCPSERVER,
+  ResourceType.SKILL,
+]);
+
+/**
  * A remote agent is shared through its agent's offer, whose role must be an agent role; the
  * accepted offer grants the same access on the agent and on its remote endpoint.
  */
@@ -39,14 +52,17 @@ export type ShareOfferSaveResult = {
 const nameOf = (share: TPrincipal) => share.name || share.email || share.id || '';
 
 /**
- * Whether the sharing dialog works by consent for this resource, and how it saves: each added
+ * Whether the sharing dialog works by consent for this resource (`enabled`), whether only an
+ * ADMIN may change its public sharing (`publicAdminOnly`), and how it saves: each added
  * user (or changed role) becomes an offer, each removed offer recipient is revoked at the version
  * the dialog loaded. Every change is tried; the result names the people whose change failed.
  */
 export function useShareOfferMode(resourceType: ResourceType, resourceDbId?: string | null) {
   const { data: startupConfig } = useGetStartupConfig();
   const offerType = OFFER_TYPES[resourceType];
-  const enabled = startupConfig?.shareOffersEnabled === true && offerType != null;
+  const offersOn = startupConfig?.shareOffersEnabled === true;
+  const enabled = offersOn && offerType != null;
+  const publicAdminOnly = offersOn && ADMIN_PUBLIC_TYPES.has(resourceType);
   const send = useSendShareOfferMutation();
   const revoke = useRevokeShareOfferMutation();
 
@@ -107,5 +123,5 @@ export function useShareOfferMode(resourceType: ResourceType, resourceDbId?: str
     };
   };
 
-  return { enabled, save, isSaving: send.isLoading || revoke.isLoading };
+  return { enabled, publicAdminOnly, save, isSaving: send.isLoading || revoke.isLoading };
 }

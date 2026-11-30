@@ -715,3 +715,65 @@ describe('admin-direct grants', () => {
     });
   });
 });
+
+describe('public sharing while offers are on (task #631)', () => {
+  let admin;
+  const publish = (user, resourceId = agent._id) =>
+    request(app)
+      .put(`/api/permissions/${ResourceType.AGENT}/${resourceId}`)
+      .set(as(user))
+      .send({ public: true, publicAccessRoleId: AccessRoleIds.AGENT_VIEWER });
+  const unpublish = (user) =>
+    request(app)
+      .put(`/api/permissions/${ResourceType.AGENT}/${agent._id}`)
+      .set(as(user))
+      .send({ public: false });
+  const publicEntries = (tenantId, resourceId = agent._id) =>
+    inTenant(tenantId, () =>
+      models.AclEntry.countDocuments({ principalType: PrincipalType.PUBLIC, resourceId }),
+    );
+
+  beforeEach(async () => {
+    admin = await createUser('a', 'admin', SystemRoles.ADMIN);
+    /** The owner's role may share publicly, so only the offer-mode rule can refuse it. */
+    await inTenant('a', () =>
+      db.updateAccessPermissions(SystemRoles.USER, {
+        [PermissionTypes.AGENTS]: { [Permissions.SHARE]: true, [Permissions.SHARE_PUBLIC]: true },
+      }),
+    );
+  });
+
+  it('refuses the owner and lets an admin of the tenant publish and unpublish', async () => {
+    const refused = await publish(owner);
+    expect(refused.status).toBe(403);
+    expect(refused.body.error).toBe('PUBLIC_SHARE_ADMIN_ONLY');
+    expect(await publicEntries('a')).toBe(0);
+
+    expect((await publish(admin)).status).toBe(200);
+    expect(await publicEntries('a')).toBe(1);
+
+    expect((await unpublish(admin)).status).toBe(200);
+    expect(await publicEntries('a')).toBe(0);
+  });
+
+  it('lets the owner unpublish, which only narrows access', async () => {
+    expect((await publish(admin)).status).toBe(200);
+    expect(await publicEntries('a')).toBe(1);
+
+    expect((await unpublish(owner)).status).toBe(200);
+    expect(await publicEntries('a')).toBe(0);
+  });
+
+  it('keeps an admin of another tenant away from the resource', async () => {
+    const foreignAdmin = await createUser('b', 'foreign-admin', SystemRoles.ADMIN);
+    expect((await publish(foreignAdmin)).status).toBe(404);
+    expect((await unpublish(foreignAdmin)).status).toBe(404);
+    expect(await publicEntries('a')).toBe(0);
+  });
+
+  it('lets the owner publish as before when offers are off', async () => {
+    setFlag(false);
+    expect((await publish(owner)).status).toBe(200);
+    expect(await publicEntries('a')).toBe(1);
+  });
+});

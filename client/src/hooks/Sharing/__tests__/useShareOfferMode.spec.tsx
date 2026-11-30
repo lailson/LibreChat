@@ -45,6 +45,25 @@ describe('useShareOfferMode', () => {
     expect(enabled(ResourceType.AGENT)).toBe(false);
   });
 
+  it('reserves public sharing to admins on every catalog resource while the flag is on', () => {
+    const adminOnly = (type: ResourceType) =>
+      renderHook(() => useShareOfferMode(type, 'db-1'), { wrapper }).result.current.publicAdminOnly;
+    for (const type of [
+      ResourceType.AGENT,
+      ResourceType.REMOTE_AGENT,
+      ResourceType.PROMPTGROUP,
+      ResourceType.MCPSERVER,
+      ResourceType.SKILL,
+    ]) {
+      expect(adminOnly(type)).toBe(true);
+    }
+    /** A conversation link is public by nature and keeps its own permission. */
+    expect(adminOnly(ResourceType.SHARED_LINK)).toBe(false);
+    mockShareOffersEnabled = false;
+    expect(adminOnly(ResourceType.MCPSERVER)).toBe(false);
+    expect(adminOnly(ResourceType.AGENT)).toBe(false);
+  });
+
   it('offers a remote agent as its agent and revokes at the loaded version', async () => {
     const send = jest
       .spyOn(dataService, 'sendShareOffer')
