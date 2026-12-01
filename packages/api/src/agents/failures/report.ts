@@ -31,33 +31,35 @@ const MAX_CODE_CHARS = 64;
 /** Same bound as the cause walk in `../errors`: a transport code sits a few causes deep. */
 const MAX_CAUSE_DEPTH = 4;
 const OTHER_CODE = 'other';
-const MAX_LABEL_CHARS = 128;
-/** Control, format and line-separator characters: none belongs in a one-line label. */
-const NON_LABEL_CHARACTER = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 
-/** Provider and model names: what model ids are made of, nothing a sentence needs. */
+/** Provider, endpoint and model names: what model ids are made of, nothing a sentence needs. */
 const MODEL_LABEL = /^[A-Za-z0-9._:/@-]{1,128}$/;
+/**
+ * Shapes the charset lets through that are credentials or people, not names: an e-mail, an
+ * OpenAI/Stripe-style key, an AWS access key id, a Google API key, or a long unbroken token.
+ * A Vertex model version (`claude-3-5-sonnet@20240620`) has no domain after `@` and stays.
+ */
+const SECRET_OR_PERSON = [
+  /@[^@]*\.[A-Za-z]{2,}$/,
+  /^(?:sk|pk|rk)-/,
+  /^AKIA[0-9A-Z]{16}$/,
+  /^AIza[0-9A-Za-z_-]{20,}$/,
+  /[A-Za-z0-9]{32,}/,
+];
 
 /**
- * A provider or model name, `other` when the tenant-controlled value has any other shape, or
- * `undefined` when there is none.
+ * A provider, endpoint or model name, `other` when the value has any other shape, or
+ * `undefined` when there is none. Model names come from the endpoint's configured list
+ * (`validateAgentModel`), endpoint names from `librechat.yaml`; this guards the log anyway.
  */
 export function readModelLabel(value: unknown): string | undefined {
   if (value == null) {
     return undefined;
   }
-  return typeof value === 'string' && MODEL_LABEL.test(value) ? value : OTHER_CODE;
-}
-
-/** An endpoint name as a bounded single line, or `undefined`. */
-export function readLogLabel(value: unknown): string | undefined {
-  if (typeof value !== 'string' || value.length > MAX_LABEL_CHARS) {
-    return undefined;
+  if (typeof value !== 'string' || !MODEL_LABEL.test(value)) {
+    return OTHER_CODE;
   }
-  if (value.trim() === '' || NON_LABEL_CHARACTER.test(value)) {
-    return undefined;
-  }
-  return value;
+  return SECRET_OR_PERSON.some((pattern) => pattern.test(value)) ? OTHER_CODE : value;
 }
 
 function toCodeText(value: unknown): unknown {

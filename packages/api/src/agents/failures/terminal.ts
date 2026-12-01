@@ -9,7 +9,7 @@ import {
   resolveModelStreamError,
   getProviderErrorMessage,
 } from '../errors';
-import { readLogLabel, getProviderErrorReport, formatProviderErrorFields } from './report';
+import { readModelLabel, getProviderErrorReport, formatProviderErrorFields } from './report';
 import { getSafeErrorMetadata, isOwnedAbortError } from '../../utils/errors';
 import { traceIdForMessage } from '../../langfuse/trace';
 import { createModelErrorTracker } from './tracker';
@@ -166,7 +166,7 @@ export function createTerminalRunErrorObserver({
         getUpstreamModelErrorMetadata(upstreamModelError, responseMessageId),
       );
       try {
-        const endpointLabel = readLogLabel(endpoint);
+        const endpointLabel = readModelLabel(endpoint);
         const warning: ProviderErrorWarning = {
           ...modelErrorTracker.getModelIdentity(upstreamModelError),
           ...(endpointLabel != null ? { endpoint: endpointLabel } : {}),

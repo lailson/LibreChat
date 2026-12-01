@@ -59,7 +59,7 @@ function logProviderFailure(logger: winston.Logger): void {
   const observer = createTerminalRunErrorObserver({
     logger,
     source: '[AgentClient]',
-    endpoint: 'Open Router',
+    endpoint: 'OpenRouter',
     protectionEnabled: false,
   });
   const providerError = Object.assign(new Error('422 "PRIVATE-PROMPT echoed by the gateway"'), {
@@ -88,7 +88,7 @@ describe('provider error warning through the deployed logger', () => {
     const line = printed().find((candidate) => candidate.includes('[provider-error]'));
     expect(line).toBeDefined();
     expect(line).toContain(
-      'provider=openrouter endpoint="Open Router" model=anthropic/claude-sonnet status=402 ' +
+      'provider=openrouter endpoint=OpenRouter model=anthropic/claude-sonnet status=402 ' +
         'errcode=insufficient_credits errtype=billing_error',
     );
     expect(line).not.toContain('REDACTED');
@@ -115,7 +115,7 @@ describe('provider error warning through the deployed logger', () => {
     expect(record).toMatchObject({
       level: 'warn',
       provider: 'openrouter',
-      endpoint: 'Open Router',
+      endpoint: 'OpenRouter',
       model: 'anthropic/claude-sonnet',
       status: 402,
       errcode: 'insufficient_credits',

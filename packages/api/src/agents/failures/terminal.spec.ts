@@ -459,21 +459,25 @@ describe('terminal provider error warning', () => {
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('PRIVATE-PROMPT');
   });
 
-  it('drops an endpoint label that is not a bounded single line', () => {
+  it.each([
+    ['multi-line', 'OpenRouter\nPRIVATE'],
+    ['spaced', 'my endpoint with PRIVATE words'],
+    ['an e-mail', 'someone@example.com'],
+  ])('reports a %s endpoint as other', (_name, endpoint) => {
     const logger = { error: jest.fn(), warn: jest.fn() };
-    const observer = createTerminalRunErrorObserver({
-      logger,
-      source: '[AgentClient]',
-      endpoint: 'OpenRouter\nPRIVATE',
-    });
+    const observer = createTerminalRunErrorObserver({ logger, source: '[AgentClient]', endpoint });
     const providerError = Object.assign(new Error('failed'), { status: 500 });
     observer.modelCallback.handleLLMError(providerError);
 
     observer.log(providerError);
 
-    expect(logger.warn).toHaveBeenCalledWith('[provider-error] [AgentClient] status=500', {
-      status: 500,
-    });
+    expect(logger.warn).toHaveBeenCalledWith(
+      '[provider-error] [AgentClient] endpoint=other status=500',
+      {
+        endpoint: 'other',
+        status: 500,
+      },
+    );
   });
 
   it('does not warn for a failure that never reached the model provider', () => {

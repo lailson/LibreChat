@@ -1,4 +1,4 @@
-import { readLogLabel, getProviderErrorReport, formatProviderErrorFields } from './report';
+import { readModelLabel, getProviderErrorReport, formatProviderErrorFields } from './report';
 
 describe('getProviderErrorReport', () => {
   it('reads status, provider code and type, never the provider message', () => {
@@ -95,22 +95,31 @@ describe('getProviderErrorReport', () => {
   });
 });
 
-describe('readLogLabel', () => {
-  it('keeps a single-line label up to 128 characters, spaces and accents included', () => {
-    expect(readLogLabel('Anthropic Direto')).toBe('Anthropic Direto');
-    expect(readLogLabel('Provedor Ágil')).toBe('Provedor Ágil');
-    expect(readLogLabel('m'.repeat(128))).toBe('m'.repeat(128));
-  });
+describe('readModelLabel', () => {
+  it.each(['openrouter', 'anthropic/claude-sonnet', 'claude-3-5-sonnet@20240620', 'gpt-4o:free'])(
+    'keeps %s',
+    (value) => {
+      expect(readModelLabel(value)).toBe(value);
+    },
+  );
 
   it.each([
+    ['spaced', 'Open Router'],
     ['multi-line', 'OpenRouter\nPRIVATE'],
-    ['control characters', 'Open\u0007Router'],
     ['an ANSI escape', '\u001b[31mred'],
     ['too long', 'm'.repeat(129)],
-    ['blank', '   '],
+    ['an e-mail', 'someone@example.com'],
+    ['an OpenAI-style key', 'sk-live-4eC39HqLyjWDarjtT1zdp7dc'],
+    ['an AWS access key id', 'AKIAIOSFODNN7EXAMPLE'],
+    ['a Google API key', 'AIzaSyD-9tSrke72PouQMnMX-a7eZSW0jkFMBWY'],
+    ['a long unbroken token', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'],
     ['not text', 42],
-  ])('drops a label that is %s', (_name, value) => {
-    expect(readLogLabel(value)).toBeUndefined();
+  ])('reports a %s value as other', (_name, value) => {
+    expect(readModelLabel(value)).toBe('other');
+  });
+
+  it('reports nothing for an absent value', () => {
+    expect(readModelLabel(undefined)).toBeUndefined();
   });
 });
 
@@ -121,7 +130,7 @@ describe('formatProviderErrorFields', () => {
         errtype: 'server_error',
         status: 408,
         model: 'anthropic/claude-sonnet',
-        endpoint: 'Open "Router"',
+        endpoint: 'Open "Router"' as string,
         provider: 'openrouter',
         errcode: 'timeout',
       }),
