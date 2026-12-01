@@ -543,13 +543,14 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
      *     z-ai/glm-5.3-flash          -> glm-5       +567% /  +540%
      *     z-ai/glm-5.3                -> glm-5         -29% /   -27% (under)
      *     moonshotai/kimi-k2.7-code   -> moonshot     +111% /   +25%
-     *     deepseek/deepseek-v4-flash  -> deepseek-v4-flash  +76% / +252%
+     *     deepseek/deepseek-v4-flash  -> deepseek-v4-flash  +78% / +256%
      *
-     * Recomputed 2026-10-20, when kimi-k2.7-code and the OpenRouter v4-flash
-     * were repriced; on 2026-09-10 three of the four had moved: the figures above
-     * are ratios between two keys, so correcting either end changes them. A
-     * number in a comment that describes a relation between two live values
-     * is stale the moment one of them moves.
+     * Recomputed 2026-12-01, when the OpenRouter v4-flash was repriced to
+     * 0.09/0.18; on 2026-10-20 kimi-k2.7-code and v4-flash had moved, and
+     * on 2026-09-10 three of the four: the figures above are ratios between
+     * two keys, so correcting either end changes them. A number in a comment
+     * that describes a relation between two live values is stale the moment
+     * one of them moves.
      *
      * The kimi one is not hypothetical: it billed 2.00/5.00 on LabsChat.Ai on
      * 2026-08-16 and 2026-08-26, when the hand-copied tokenConfig failed to
