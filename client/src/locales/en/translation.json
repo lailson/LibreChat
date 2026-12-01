@@ -2706,6 +2706,7 @@
   "com_ui_settings_tab_langfuse": "Langfuse",
   "com_ui_share": "Share",
   "com_ui_share_access_description": "Choose who can access this resource and what they can do.",
+  "com_ui_share_admin_only": "Only an administrator can share this with everyone or with a whole role.",
   "com_ui_share_create_message": "Your name and any messages you add after sharing stay private.",
   "com_ui_share_delete_error": "There was an error deleting the shared link",
   "com_ui_share_error": "There was an error sharing the chat link",
