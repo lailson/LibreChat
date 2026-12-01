@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const { MeiliSearch } = require('meilisearch');
-const { logger } = require('@librechat/data-schemas');
+const { logger, runAsSystem } = require('@librechat/data-schemas');
 const { CacheKeys } = require('librechat-data-provider');
 const { isEnabled, FlowStateManager, evalKeyvRedisScript } = require('@librechat/api');
 const { getLogStores } = require('~/cache');
@@ -354,9 +354,17 @@ async function performSync(flowManager, flowId, flowType) {
 }
 
 /**
- * Main index sync function that uses FlowStateManager to prevent concurrent execution
+ * Main index sync function that uses FlowStateManager to prevent concurrent execution.
+ *
+ * Runs as system: the boot has no tenant, and the Meili indexes are one per stack, filtered by
+ * `user`. The purge in `cleanupMeiliIndex` deletes every indexed id it cannot find in Mongo, so a
+ * tenant-scoped run would drop the other tenants' documents from the index.
  */
-async function indexSync() {
+function indexSync() {
+  return runAsSystem(() => runIndexSync());
+}
+
+async function runIndexSync() {
   if (!searchEnabled) {
     return;
   }
