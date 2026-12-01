@@ -16,6 +16,7 @@ const assert = require('node:assert/strict');
 const {
   ISSUE_LABEL,
   MARGIN_ISSUE_LABEL,
+  LOW_MARGIN_ISSUE_LABEL,
   FOLGA_SENSOR_DIAS,
   MARGEM_PISO_PADRAO_PCT,
   readFx,
@@ -23,6 +24,8 @@ const {
   marginAlerts,
   reportIssue,
   reportMarginIssue,
+  reportLowMarginIssue,
+  exitCode,
 } = require('./fx-quote-age.cjs');
 
 const TABELA = path.join(__dirname, '..', 'pricing', 'provider-costs.yaml');
@@ -31,6 +34,7 @@ const REPO = 'acme/repo';
 const BASE = `https://api.github.com/repos/${REPO}`;
 const LISTA = `GET ${BASE}/issues?state=open&labels=${ISSUE_LABEL}&per_page=10`;
 const MARGEM_LISTA = `GET ${BASE}/issues?state=open&labels=${MARGIN_ISSUE_LABEL}&per_page=10`;
+const MARGEM_BAIXA_LISTA = `GET ${BASE}/issues?state=open&labels=${LOW_MARGIN_ISSUE_LABEL}&per_page=10`;
 /** Só os campos da margem: a régua da margem não lê data, então nenhum relógio entra aqui. */
 const cambio = (per_usd, extra = {}) => ({ BRL: { per_usd, image_divisor: 5.5, ...extra } });
 const linha = (checked_at) => ({ BRL: { per_usd: 5.9, checked_at, staleness_days: 7 } });
@@ -175,8 +179,8 @@ test('erro da API sobe — o job tem de ficar vermelho', async () => {
 test('lê o divisor e o piso de margem do yaml real', () => {
   const fx = readFx(fs.readFileSync(TABELA, 'utf8'));
   assert.equal(fx.BRL.image_divisor, 5.5);
-  assert.equal(fx.BRL.margin_floor_pct, 2);
-  assert.equal(MARGEM_PISO_PADRAO_PCT, 2);
+  assert.equal(fx.BRL.margin_floor_pct, 0.5);
+  assert.equal(MARGEM_PISO_PADRAO_PCT, 0.5);
 });
 
 test('cotação 5,49 contra divisor 5,5: margem negativa é vermelho', () => {
@@ -189,30 +193,38 @@ test('cotação 5,49 contra divisor 5,5: margem negativa é vermelho', () => {
 
 // Pelo parser, no texto do yaml real: o divisor e o piso vêm DEPOIS de blocos
 // `note:` multilinha, e um corte de moeda sem âncora os perdia em silêncio.
-test('yaml real com a cotação trocada para 5,49 fica vermelho; com 5,5593 não', () => {
+test('yaml real: 5,49 vermelho, 5,52 amarelo, 5,5593 nada', () => {
   const real = fs.readFileSync(TABELA, 'utf8');
   const com = (cotacao) =>
     marginAlerts(readFx(real.replace(/^( {6}per_usd:\s*)[0-9.]+/m, `$1${cotacao}`)));
   assert.equal(com(5.49).vermelhos.length, 1);
-  assert.deepEqual(com(5.5593).vermelhos, []);
+  assert.deepEqual(com(5.52).vermelhos, []);
+  assert.equal(com(5.52).amarelos.length, 1);
+  assert.deepEqual(com(5.5593), { vermelhos: [], amarelos: [] });
 });
 
 test('cotação igual ao divisor: margem zero também é vermelho', () => {
   assert.equal(marginAlerts(cambio(5.5)).vermelhos.length, 1);
 });
 
-test('cotação 5,5593 (decisão de 01/12, margem ~1,08%): sem vermelho, amarelo abaixo do piso', () => {
-  const { vermelhos, amarelos } = marginAlerts(cambio(5.5593));
+// Decisão do dono de 01/12/2026: divisor 5,5 com margem ~1%, reavaliar se o
+// câmbio cair mais. O piso de 0,5% chama o dono quando a margem cai ~metade.
+test('cotação 5,5593 (decisão de 01/12, margem ~1,08%): nenhum aviso', () => {
+  assert.deepEqual(marginAlerts(cambio(5.5593)), { vermelhos: [], amarelos: [] });
+});
+
+test('cotação 5,52 contra divisor 5,5 (margem 0,36%): amarelo, sem vermelho', () => {
+  const { vermelhos, amarelos } = marginAlerts(cambio(5.52));
   assert.deepEqual(vermelhos, []);
   assert.deepEqual(amarelos, [
-    'BRL: margem da tabela BRL de 1.08% (cotação 5.5593, divisor 5.5), abaixo do piso de 2%',
+    'BRL: margem da tabela BRL de 0.36% (cotação 5.52, divisor 5.5), abaixo do piso de 0.5%',
   ]);
 });
 
-test('o piso vem do yaml, com padrão de 2% se faltar', () => {
-  assert.deepEqual(marginAlerts(cambio(5.5593, { margin_floor_pct: 1 })).amarelos, []);
-  assert.equal(marginAlerts(cambio(5.6)).amarelos.length, 1); // 1,82% < 2% padrão
-  assert.deepEqual(marginAlerts(cambio(5.7)), { vermelhos: [], amarelos: [] }); // 3,64%
+test('o piso vem do yaml, com padrão de 0,5% se faltar', () => {
+  assert.equal(marginAlerts(cambio(5.5593, { margin_floor_pct: 2 })).amarelos.length, 1);
+  assert.equal(marginAlerts(cambio(5.52)).amarelos.length, 1); // 0,36% < 0,5% padrão
+  assert.deepEqual(marginAlerts(cambio(5.53)), { vermelhos: [], amarelos: [] }); // 0,55%
 });
 
 test('moeda sem image_divisor não tem margem a vigiar', () => {
@@ -251,4 +263,53 @@ test('margem de volta acima de zero com issue aberta: comenta e fecha', async ()
     await reportMarginIssue({ vermelhos, repo: REPO, token: 't', fetchImpl: impl }),
     'fechou #11',
   );
+});
+
+test('margem baixa e sem issue aberta: abre a issue fx-margin-low', async () => {
+  const { impl, chamadas } = fakeFetch({
+    [MARGEM_BAIXA_LISTA]: [200, []],
+    [`POST ${BASE}/labels`]: [201, {}],
+    [`POST ${BASE}/issues`]: [201, { number: 12 }],
+  });
+  const amarelos = marginAlerts(cambio(5.52)).amarelos;
+  const r = await reportLowMarginIssue({ amarelos, repo: REPO, token: 't', fetchImpl: impl });
+  assert.equal(r, 'abriu #12');
+  assert.equal(LOW_MARGIN_ISSUE_LABEL, 'fx-margin-low');
+  assert.equal(chamadas[1].body.name, LOW_MARGIN_ISSUE_LABEL);
+  assert.deepEqual(chamadas.at(-1).body.labels, [LOW_MARGIN_ISSUE_LABEL]);
+  assert.match(chamadas.at(-1).body.body, /0\.36%/);
+});
+
+test('margem baixa com issue aberta: comenta, não duplica', async () => {
+  const { impl, chamadas } = fakeFetch({
+    [MARGEM_BAIXA_LISTA]: [200, [{ number: 12 }]],
+    [`POST ${BASE}/issues/12/comments`]: [201, {}],
+  });
+  const amarelos = marginAlerts(cambio(5.52)).amarelos;
+  assert.equal(
+    await reportLowMarginIssue({ amarelos, repo: REPO, token: 't', fetchImpl: impl }),
+    'comentou #12',
+  );
+  assert.equal(chamadas.length, 2);
+});
+
+test('margem de volta acima do piso: fecha a issue fx-margin-low', async () => {
+  const { impl } = fakeFetch({
+    [MARGEM_BAIXA_LISTA]: [200, [{ number: 12 }]],
+    [`POST ${BASE}/issues/12/comments`]: [201, {}],
+    [`PATCH ${BASE}/issues/12`]: [200, {}],
+  });
+  const amarelos = marginAlerts(cambio(5.5593)).amarelos;
+  assert.equal(
+    await reportLowMarginIssue({ amarelos, repo: REPO, token: 't', fetchImpl: impl }),
+    'fechou #12',
+  );
+});
+
+// O job: vermelho derruba (exit 1); amarelo abre issue e fica verde (exit 0).
+test('exitCode: margem negativa derruba o job, margem baixa não', () => {
+  assert.equal(exitCode({ vencidas: [], ...marginAlerts(cambio(5.49)) }), 1);
+  assert.equal(exitCode({ vencidas: [], ...marginAlerts(cambio(5.52)) }), 0);
+  assert.equal(exitCode({ vencidas: [], ...marginAlerts(cambio(5.5593)) }), 0);
+  assert.equal(exitCode({ vencidas: ['BRL: x'], vermelhos: [], amarelos: [] }), 1);
 });

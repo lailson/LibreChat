@@ -15,9 +15,11 @@
  * cotação, então a margem é `per_usd / image_divisor - 1`. A banda de 10% do
  * spec é simétrica e só acende com a cotação ~10% abaixo do divisor; entre os
  * dois a tabela vende abaixo do custo com o gate verde. Aqui, cotação <=
- * divisor (margem <= 0) é vermelho e abre a issue MARGIN_ISSUE_LABEL; margem
- * abaixo de `margin_floor_pct` (yaml, padrão MARGEM_PISO_PADRAO_PCT) só avisa
- * no log. O alarme não muda divisor, banda nem preço: isso é decisão do dono.
+ * divisor (margem <= 0) é vermelho: derruba o job e abre a issue
+ * MARGIN_ISSUE_LABEL. Margem abaixo de `margin_floor_pct` (yaml, padrão
+ * MARGEM_PISO_PADRAO_PCT) é amarelo: abre a issue LOW_MARGIN_ISSUE_LABEL e o
+ * job fica verde. O alarme não muda divisor, banda nem preço: isso é decisão
+ * do dono.
  *
  * `staleQuotes` é a regra; o spec a importa para provar que cotação velha não
  * reprova o PR mas é pega aqui. Sem dependência (o job não instala nada): o
@@ -34,13 +36,16 @@ const ISSUE_LABEL = 'fx-quote-stale';
 const ISSUE_TITLE = 'Cotação de câmbio vencida em pricing/provider-costs.yaml';
 const MARGIN_ISSUE_LABEL = 'fx-margin-negative';
 const MARGIN_ISSUE_TITLE = 'Tabela BRL vendendo abaixo do custo: cotação <= divisor da imagem';
+const LOW_MARGIN_ISSUE_LABEL = 'fx-margin-low';
+const LOW_MARGIN_ISSUE_TITLE = 'Margem da tabela BRL abaixo do piso: reavaliar o divisor';
 /**
  * Piso da margem da tabela BRL, em %, quando o yaml não traz
- * `meta.fx.<moeda>.margin_floor_pct`. Abaixo dele o sensor avisa no log, sem
- * issue e sem vermelho: com a decisão de 01/12/2026 (margem ~1,08%) o aviso é
- * verdadeiro e deliberado, e uma issue aberta por semanas ensinaria a ignorá-la.
+ * `meta.fx.<moeda>.margin_floor_pct`. Decisão do dono de 01/12/2026: manter o
+ * divisor 5,5 com margem ~1% e reavaliar se o câmbio cair mais. Com 0,5% ninguém
+ * é chamado na margem de hoje (~1,08%), e o dono é chamado quando ela cair
+ * cerca de metade, antes de virar prejuízo.
  */
-const MARGEM_PISO_PADRAO_PCT = 2;
+const MARGEM_PISO_PADRAO_PCT = 0.5;
 const DIA_MS = 86400000;
 /**
  * Dias que o SENSOR tolera além de `staleness_days`. O cron é semanal (7d) e
@@ -160,6 +165,20 @@ function marginIssueBody(vermelhos, runUrl) {
   ].join('\n');
 }
 
+function lowMarginIssueBody(amarelos, runUrl) {
+  return [
+    'O sensor da cotação de câmbio encontrou a margem da tabela BRL abaixo do piso:',
+    '',
+    ...amarelos.map((a) => `- ${a}`),
+    '',
+    'Ainda não é prejuízo (isso abre fx-margin-negative e derruba o job). A decisão do',
+    'dono de 01/12/2026 foi manter o divisor 5,5 com margem ~1% e reavaliar se o câmbio',
+    'cair mais: é essa reavaliação que este aviso chama. O piso é',
+    '`meta.fx.BRL.margin_floor_pct` no provider-costs.yaml.',
+    runUrl ? `\nRun: ${runUrl}` : '',
+  ].join('\n');
+}
+
 const SENSOR_IDADE = {
   label: ISSUE_LABEL,
   title: ISSUE_TITLE,
@@ -167,6 +186,16 @@ const SENSOR_IDADE = {
   description: 'Sensor semanal: cotação de câmbio vencida no provider-costs.yaml',
   body: issueBody,
   resolvido: 'Cotação renovada; o sensor não encontrou nada vencido.',
+};
+
+const SENSOR_MARGEM_BAIXA = {
+  label: LOW_MARGIN_ISSUE_LABEL,
+  title: LOW_MARGIN_ISSUE_TITLE,
+  color: 'fbca04',
+  description: 'Sensor de câmbio: margem da tabela BRL abaixo de margin_floor_pct',
+  body: lowMarginIssueBody,
+  resolvido:
+    'A margem da tabela BRL voltou acima do piso (ou ficou negativa: ver fx-margin-negative).',
 };
 
 const SENSOR_MARGEM = {
@@ -186,6 +215,16 @@ function reportIssue({ vencidas, ...resto }) {
 /** Abre ou comenta a issue de margem negativa; fecha a aberta quando a margem volta. */
 function reportMarginIssue({ vermelhos, ...resto }) {
   return syncIssue({ sensor: SENSOR_MARGEM, achados: vermelhos, ...resto });
+}
+
+/** Abre ou comenta a issue de margem abaixo do piso; fecha a aberta quando ela sobe. */
+function reportLowMarginIssue({ amarelos, ...resto }) {
+  return syncIssue({ sensor: SENSOR_MARGEM_BAIXA, achados: amarelos, ...resto });
+}
+
+/** Vencida ou margem <= 0 derrubam o job; margem abaixo do piso só abre issue. */
+function exitCode({ vencidas, vermelhos }) {
+  return vencidas.length > 0 || vermelhos.length > 0 ? 1 : 0;
 }
 
 /**
@@ -251,14 +290,18 @@ async function main() {
   if (token && repo) {
     console.log(`issue idade: ${await reportIssue({ vencidas, repo, token, runUrl })}`);
     console.log(`issue margem: ${await reportMarginIssue({ vermelhos, repo, token, runUrl })}`);
+    console.log(
+      `issue margem baixa: ${await reportLowMarginIssue({ amarelos, repo, token, runUrl })}`,
+    );
   }
-  if (vencidas.length > 0 || vermelhos.length > 0) process.exit(1);
+  if (exitCode({ vencidas, vermelhos }) !== 0) process.exit(1);
   console.log('fx-quote-age: nenhuma cotação vencida e nenhuma margem negativa');
 }
 
 module.exports = {
   ISSUE_LABEL,
   MARGIN_ISSUE_LABEL,
+  LOW_MARGIN_ISSUE_LABEL,
   FOLGA_SENSOR_DIAS,
   MARGEM_PISO_PADRAO_PCT,
   readFx,
@@ -266,6 +309,8 @@ module.exports = {
   marginAlerts,
   reportIssue,
   reportMarginIssue,
+  reportLowMarginIssue,
+  exitCode,
 };
 
 if (require.main === module) {

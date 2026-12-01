@@ -10,8 +10,8 @@ name: labschat-fx-quote-age
 #
 # Vigia também a MARGEM da tabela BRL (task #648): cotação <= image_divisor
 # (margem <= 0) fica vermelho e abre a issue fx-margin-negative; margem abaixo
-# de meta.fx.BRL.margin_floor_pct (padrão 2%) só avisa no log. Regra:
-# marginAlerts, no mesmo script.
+# de meta.fx.BRL.margin_floor_pct (0,5%) abre a issue fx-margin-low e o job
+# fica verde. Regra: marginAlerts, no mesmo script.
 #
 # Roda também no push da main que muda o yaml: a renovação fecha a issue na
 # hora, em vez de esperar a segunda seguinte. A `concurrency` enfileira (não
