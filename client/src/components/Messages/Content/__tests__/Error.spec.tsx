@@ -128,6 +128,14 @@ function localized(key: string, ...values: string[]) {
 }
 
 const numberFormat = new Intl.NumberFormat();
+/** The size as the runtime locale writes it in `unit`, independent of how the renderer picks it. */
+const sizeIn = (value: number, unit: 'kilobyte' | 'megabyte') =>
+  new Intl.NumberFormat(undefined, {
+    style: 'unit',
+    unit,
+    unitDisplay: 'short',
+    maximumFractionDigits: 1,
+  }).format(value);
 
 /** Mounts the chat surface, the only one whose composer can compact a conversation. */
 const chatConversation: Partial<TConversation> = {
@@ -1331,16 +1339,75 @@ describe('attachment limit errors', () => {
     expectReadable();
   });
 
-  it.each([
-    ['count', 'com_error_attachment_limit_count'],
-    ['bytes', 'com_error_attachment_limit_bytes'],
-  ])('names the %s limit', (limitType, key) => {
-    renderError({ type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED, limitType, observed: 12, limit: 10 });
+  it('names the count limit', () => {
+    renderError({
+      type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED,
+      limitType: 'count',
+      observed: 12,
+      limit: 10,
+    });
 
     expect(
-      screen.getByText(localized(key, numberFormat.format(12), numberFormat.format(10))),
+      screen.getByText(
+        localized(
+          'com_error_attachment_limit_count',
+          numberFormat.format(12),
+          numberFormat.format(10),
+        ),
+      ),
     ).toBeInTheDocument();
     expectReadable();
+  });
+
+  /** Task #584: the failure a user reported, as the server persists it after an OpenAI turn. */
+  it('explains the reported total size failure in megabytes, without the English sentence', () => {
+    renderError(
+      `This turn exceeds the configured total attachment size limit (34142131 > 31457280). Remove some attachments or use smaller files and try again.\n${JSON.stringify(
+        {
+          type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED,
+          limitType: 'bytes',
+          observed: 34142131,
+          limit: 31457280,
+        },
+      )}`,
+      providerMessage,
+    );
+
+    expect(
+      screen.getByText(
+        localized(
+          'com_error_attachment_limit_bytes',
+          sizeIn(32.6, 'megabyte'),
+          sizeIn(30, 'megabyte'),
+        ),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(catalog.com_error_attachment_limit_next_steps)).toBeInTheDocument();
+    expect(screen.queryByText(/This turn exceeds/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/34142131|31457280/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(localized('com_error_provider_failed', 'OpenAI')),
+    ).not.toBeInTheDocument();
+    expectReadable();
+  });
+
+  it('sizes smaller totals in the unit that reads best', () => {
+    renderError({
+      type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED,
+      limitType: 'bytes',
+      observed: 1536,
+      limit: 1024,
+    });
+
+    expect(
+      screen.getByText(
+        localized(
+          'com_error_attachment_limit_bytes',
+          sizeIn(1.5, 'kilobyte'),
+          sizeIn(1, 'kilobyte'),
+        ),
+      ),
+    ).toBeInTheDocument();
   });
 
   it('falls back to generic copy when the payload lacks numbers', () => {

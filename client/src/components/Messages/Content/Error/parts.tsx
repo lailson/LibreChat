@@ -355,6 +355,25 @@ export function ErrorAction({
 
 export const formatNumber = (value: number): string => new Intl.NumberFormat().format(value);
 
+const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const;
+const BYTES_PER_UNIT = 1024;
+
+/** A byte count in the largest binary unit that keeps it at or above 1, e.g. `32.6 MB`. */
+export const formatByteSize = (bytes: number): string => {
+  let value = bytes;
+  let unit = 0;
+  while (value >= BYTES_PER_UNIT && unit < BYTE_UNITS.length - 1) {
+    value /= BYTES_PER_UNIT;
+    unit += 1;
+  }
+  return new Intl.NumberFormat(undefined, {
+    style: 'unit',
+    unit: BYTE_UNITS[unit],
+    unitDisplay: 'short',
+    maximumFractionDigits: 1,
+  }).format(value);
+};
+
 /** Token credits are a float balance; two decimals, matching the balance settings row. */
 export const formatCredits = (value: number): string =>
   new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);

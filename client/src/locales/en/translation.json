@@ -464,7 +464,7 @@
   "com_endpoint_use_url_context": "URL Context",
   "com_endpoint_verbosity": "Verbosity",
   "com_error_agent_contact_email": "Email {{0}}",
-  "com_error_attachment_limit_bytes": "This turn's attachments add up to {{0}} bytes, over the {{1}}-byte limit per turn.",
+  "com_error_attachment_limit_bytes": "This turn's attachments add up to {{0}}, over the {{1}} limit per turn.",
   "com_error_attachment_limit_count": "This turn has {{0}} attachments, over the limit of {{1}}.",
   "com_error_attachment_limit_extracted_text": "The text extracted from this turn's attachments has {{0}} characters, over the {{1}}-character limit per turn.",
   "com_error_attachment_limit_next_steps": "Remove older attachments or split the file into smaller parts, then try again.",

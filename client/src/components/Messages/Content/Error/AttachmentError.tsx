@@ -1,7 +1,7 @@
 import { ErrorTypes } from 'librechat-data-provider';
 import type { ErrorRendererProps } from './parts';
 import type { TranslationKeys } from '~/hooks';
-import { ErrorBody, formatNumber, readNumber, readString } from './parts';
+import { ErrorBody, formatByteSize, formatNumber, readNumber, readString } from './parts';
 import { useLocalize } from '~/hooks';
 
 const limitKeys: Record<string, TranslationKeys> = {
@@ -21,9 +21,11 @@ export default function AttachmentError({ json }: ErrorRendererProps) {
   const key = limitKeys[readString(json, 'limitType') ?? ''];
   const observed = readNumber(json, 'observed');
   const limit = readNumber(json, 'limit');
+  /** Sizes read as `32.6 MB`; counts and characters stay plain numbers. */
+  const format = readString(json, 'limitType') === 'bytes' ? formatByteSize : formatNumber;
   const headline =
     key != null && observed != null && limit != null
-      ? localize(key, { 0: formatNumber(observed), 1: formatNumber(limit) })
+      ? localize(key, { 0: format(observed), 1: format(limit) })
       : localize('com_error_attachment_limit_unknown');
 
   return (
