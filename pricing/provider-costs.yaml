@@ -8,10 +8,11 @@ meta:
   staleness_days: 45
   fx:
     BRL:
-      per_usd: 5.938
+      per_usd: 5.5593
       source: https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL
-      # conferido 2026-11-23T03:04Z: a fonte devolveu 5.938 (fixing do BCE de 2026-11-20)
-      checked_at: '2026-11-23'
+      # conferido 2026-12-01T13:10Z: a fonte devolveu 5.5593 (fixing do BCE de 2026-11-30);
+      # antes 5.938 (fixing de 2026-11-20), queda de 6,38%
+      checked_at: '2026-12-01'
       # A idade e conferida pelo sensor semanal (labschat-fx-quote-age.yml), nao pelo
       # spec de PR: vencida, ele abre a issue fx-quote-stale e fica vermelho.
       staleness_days: 7
@@ -22,9 +23,10 @@ meta:
       image_divisor_note:
         'o divisor que a tabela da imagem usa, fixo em codigo. 5,5 e DECISAO COMERCIAL do dono
         (23/11/2026, task #495, opcao B), NAO erro de cambio: o divisor e o preco que o cliente
-        paga no Sabia e nas ferramentas da Maritaca. Repinar para a cotacao (5,9) baixaria esse
-        preco ~6,8% e a margem sobre o custo de ~8% para ~0,6%. Mudar este numero e mudar preco:
-        pede decisao do dono, nao renovacao de cotacao.'
+        paga no Sabia e nas ferramentas da Maritaca. Com a cotacao de 01/12/2026 (5,5593) a margem
+        da tabela BRL sobre o custo caiu de ~7,96% para ~1,07% sem o divisor mexer: o real
+        valorizou. Repreciar e decisao do dono (pergunta feita em 01/12/2026). Mudar este numero e
+        mudar preco: pede decisao do dono, nao renovacao de cotacao.'
   served_note:
     'served: false = nenhum spec do inventario aponta para esta chave, entao ela nao esta em
     FLEET_MODELS e o portao de preco nao a alcanca — nao porque um filtro a exclua, mas porque a ANCORA
@@ -35,8 +37,9 @@ meta:
     TETO de 10% asserido no teste (BANDA_TETO_PCT) — nao derivada da deriva, que foi tentado e e
     circular: o desvio medido E a deriva cambial, entao banda calculada dela cobre a si mesma e o portao
     nunca acende. Era 5%; o dono a alargou para 10% em 23/11/2026 (task #495) ao manter o divisor 5,5
-    como preco. Hoje o divisor 5,50 contra cotacao 5,938 da 7,96%; passando de 10% a decisao volta ao
-    dono (repinar o preco ou rever a margem), nao a este numero.'
+    como preco. Em 01/12/2026 o divisor 5,50 contra cotacao 5,5593 da 1,07% (era 7,96% contra
+    5,938); passando de 10% a decisao volta ao dono (repinar o preco ou rever a margem), nao a este
+    numero.'
   share_staleness_days: 90
   share_staleness_note:
     'off_peak_share e uma medicao de TRAFEGO, nao de preco: ela envelhece sem o provedor
@@ -315,6 +318,10 @@ models:
       na tarifa de input como nas linhas 3.x. Preco introdutorio ate 30/11/2026.
     dated_step:
       from: '2026-12-01T00:00:00-08:00'
+      # ultimo anel: fiepi, grupo-ativa e ja passaram a 0.7.25 (>= shipsIn 0.7.23) em
+      # 2026-11-26, labschat-ansible 656111ad; labschat-ai em 0.7.23 desde 2026-11-24.
+      # Conferido no inventario (master 278c5695) em 2026-12-01.
+      fleet_since: '2026-11-26'
       prompt: 4
       completion: 20
       cache_read: 0.2
