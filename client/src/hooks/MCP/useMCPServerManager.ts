@@ -772,8 +772,10 @@ export function useMCPServerManager({
         cancelOAuthFlow(serverName);
       };
 
-      const hasCustomUserVars =
-        serverConfig?.customUserVars && Object.keys(serverConfig.customUserVars).length > 0;
+      /** `undefined` only while the server's config is not loaded: unknown, not "none". */
+      const hasCustomUserVars = serverConfig
+        ? Object.keys(serverConfig.customUserVars ?? {}).length > 0
+        : undefined;
       const hasPendingOAuth =
         serverStatus?.requiresOAuth === true && serverStatus.connectionState === 'connecting';
       const canCancelOAuth = isCancellable(serverName) || hasPendingOAuth;

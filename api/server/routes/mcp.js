@@ -1048,11 +1048,16 @@ router.get('/connection/status', requireJwtAuth, configMiddleware, async (req, r
       return res.status(401).json({ error: 'User not authenticated' });
     }
 
-    const { mcpConfig, appConnections, userConnections, oauthServers } = await getMCPSetupData(
-      user.id,
-      { role: user.role, tenantId: getTenantId(), appConfig: req.config },
-    );
-    const runtimeContext = createMCPStatusRuntimeContext(user, mcpConfig, Object.keys(mcpConfig));
+    const { mcpConfig, appConnections, userConnections, connectionFailures, oauthServers } =
+      await getMCPSetupData(user.id, {
+        role: user.role,
+        tenantId: getTenantId(),
+        appConfig: req.config,
+      });
+    const runtimeContext = {
+      ...createMCPStatusRuntimeContext(user, mcpConfig, Object.keys(mcpConfig)),
+      connectionFailures,
+    };
     const connectionStatus = Object.fromEntries(
       await Promise.all(
         Object.entries(mcpConfig).map(async ([serverName, config]) => {
@@ -1120,10 +1125,12 @@ router.get('/connection/status/:serverName', requireJwtAuth, configMiddleware, a
       return res.status(401).json({ error: 'User not authenticated' });
     }
 
-    const { mcpConfig, appConnections, userConnections, oauthServers } = await getMCPSetupData(
-      user.id,
-      { role: user.role, tenantId: getTenantId(), appConfig: req.config },
-    );
+    const { mcpConfig, appConnections, userConnections, connectionFailures, oauthServers } =
+      await getMCPSetupData(user.id, {
+        role: user.role,
+        tenantId: getTenantId(),
+        appConfig: req.config,
+      });
 
     if (!mcpConfig[serverName]) {
       return res
@@ -1131,7 +1138,10 @@ router.get('/connection/status/:serverName', requireJwtAuth, configMiddleware, a
         .json({ error: `MCP server '${serverName}' not found in configuration` });
     }
 
-    const runtimeContext = createMCPStatusRuntimeContext(user, mcpConfig, [serverName]);
+    const runtimeContext = {
+      ...createMCPStatusRuntimeContext(user, mcpConfig, [serverName]),
+      connectionFailures,
+    };
 
     const { value: serverStatus, generation: authorizationGeneration } =
       await readMCPRecoveryGenerationAround(
@@ -1161,6 +1171,7 @@ router.get('/connection/status/:serverName', requireJwtAuth, configMiddleware, a
       configurationState: serverStatus.configurationState,
       authorizationState: serverStatus.authorizationState,
       authorizationGeneration,
+      connectionFailure: serverStatus.connectionFailure,
     });
   } catch (error) {
     logger.error(
