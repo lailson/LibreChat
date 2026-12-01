@@ -8,6 +8,7 @@ const {
   blockFilteredMemoryContent,
   projectStoredMemories,
   createMemoryManagementHandlers,
+  skipToggleForMemoryEdit,
 } = require('@librechat/api');
 const {
   PermissionTypes,
@@ -266,8 +267,9 @@ router.post('/', createMemoryMiddleware, async (req, res) => {
  * Updates the user's memory preferences (e.g., enabling/disabling memories).
  * Body: { memories: boolean }
  * Returns 200 and { updated: true, preferences: { memories: boolean } } when successful.
+ * A memory edit body ({ key?, value }) falls through to PATCH /:key for the memory keyed "preferences".
  */
-router.patch('/preferences', checkMemoryOptOut, async (req, res) => {
+router.patch('/preferences', skipToggleForMemoryEdit, checkMemoryOptOut, async (req, res) => {
   const { memories } = req.body;
 
   if (typeof memories !== 'boolean') {
