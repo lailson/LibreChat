@@ -20,6 +20,8 @@ const resolveMCPServerName = async (serverName) => {
  * @param {Object} options - Configuration options
  * @param {number} options.requiredPermission - The permission bit required (1=view, 2=edit, 4=delete, 8=share)
  * @param {string} [options.resourceIdParam='serverName'] - The name of the route parameter containing the MCP server custom ID
+ * @param {Function|null} [options.bypassResolver] - What a capability bypass looks up first; `null`
+ *   leaves the lookup to the handler (see canAccessResource), defaults to the DB resolver
  * @returns {Function} Express middleware function
  *
  * @example
@@ -40,7 +42,7 @@ const resolveMCPServerName = async (serverName) => {
  * );
  */
 const canAccessMCPServerResource = (options) => {
-  const { requiredPermission, resourceIdParam = 'serverName' } = options;
+  const { requiredPermission, resourceIdParam = 'serverName', bypassResolver } = options;
 
   if (!requiredPermission || typeof requiredPermission !== 'number') {
     throw new Error(
@@ -53,6 +55,7 @@ const canAccessMCPServerResource = (options) => {
     requiredPermission,
     resourceIdParam,
     idResolver: resolveMCPServerName,
+    bypassResolver,
   });
 };
 
