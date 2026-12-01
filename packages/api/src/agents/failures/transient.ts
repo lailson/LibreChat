@@ -144,9 +144,9 @@ type RetryClientOptions = {
 
 /**
  * Installs `handler` on a model client's options and on each fallback's. A configuration that set
- * its own `onFailedAttempt` keeps it, fallbacks included. Pass one handler per run. `onInert` is
- * told when the client allows no retries (`maxRetries: 0`), which leaves the handler no attempt
- * to grant.
+ * its own `onFailedAttempt` keeps it, fallbacks included. Pass one handler per run. A client that
+ * allows no retries (`maxRetries: 0`) does not get the handler, and `onInert` is told; its
+ * fallbacks still do.
  */
 export function withTransientRetry<T extends object>(
   options: T,
@@ -157,10 +157,15 @@ export function withTransientRetry<T extends object>(
   if (handler == null || current.onFailedAttempt != null) {
     return current;
   }
-  if (current.maxRetries === 0) {
+  /* pRetry calls onFailedAttempt before it checks the retries left, so a client that allows none
+   * would spend the run's single attempt without making it. Skip it; its fallbacks may still use it. */
+  const allowsRetries = current.maxRetries !== 0;
+  if (!allowsRetries) {
     onInert?.();
   }
-  const withHandler: T & RetryClientOptions = { ...current, onFailedAttempt: handler };
+  const withHandler: T & RetryClientOptions = allowsRetries
+    ? { ...current, onFailedAttempt: handler }
+    : { ...current };
   if (Array.isArray(current.fallbacks)) {
     withHandler.fallbacks = current.fallbacks.map((fallback) => ({
       ...fallback,

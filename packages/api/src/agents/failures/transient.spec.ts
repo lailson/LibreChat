@@ -212,6 +212,41 @@ describe('createTransientRetryHandler', () => {
     expect(fallbackAttempt).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the extra attempt for a fallback when the primary client allows no retries', async () => {
+    const onRetry = jest.fn();
+    const onInert = jest.fn();
+    const handler = createTransientRetryHandler({ onRetry });
+    const options = withTransientRetry(
+      { maxRetries: 0, fallbacks: [{ clientOptions: { maxRetries: 2 } }] },
+      handler,
+      onInert,
+    );
+    const fallbackOptions = options.fallbacks?.[0]?.clientOptions as {
+      maxRetries: number;
+      onFailedAttempt?: typeof handler;
+    };
+    const primary = new AsyncCaller({
+      maxRetries: options.maxRetries,
+      onFailedAttempt: options.onFailedAttempt,
+    });
+    const fallback = new AsyncCaller({
+      maxRetries: fallbackOptions.maxRetries,
+      onFailedAttempt: fallbackOptions.onFailedAttempt,
+    });
+    const primaryAttempt = jest.fn().mockRejectedValue(providerError(400, CREDIT_CHECK_TIMEOUT));
+    const fallbackAttempt = flaky();
+
+    await expect(primary.call(primaryAttempt)).rejects.toBeDefined();
+    await expect(fallback.call(fallbackAttempt)).resolves.toBe('ok');
+
+    expect(options.onFailedAttempt).toBeUndefined();
+    expect(fallbackOptions.onFailedAttempt).toBe(handler);
+    expect(primaryAttempt).toHaveBeenCalledTimes(1);
+    expect(fallbackAttempt).toHaveBeenCalledTimes(2);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onInert).toHaveBeenCalledTimes(1);
+  });
+
   it('gives the next request a fresh budget', async () => {
     await expect(callerWith(createTransientRetryHandler()).call(flaky())).resolves.toBe('ok');
     await expect(callerWith(createTransientRetryHandler()).call(flaky())).resolves.toBe('ok');
