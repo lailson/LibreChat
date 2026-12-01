@@ -1,6 +1,7 @@
 import { AccessRoleIds, PrincipalType } from 'librechat-data-provider';
 import type { TPrincipal } from 'librechat-data-provider';
 import {
+  withoutRoles,
   principalKey,
   isOfferEditable,
   dedupeNewShares,
@@ -181,5 +182,17 @@ describe('computeOfferChanges', () => {
     expect(isOfferEditable({ ...offered, isExisting: true })).toBe(true);
     expect(isOfferEditable({ ...direct, isExisting: true })).toBe(false);
     expect(isOfferEditable({ ...principal({ id: 'new' }), isExisting: false })).toBe(true);
+  });
+});
+
+describe('withoutRoles', () => {
+  it.each([
+    [null, [PrincipalType.USER, PrincipalType.GROUP]],
+    [[], [PrincipalType.USER, PrincipalType.GROUP]],
+    [[PrincipalType.USER, PrincipalType.ROLE], [PrincipalType.USER]],
+    [[PrincipalType.GROUP], [PrincipalType.GROUP]],
+    [[PrincipalType.ROLE], []],
+  ] as const)('maps %p to %p', (filter, expected) => {
+    expect(withoutRoles(filter === null ? null : [...filter])).toEqual(expected);
   });
 });

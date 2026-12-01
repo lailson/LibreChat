@@ -31,6 +31,7 @@ import {
   useLocalize,
 } from '~/hooks';
 import {
+  withoutRoles,
   principalKey,
   isOfferEditable,
   dedupeNewShares,
@@ -41,6 +42,7 @@ import UnifiedPeopleSearch from './PeoplePicker/UnifiedPeopleSearch';
 import PeoplePickerAdminSettings from './PeoplePickerAdminSettings';
 import PublicSharingToggle from './PublicSharingToggle';
 import { SelectedPrincipalsList } from './PeoplePicker';
+import { permissionsFailureKey } from './errors';
 import { cn } from '~/utils';
 
 export default function GenericGrantAccessDialog({
@@ -94,10 +96,20 @@ export default function GenericGrantAccessDialog({
    * share policy passes group-only updates), so the picker keeps offering groups
    * alongside users and the save path applies them through the permission update.
    */
-  const searchTypeFilter: typeof peoplePickerTypeFilter = offerMode
-    ? [PrincipalType.USER, PrincipalType.GROUP]
-    : peoplePickerTypeFilter;
-  const canSearchPeople = !offerMode || canOfferToUsers;
+  /**
+   * A whole-role grant reaches everyone with that role, so while only an ADMIN may share a
+   * resource publicly the server refuses it from anyone else (PUBLIC_SHARE_ADMIN_ONLY); the
+   * picker stops offering roles instead of letting the save fail.
+   */
+  const rolesAdminOnly = shareOffers.publicAdminOnly && !isAdmin;
+  const peopleOnlyFilter = rolesAdminOnly ? withoutRoles(peoplePickerTypeFilter) : null;
+  let searchTypeFilter: typeof peoplePickerTypeFilter = peopleOnlyFilter ?? peoplePickerTypeFilter;
+  if (offerMode) {
+    searchTypeFilter = [PrincipalType.USER, PrincipalType.GROUP];
+  }
+  /** Roles were the only type this person could search: nothing is left to offer. */
+  const onlyRolesLeft = peopleOnlyFilter != null && peopleOnlyFilter.length === 0;
+  const canSearchPeople = offerMode ? canOfferToUsers : !onlyRolesLeft;
 
   /** User can use the dialog if they can manage principals or share publicly. */
   const canUseShareDialog = canManagePrincipals || canSharePublic;
@@ -254,10 +266,7 @@ export default function GenericGrantAccessDialog({
         });
       } catch (error) {
         console.error('Error applying direct permission changes (groups and public):', error);
-        showToast({
-          message: localize('com_ui_permissions_failed_update'),
-          status: 'error',
-        });
+        showToast({ message: localize(permissionsFailureKey(error)), status: 'error' });
         return;
       }
     }
@@ -317,10 +326,7 @@ export default function GenericGrantAccessDialog({
       setHasChanges(false);
     } catch (error) {
       console.error('Error updating permissions:', error);
-      showToast({
-        message: localize('com_ui_permissions_failed_update'),
-        status: 'error',
-      });
+      showToast({ message: localize(permissionsFailureKey(error)), status: 'error' });
     }
   };
 
@@ -482,7 +488,7 @@ export default function GenericGrantAccessDialog({
                       </p>
                     )}
 
-                    {!canSearchPeople && (
+                    {offerMode && !canSearchPeople && (
                       <Alert variant="info" role="note" data-testid="share-offer-no-users">
                         {localize('com_ui_share_offer_no_user_search')}
                       </Alert>

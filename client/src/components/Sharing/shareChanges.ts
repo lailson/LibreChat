@@ -16,6 +16,23 @@ import type { TPrincipal } from 'librechat-data-provider';
 export const principalKey = (share: TPrincipal): string =>
   `${share.type}-${share.id ?? share.idOnTheSource}`;
 
+type PickerType = PrincipalType.USER | PrincipalType.GROUP | PrincipalType.ROLE;
+
+/**
+ * The picker types left once whole-role grants are off the table. A `null` filter means every
+ * type, so it becomes users and groups; an empty result means nothing is left to search.
+ */
+export function withoutRoles(
+  filter: PickerType[] | null,
+): Array<PrincipalType.USER | PrincipalType.GROUP> {
+  if (filter == null || filter.length === 0) {
+    return [PrincipalType.USER, PrincipalType.GROUP];
+  }
+  return filter.filter(
+    (type): type is PrincipalType.USER | PrincipalType.GROUP => type !== PrincipalType.ROLE,
+  );
+}
+
 /**
  * Filter people-picker results down to principals not already present in the working
  * list, keyed by the same stable identity `computeShareChanges` diffs on.
