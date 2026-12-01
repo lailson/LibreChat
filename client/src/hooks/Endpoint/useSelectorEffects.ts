@@ -9,8 +9,9 @@ import type * as t from 'librechat-data-provider';
 import type { SelectedValues } from '~/common';
 import useSetIndexOptions from '~/hooks/Conversations/useSetIndexOptions';
 
-const hasSelection = ({ endpoint, model, modelSpec }: SelectedValues) =>
-  Boolean(endpoint || model || modelSpec);
+/** An endpoint alone is not a selection: a draft without a default spec (`{ endpoint, model: '' }`)
+ * still renders 'Select a model'. */
+const hasSelection = ({ model, modelSpec }: SelectedValues) => Boolean(model || modelSpec);
 
 /** The selector's values for a conversation, or `null` when it selects nothing yet. */
 function conversationSelection(conversation: t.TConversation | null): SelectedValues | null {

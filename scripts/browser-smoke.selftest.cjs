@@ -38,6 +38,10 @@ const {
   atrasarEndpoints,
   conferirNovoChatNaCorrida,
   corridaReprova,
+  pisoDoDefeito625,
+  VERSAO_COM_CONSERTO_625,
+  VERSAO_COM_CONSERTO_625_PILL,
+  PILL_TRANSITORIO_625,
   conferirUploadComoTexto,
   vereditoDasMensagens,
   vereditoDaLeitura,
@@ -501,10 +505,28 @@ async function roda(browser, caso, arquivo) {
  * consertado monta o chat com modelo quando os endpoints chegam. `pillPreso`
  * monta a caixa de texto mas deixa o pill sem modelo; `modeloAtrasado` monta a
  * caixa de texto sem modelo e põe o modelo logo em seguida (a 0.7.28).
+ * `antigoOculto` deixa um composer antigo, oculto e sem modelo na página;
+ * `semModeloAntesDoClique` mostra composer sem modelo só ANTES do clique;
+ * `recarrega` recarrega a página quando os endpoints chegam (some a sentinela);
+ * `leituraFalha` faz a leitura final do observador rejeitar.
  */
-const spaCorrida = ({ consertado, pillPreso = false, modeloAtrasado = false }) => `
+const spaCorrida = ({
+  consertado,
+  pillPreso = false,
+  modeloAtrasado = false,
+  antigoOculto = false,
+  semModeloAntesDoClique = false,
+  recarrega = false,
+  leituraFalha = false,
+}) => `
 <button data-testid="new-chat-button" onclick="novo()">novo chat</button>
 <div id="chat"></div>
+${
+  antigoOculto
+    ? '<div hidden><button data-testid="model-selector-button">Select a model</button>' +
+      '<textarea id="prompt-textarea"></textarea></div>'
+    : ''
+}
 <script>
   let endpoints = null;
   let pendente = false;
@@ -518,9 +540,28 @@ const spaCorrida = ({ consertado, pillPreso = false, modeloAtrasado = false }) =
   const semModelo = () => {
     chat.innerHTML = '<button data-testid="model-selector-button">Select a model</button>';
   };
+  if (sessionStorage.getItem('montar')) {
+    sessionStorage.removeItem('montar');
+    monta();
+  } else if (${semModeloAntesDoClique}) {
+    chat.innerHTML =
+      '<button data-testid="model-selector-button">Select a model</button>' +
+      '<textarea id="prompt-textarea"></textarea>';
+  }
   fetch('/api/endpoints').then((r) => r.json()).then((d) => {
     endpoints = d;
+    if (pendente && ${recarrega}) {
+      sessionStorage.setItem('montar', '1');
+      return location.reload();
+    }
     if (pendente && ${consertado}) monta();
+    if (pendente && ${leituraFalha}) {
+      Object.defineProperty(window, '__smokeVigia', {
+        get() {
+          throw new Error('leitura quebrada');
+        },
+      });
+    }
     if (pendente && ${modeloAtrasado}) {
       // a 0.7.28: a caixa de texto monta sem modelo e ele chega numa tarefa seguinte
       // (#625, segunda metade). A janela é curta demais para a leitura única do pill:
@@ -533,6 +574,7 @@ const spaCorrida = ({ consertado, pillPreso = false, modeloAtrasado = false }) =
   function novo() {
     if (endpoints) return monta();
     pendente = true;
+    chat.innerHTML = '';
     if (!${consertado}) semModelo();
   }
 </script>`;
@@ -542,17 +584,43 @@ const CASOS_CORRIDA = [
   {
     nome: 'cliente sem o conserto (0.7.27)',
     html: spaCorrida({ consertado: false }),
-    espera: { lanca: /antes de \/api\/endpoints responder: .*ficou sem modelo .*#625/ },
+    espera: {
+      lanca: /antes de \/api\/endpoints responder: .*ficou sem modelo .*#625/,
+      piso: VERSAO_COM_CONSERTO_625,
+    },
   },
   {
     nome: 'caixa de texto com o pill sem modelo',
     html: spaCorrida({ consertado: true, pillPreso: true }),
-    espera: { lanca: /pill segue em 'Select a model' \(#625\)/ },
+    espera: { lanca: /pill segue em 'Select a model' \(#625\)/, piso: VERSAO_COM_CONSERTO_625 },
   },
   {
     nome: 'modelo chega depois da caixa de texto (0.7.28)',
     html: spaCorrida({ consertado: true, modeloAtrasado: true }),
-    espera: { lanca: /montou com o pill em 'Select a model' antes do modelo chegar \(#625\)/ },
+    espera: {
+      lanca: /montou com o pill em 'Select a model' antes do modelo chegar \(#625\)/,
+      piso: VERSAO_COM_CONSERTO_625_PILL,
+    },
+  },
+  {
+    nome: 'composer antigo oculto sem modelo não contamina',
+    html: spaCorrida({ consertado: true, antigoOculto: true }),
+    espera: { ok: true },
+  },
+  {
+    nome: 'pill sem modelo só antes do clique não conta',
+    html: spaCorrida({ consertado: true, semModeloAntesDoClique: true }),
+    espera: { ok: true },
+  },
+  {
+    nome: 'recarga apaga o observador',
+    html: spaCorrida({ consertado: true, recarrega: true }),
+    espera: { inconclusiva: /observador do pill sumiu/ },
+  },
+  {
+    nome: 'leitura final do observador rejeita',
+    html: spaCorrida({ consertado: true, leituraFalha: true }),
+    espera: { inconclusiva: /leitura final do observador do pill falhou/ },
   },
   {
     nome: 'endpoints responderam antes do clique',
@@ -589,6 +657,10 @@ async function provasCorrida(browser) {
       } catch (e) {
         const msg = e.message.split('\n')[0];
         c('lança (a passagem acusa)', Boolean(caso.espera.lanca?.test(msg)), `mensagem: ${msg}`);
+        if (caso.espera.piso) {
+          const piso = pisoDoDefeito625(e);
+          c(`piso ${caso.espera.piso}`, piso === caso.espera.piso, `piso: ${piso}`);
+        }
         continue;
       }
       if (caso.espera.lanca) {
@@ -625,20 +697,23 @@ async function provasCorrida(browser) {
   );
 }
 
-/** Quando a corrida do #625 reprova o alvo, e quando só avisa. */
+/** Quando a corrida do #625 reprova o alvo, e quando só avisa: [versão, reprova a caixa de
+ *  texto ausente ou o pill preso, reprova a janela transitória do pill]. */
 const VERSOES_CORRIDA = [
-  ['', false],
-  ['lixo', false],
-  ['0.7.27', false],
-  ['v0.7.27', false],
-  ['0.6.99', false],
-  ['0.7.28', false],
-  ['0.7.29', true],
-  ['v0.7.29', true],
-  ['0.7.29-rc.1', true],
-  ['0.7.30', true],
-  ['0.8.0', true],
-  ['1.0.0', true],
+  ['', false, false],
+  ['lixo', false, false],
+  ['0.7.27', false, false],
+  ['v0.7.27', false, false],
+  ['0.6.99', false, false],
+  ['0.7.28', true, false],
+  ['v0.7.28', true, false],
+  ['0.7.28-rc.1', true, false],
+  ['0.7.29', true, true],
+  ['v0.7.29', true, true],
+  ['0.7.29-rc.1', true, true],
+  ['0.7.30', true, true],
+  ['0.8.0', true, true],
+  ['1.0.0', true, true],
 ];
 
 /** A SPA falsa dos sentinelas: composer que só habilita o envio com texto, a
@@ -881,13 +956,21 @@ async function provasSentinelas(browser) {
   }
 
   console.log('\n[versão do alvo e a corrida do #625]');
-  for (const [versao, reprova] of VERSOES_CORRIDA) {
-    checa(
-      `versão '${versao}'`,
-      reprova ? 'reprova' : 'só avisa',
-      corridaReprova(versao) === reprova,
-      `corridaReprova = ${corridaReprova(versao)}`,
-    );
+  const duro = new Error('pill preso');
+  const transitorio = Object.assign(new Error('janela'), { code: PILL_TRANSITORIO_625 });
+  for (const [versao, reprovaDuro, reprovaTransitorio] of VERSOES_CORRIDA) {
+    for (const [tipo, erro, reprova] of [
+      ['caixa de texto/pill preso', duro, reprovaDuro],
+      ['janela transitória', transitorio, reprovaTransitorio],
+    ]) {
+      const r = corridaReprova(versao, pisoDoDefeito625(erro));
+      checa(
+        `versão '${versao}', ${tipo}`,
+        reprova ? 'reprova' : 'só avisa',
+        r === reprova,
+        `corridaReprova = ${r}`,
+      );
+    }
   }
 
   console.log('\n[marcador não-ASCII é recusado]');
@@ -925,7 +1008,7 @@ async function provasSentinelas(browser) {
     return;
   }
   console.log(
-    `browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos de navegador, ${TURNOS.length} de turno, 8 de leitura, 3 de marcador, ${CASOS_CORRIDA.length + 1} de corrida, ${VERSOES_CORRIDA.length} de versão, sentinelas pela página).`,
+    `browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos de navegador, ${TURNOS.length} de turno, 8 de leitura, 3 de marcador, ${CASOS_CORRIDA.length + 1} de corrida, ${VERSOES_CORRIDA.length * 2} de versão, sentinelas pela página).`,
   );
 })().catch((e) => {
   console.error(`browser-smoke.selftest: erro de execução — ${e.message}`);

@@ -84,7 +84,7 @@ const {
   atrasarEndpoints,
   conferirNovoChatNaCorrida,
   corridaReprova,
-  VERSAO_COM_CONSERTO_625,
+  pisoDoDefeito625,
   conferirUploadComoTexto,
   caminhoDe,
   capturarAuth,
@@ -506,6 +506,8 @@ function entrarComCredencial(page, opcoes = {}) {
  * Reprova só com SMOKE_VERSAO_ALVO conhecida e >= a versão do conserto; abaixo
  * dela, ou sem versão, o defeito vira aviso — a frota passa dias em versões
  * anteriores e o gate delas não pode ficar vermelho por um defeito conhecido.
+ * Dois pisos (pisoDoDefeito625): caixa de texto ausente ou pill preso reprova
+ * desde a 0.7.28; a janela transitória que só o observador vê, desde a 0.7.29.
  * SMOKE_CORRIDA=0 desliga a passagem.
  */
 async function passagemCorridaNovoChat(browser) {
@@ -538,11 +540,12 @@ async function passagemCorridaNovoChat(browser) {
       r = await conferirNovoChatNaCorrida(page, estado, { timeoutMs: TIMEOUT_MS });
     } catch (e) {
       const motivo = e.message.split('\n')[0];
-      if (corridaReprova(VERSAO_ALVO)) {
+      const piso = pisoDoDefeito625(e);
+      if (corridaReprova(VERSAO_ALVO, piso)) {
         erros.push(`passagem corrida-novo-chat (${VERSAO_ALVO}): ${motivo}`);
       } else {
         avisos.push(
-          `corrida-novo-chat: defeito conhecido #625, corrigido na ${VERSAO_COM_CONSERTO_625} ` +
+          `corrida-novo-chat: defeito conhecido #625, corrigido na ${piso} ` +
             `(alvo ${VERSAO_ALVO || 'em versão desconhecida'}) — ${motivo}`,
         );
         await screenshot(page, 'corrida-aviso');
@@ -550,10 +553,7 @@ async function passagemCorridaNovoChat(browser) {
       return;
     }
     if (r.inconclusiva) {
-      avisos.push(
-        `passagem corrida-novo-chat INCONCLUSIVA — ${r.inconclusiva}; o atraso de ` +
-          `${ATRASO_ENDPOINTS_MS}ms não cobriu o login`,
-      );
+      avisos.push(`passagem corrida-novo-chat INCONCLUSIVA — ${r.inconclusiva}`);
       return;
     }
     corridaConferida = true;

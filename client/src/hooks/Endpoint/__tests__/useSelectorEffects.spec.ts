@@ -60,6 +60,23 @@ describe('useSelectorEffects', () => {
     });
   });
 
+  /** A tenant without a default spec drafts the new chat with an endpoint and no model. An
+   * endpoint alone is not a selection: the pill would still read 'Select a model', so the
+   * conversation's model shows in the same render too. */
+  it('treats an endpoint without a model or spec as no selection', () => {
+    const endpointOnly = { endpoint: EModelEndpoint.openAI, model: '', modelSpec: '' };
+    const { result, rerender } = setup(endpointOnly, null);
+    expect(result.current.shown).toEqual(endpointOnly);
+
+    rerender({ convo: luna });
+
+    expect(result.current.shown).toEqual({
+      endpoint: EModelEndpoint.openAI,
+      model: 'gpt-6-luna',
+      modelSpec: 'gpt-6-luna',
+    });
+  });
+
   it('still debounces a change from one selection to another', () => {
     const selected = {
       endpoint: EModelEndpoint.openAI,
