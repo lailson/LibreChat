@@ -110,6 +110,7 @@ import {
 } from './files/runtime';
 import { applyCustomHandoffPromptKeyCompatibility } from '~/agents/handoffPromptKeyCompatibility';
 import { stripIntentFromToolRegistry, stripIntentFromToolDefinitions } from '~/agents/intent';
+import { withTransientRetry, createTransientRetryHandler } from '~/agents/failures/transient';
 import { resolveConfigHeaders, resolveModelHeaders, mergeHeaders } from '~/utils/headers';
 import { extractDefaultParams, resolveReasoningParams } from '~/endpoints/openai/llm';
 import { getLLMConfig as getAnthropicLLMConfig } from '~/endpoints/anthropic/llm';
@@ -127,6 +128,7 @@ import { getOpenAIConfig } from '~/endpoints/openai/config';
 import { createStepBudgetHook } from '~/agents/stepBudget';
 import { buildHITLRunWiring } from '~/agents/hitl/runtime';
 import { buildLangfuseConfig } from '~/langfuse/config';
+import { getSafeErrorMetadata } from '~/utils/errors';
 import { applyTestRunHook } from '~/agents/testHook';
 import { isUserProvided } from '~/utils/common';
 import { finalizeGoogleTools } from './google';
@@ -2321,6 +2323,17 @@ export async function createRun({
   /** Admin kill switch for the ask tool — see {@link isAskUserQuestionAdminDisabled}. */
   const askToolAdminDisabled = isAskUserQuestionAdminDisabled(appConfig);
 
+  /** One handler per run (this `createRun`): its single extra attempt is shared by every agent and fallback. */
+  const transientRetryHandler =
+    appConfig?.endpoints?.agents?.retryTransientProviderErrors === true
+      ? createTransientRetryHandler({
+          onRetry: (error) =>
+            logger.warn(
+              `[provider-retry] status=${getSafeErrorMetadata(error).status ?? 'none'} reason=credit_check_timeout`,
+            ),
+        })
+      : undefined;
+
   const buildAgentInput = (agent: RunAgent, opts: { isSubagent?: boolean } = {}): AgentInputs => {
     const isSubagent = opts.isSubagent === true;
     if (runFilesActive) {
@@ -2391,17 +2404,20 @@ export async function createRun({
       modelParameters ?? {},
       'streamUsage',
     );
-    const llmConfig = withModelCallbacks(
-      Object.assign(
-        {
-          provider,
-          streaming,
-          streamUsage,
-        },
-        modelParameters,
-      ) as t.RunLLMConfig,
-      modelCallbacks,
-    );
+    const llmConfig = withTransientRetry(
+      withModelCallbacks(
+        Object.assign(
+          {
+            provider,
+            streaming,
+            streamUsage,
+          },
+          modelParameters,
+        ) as t.RunLLMConfig,
+        modelCallbacks,
+      ),
+      transientRetryHandler,
+    ) as t.RunLLMConfig;
 
     const joinInstructionMap = (map?: Record<string, unknown>) =>
       Object.values(map ?? {})
