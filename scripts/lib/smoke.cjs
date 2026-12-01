@@ -227,8 +227,50 @@ async function esperarComposer(page, timeoutMs, onde) {
 /** O rótulo do pill sem modelo, nas duas línguas do fork (`com_ui_select_model`). */
 const PILL_SEM_MODELO = /^(Select a model|Selecionar um modelo)$/;
 
-/** Primeira versão com o conserto do #625 no cliente. */
+/** Primeira versão com o conserto do #625 no cliente (#363): o novo chat da corrida monta a
+ *  caixa de texto com modelo. Abaixo dela, caixa de texto ausente ou pill preso é defeito
+ *  conhecido. */
 const VERSAO_COM_CONSERTO_625 = '0.7.28';
+
+/** Primeira versão em que o modelo chega no mesmo render da caixa de texto (#377). Até a
+ *  0.7.28, a caixa de texto aparecia com o pill em 'Select a model' por 150-400 ms. */
+const VERSAO_COM_CONSERTO_625_PILL = '0.7.29';
+
+/** O código do erro da janela transitória: o pill sem modelo com a caixa de texto na tela, e o
+ *  modelo chega depois — visto pelo observador ou pela leitura do pill. */
+const PILL_TRANSITORIO_625 = 'PILL_TRANSITORIO_625';
+
+/**
+ * Os códigos da inconclusiva da corrida (`{ inconclusiva, codigo }`). Nenhum é defeito do #625:
+ * dizem por que a corrida não foi medida. Os endpoints antes do clique são os únicos ambientais
+ * (a ordem é certa e a corrida não foi exercitada); durante o clique, a ordem entre o evento do
+ * clique e a resposta não é decidível do lado do Node.
+ */
+const INCONCLUSIVA_625 = Object.freeze({
+  ENDPOINTS_ANTES_DO_CLIQUE: 'ENDPOINTS_ANTES_DO_CLIQUE',
+  ENDPOINTS_DURANTE_O_CLIQUE: 'ENDPOINTS_DURANTE_O_CLIQUE',
+  LEITURA_DO_PILL: 'LEITURA_DO_PILL',
+  OBSERVADOR: 'OBSERVADOR',
+});
+
+/** O erro que `conferirPillDoNovoChat` lança quando a espera do pill rejeita por outra coisa que
+ *  não o prazo (página fechada, contexto destruído): não diz nada sobre o pill. */
+const PILL_ILEGIVEL_625 = 'PILL_ILEGIVEL_625';
+
+/** Quanto a leitura do pill espera o modelo antes de chamá-lo de preso. A janela da 0.7.28 dura
+ *  150-400 ms; bem acima dela, o que segue sem modelo é o pill preso do #363, não a janela. */
+const PILL_PRESO_MS = 3000;
+
+/**
+ * O piso de versão abaixo do qual o defeito lançado por `conferirNovoChatNaCorrida` só avisa.
+ * A janela transitória do pill tem piso próprio (0.7.29); qualquer outro erro — caixa de texto
+ * que não monta, pill preso, endpoints sem resposta — segue reprovando a partir da 0.7.28.
+ */
+function pisoDoDefeito625(erro) {
+  return erro?.code === PILL_TRANSITORIO_625
+    ? VERSAO_COM_CONSERTO_625_PILL
+    : VERSAO_COM_CONSERTO_625;
+}
 
 /** 'v0.7.28', '0.7.28' ou '0.7.28-rc.1' → [0, 7, 28]; qualquer outra coisa → null. */
 function partesDaVersao(versao) {
@@ -286,20 +328,205 @@ async function atrasarEndpoints(page, atrasoMs) {
   return estado;
 }
 
+/** O nome, em `window`, da sentinela do observador do pill. */
+const VIGIA = '__smokeVigia';
+
+/**
+ * Instala em `window.__smokeVigia` o observador do pill do novo chat. Ler o pill uma vez, logo
+ * depois de o composer aparecer, só pegava a janela de 150-400 ms com 'Select a model' quando a
+ * leitura caía dentro dela: o gate da 0.7.28 reprovou 2 de 4 vezes, sempre com o modelo já na
+ * tela no screenshot. O observador vê toda mutação do DOM.
+ *
+ * Só conta o que vem depois do clique em novo chat (`armado`, no clique em fase de captura) e o
+ * composer do novo chat: uma caixa de texto VISÍVEL que não existia no clique, com um pill
+ * visível sem modelo. Composer antigo ou oculto não contamina o veredito. A sentinela é a prova
+ * de que o observador seguiu vivo até a leitura final: recarga ou navegação a apagam.
+ */
+async function vigiarPillSemModelo(page) {
+  await page.evaluate(
+    ({ nome, seletorPill, semModelo }) => {
+      const padrao = new RegExp(semModelo);
+      const vigia = { armado: false, viuComposer: false, semModelo: null, antigos: new Set() };
+      window[nome] = vigia;
+      const visivel = (el) =>
+        el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+      const confere = () => {
+        if (!vigia.armado || vigia.semModelo) {
+          return;
+        }
+        const novos = [...document.querySelectorAll('#prompt-textarea')].filter(
+          (el) => !vigia.antigos.has(el) && visivel(el),
+        );
+        if (novos.length === 0) {
+          return;
+        }
+        vigia.viuComposer = true;
+        for (const pill of document.querySelectorAll(seletorPill)) {
+          const rotulo = (pill.textContent ?? '').trim();
+          if (visivel(pill) && padrao.test(rotulo)) {
+            vigia.semModelo = rotulo;
+            return;
+          }
+        }
+      };
+      document.addEventListener(
+        'click',
+        (ev) => {
+          if (vigia.armado || !ev.target?.closest?.('[data-testid="new-chat-button"]')) {
+            return;
+          }
+          vigia.antigos = new Set(document.querySelectorAll('#prompt-textarea'));
+          vigia.armado = true;
+        },
+        true,
+      );
+      vigia.confere = confere;
+      new MutationObserver(confere).observe(document, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['class', 'style', 'hidden'],
+      });
+    },
+    { nome: VIGIA, seletorPill: PILL_MODELO, semModelo: PILL_SEM_MODELO.source },
+  );
+}
+
+/**
+ * O veredito do observador: `{ semModelo }` com o rótulo visto, `{ ok: true }` sem defeito, ou
+ * `{ inconclusiva }` quando não dá para saber — a leitura rejeitou (página fechada, contexto
+ * destruído), a sentinela sumiu (recarga, navegação), nunca viu o clique ou nunca viu a caixa
+ * de texto do novo chat visível. Nunca "sem defeito" por falta do que observar. A leitura confere
+ * o DOM uma última vez antes, para não depender de a última mutação ter disparado o observador.
+ */
+async function lerVigia(page) {
+  let lido;
+  try {
+    lido = await page.evaluate((nome) => {
+      const v = window[nome];
+      v?.confere?.();
+      return v ? { armado: v.armado, viuComposer: v.viuComposer, semModelo: v.semModelo } : null;
+    }, VIGIA);
+  } catch (e) {
+    return {
+      inconclusiva: `a leitura final do observador do pill falhou (${String(e?.message ?? e).split('\n')[0]})`,
+      codigo: INCONCLUSIVA_625.OBSERVADOR,
+    };
+  }
+  if (!lido) {
+    return {
+      inconclusiva: 'o observador do pill sumiu antes da leitura final (recarga ou navegação)',
+      codigo: INCONCLUSIVA_625.OBSERVADOR,
+    };
+  }
+  if (!lido.armado) {
+    return {
+      inconclusiva: 'o observador do pill não viu o clique em novo chat',
+      codigo: INCONCLUSIVA_625.OBSERVADOR,
+    };
+  }
+  if (lido.semModelo) {
+    return { semModelo: lido.semModelo };
+  }
+  if (!lido.viuComposer) {
+    return {
+      inconclusiva: 'o observador do pill não viu a caixa de texto do novo chat visível',
+      codigo: INCONCLUSIVA_625.OBSERVADOR,
+    };
+  }
+  return { ok: true };
+}
+
+/** A janela transitória do #625: a caixa de texto na tela com o pill em `rotulo`, e o modelo
+ *  chegou depois. Piso próprio (`pisoDoDefeito625`). */
+function erroPillTransitorio(onde, rotulo) {
+  const erro = new Error(
+    `${onde}: a caixa de texto montou com o pill em '${rotulo}' antes do modelo chegar (#625)`,
+  );
+  erro.code = PILL_TRANSITORIO_625;
+  return erro;
+}
+
+/**
+ * A leitura do pill logo depois de a caixa de texto aparecer. Sem modelo, espera até `presoMs`
+ * por um pill visível com modelo antes de decidir: chegou → é a janela transitória (lança com
+ * `PILL_TRANSITORIO_625`); não chegou → o pill está preso (lança sem código, piso 0.7.28). Uma
+ * leitura só confundia as duas quando caía dentro da janela de 150-400 ms. A espera que rejeita
+ * por outra coisa que não o prazo (página fechada) lança com `PILL_ILEGIVEL_625`: não é defeito.
+ */
+async function conferirPillDoNovoChat(page, onde, presoMs = PILL_PRESO_MS) {
+  const pill = page.locator(PILL_MODELO);
+  if (!(await pill.isVisible().catch(() => false))) {
+    return;
+  }
+  const rotulo = ((await pill.textContent().catch(() => '')) ?? '').trim();
+  if (!PILL_SEM_MODELO.test(rotulo)) {
+    return;
+  }
+  const chegou = await page
+    .waitForFunction(
+      ({ seletor, semModelo }) => {
+        const padrao = new RegExp(semModelo);
+        const visiveis = [...document.querySelectorAll(seletor)].filter(
+          (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden',
+        );
+        return (
+          visiveis.length > 0 && visiveis.every((el) => !padrao.test((el.textContent ?? '').trim()))
+        );
+      },
+      { seletor: PILL_MODELO, semModelo: PILL_SEM_MODELO.source },
+      { timeout: presoMs },
+    )
+    .then(
+      () => true,
+      (e) => {
+        if (e?.name === 'TimeoutError') {
+          return false;
+        }
+        const ilegivel = new Error(
+          `a leitura do pill falhou (${String(e?.message ?? e).split('\n')[0]})`,
+        );
+        ilegivel.code = PILL_ILEGIVEL_625;
+        throw ilegivel;
+      },
+    );
+  if (chegou) {
+    throw erroPillTransitorio(onde, rotulo);
+  }
+  throw new Error(
+    `${onde}: a caixa de texto montou, mas o pill segue em '${rotulo}' após ${presoMs / 1000}s (#625)`,
+  );
+}
+
 /**
  * O "novo chat" clicado antes de /api/endpoints responder (#625) tem de virar
  * uma conversa com modelo e caixa de texto quando os endpoints chegam. Lança
- * com o motivo quando não vira; `{ inconclusiva }` quando os endpoints
- * responderam antes do clique, e a corrida não foi exercitada.
+ * com o motivo quando não vira — a janela transitória do pill com
+ * `code: PILL_TRANSITORIO_625`, que tem piso próprio (`pisoDoDefeito625`);
+ * `{ inconclusiva, codigo }` quando não dá para saber (`INCONCLUSIVA_625`).
+ * `ambiental: true` marca só a dos endpoints que responderam antes de o clique
+ * ser disparado: a corrida certamente não foi exercitada.
+ *
+ * A resposta que chega enquanto o `page.click` não volta pode ter vindo antes ou
+ * depois do evento do clique na página: a ordem é indecidível, e isso é
+ * inconclusiva, não ambiental. Mas a conferência roda de todo jeito, e um
+ * defeito visto — caixa de texto ausente, pill preso, janela vista pela leitura
+ * ou pelo observador — tem precedência sobre qualquer inconclusiva.
  */
 async function conferirNovoChatNaCorrida(page, estado, { timeoutMs }) {
+  const semAtraso = `; o atraso de /api/endpoints não cobriu o login`;
+  await vigiarPillSemModelo(page);
+  // Sem await entre a leitura e o disparo: a resposta não tem como cair entre os dois.
   if (estado.respondeu) {
-    return { inconclusiva: '/api/endpoints respondeu antes do clique em novo chat' };
+    return {
+      inconclusiva: `/api/endpoints respondeu antes do clique em novo chat${semAtraso}`,
+      codigo: INCONCLUSIVA_625.ENDPOINTS_ANTES_DO_CLIQUE,
+      ambiental: true,
+    };
   }
   await page.click('[data-testid="new-chat-button"]', { timeout: timeoutMs });
-  if (estado.respondeu) {
-    return { inconclusiva: '/api/endpoints respondeu junto com o clique em novo chat' };
-  }
+  const duranteOClique = estado.respondeu;
   let prazo;
   const venceu = new Promise((resolve) => {
     prazo = setTimeout(() => resolve('venceu'), timeoutMs);
@@ -311,12 +538,32 @@ async function conferirNovoChatNaCorrida(page, estado, { timeoutMs }) {
   }
   const onde = 'o novo chat clicado antes de /api/endpoints responder';
   await esperarComposer(page, timeoutMs, onde);
-  const pill = page.locator(PILL_MODELO);
-  if (await pill.isVisible().catch(() => false)) {
-    const rotulo = ((await pill.textContent().catch(() => '')) ?? '').trim();
-    if (PILL_SEM_MODELO.test(rotulo)) {
-      throw new Error(`${onde}: a caixa de texto montou, mas o pill segue em '${rotulo}' (#625)`);
+  let ilegivel;
+  try {
+    await conferirPillDoNovoChat(page, onde);
+  } catch (e) {
+    if (e?.code !== PILL_ILEGIVEL_625) {
+      throw e;
     }
+    ilegivel = e;
+  }
+  const vigia = await lerVigia(page);
+  if (vigia.semModelo) {
+    throw erroPillTransitorio(onde, vigia.semModelo);
+  }
+  if (ilegivel) {
+    return { inconclusiva: ilegivel.message, codigo: INCONCLUSIVA_625.LEITURA_DO_PILL };
+  }
+  if (duranteOClique) {
+    return {
+      inconclusiva:
+        `/api/endpoints respondeu durante o clique em novo chat, sem ordem decidível entre ` +
+        `os dois${semAtraso}`,
+      codigo: INCONCLUSIVA_625.ENDPOINTS_DURANTE_O_CLIQUE,
+    };
+  }
+  if (vigia.inconclusiva) {
+    return vigia;
   }
   return { ok: true };
 }
@@ -1235,7 +1482,12 @@ module.exports = {
   atrasarEndpoints,
   conferirNovoChatNaCorrida,
   corridaReprova,
+  pisoDoDefeito625,
   VERSAO_COM_CONSERTO_625,
+  VERSAO_COM_CONSERTO_625_PILL,
+  PILL_TRANSITORIO_625,
+  PILL_ILEGIVEL_625,
+  INCONCLUSIVA_625,
   conferirUploadComoTexto,
   lerCorpoDoUpload,
   textoDaMensagem,

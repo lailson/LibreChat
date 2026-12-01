@@ -29,7 +29,9 @@
 
 const fs = require('fs');
 const os = require('os');
+const http = require('http');
 const path = require('path');
+const { spawn } = require('child_process');
 const {
   carregaChromium,
   achaExecutavel,
@@ -38,6 +40,10 @@ const {
   atrasarEndpoints,
   conferirNovoChatNaCorrida,
   corridaReprova,
+  pisoDoDefeito625,
+  VERSAO_COM_CONSERTO_625,
+  VERSAO_COM_CONSERTO_625_PILL,
+  PILL_TRANSITORIO_625,
   conferirUploadComoTexto,
   vereditoDasMensagens,
   vereditoDaLeitura,
@@ -499,11 +505,36 @@ async function roda(browser, caso, arquivo) {
  * botão de novo chat. Clicado antes da resposta, o cliente SEM o conserto
  * deixa o pill em 'Select a model' e nenhuma caixa de texto, para sempre; o
  * consertado monta o chat com modelo quando os endpoints chegam. `pillPreso`
- * monta a caixa de texto mas deixa o pill sem modelo.
+ * monta a caixa de texto mas deixa o pill sem modelo; `modeloAtrasado` monta a
+ * caixa de texto sem modelo e põe o modelo logo em seguida (a 0.7.28).
+ * `antigoOculto` deixa um composer antigo, oculto e sem modelo na página;
+ * `semModeloAntesDoClique` mostra composer sem modelo só ANTES do clique;
+ * `recarrega` recarrega a página quando os endpoints chegam (some a sentinela);
+ * `leituraFalha` faz a leitura final do observador rejeitar. `janelaMs` é quanto
+ * o modelo do `modeloAtrasado` demora (0: só o observador vê; 300: a leitura
+ * única cai dentro da janela). `mantemComposer` deixa na tela, antes do clique,
+ * uma caixa de texto com modelo que o novo chat reaproveita: o observador nunca
+ * vê caixa de texto nova.
  */
-const spaCorrida = ({ consertado, pillPreso = false }) => `
+const spaCorrida = ({
+  consertado,
+  pillPreso = false,
+  modeloAtrasado = false,
+  antigoOculto = false,
+  semModeloAntesDoClique = false,
+  recarrega = false,
+  leituraFalha = false,
+  janelaMs = 0,
+  mantemComposer = false,
+}) => `
 <button data-testid="new-chat-button" onclick="novo()">novo chat</button>
 <div id="chat"></div>
+${
+  antigoOculto
+    ? '<div hidden><button data-testid="model-selector-button">Select a model</button>' +
+      '<textarea id="prompt-textarea"></textarea></div>'
+    : ''
+}
 <script>
   let endpoints = null;
   let pendente = false;
@@ -517,13 +548,44 @@ const spaCorrida = ({ consertado, pillPreso = false }) => `
   const semModelo = () => {
     chat.innerHTML = '<button data-testid="model-selector-button">Select a model</button>';
   };
+  if (sessionStorage.getItem('montar')) {
+    sessionStorage.removeItem('montar');
+    monta();
+  } else if (${mantemComposer}) {
+    monta();
+  } else if (${semModeloAntesDoClique}) {
+    chat.innerHTML =
+      '<button data-testid="model-selector-button">Select a model</button>' +
+      '<textarea id="prompt-textarea"></textarea>';
+  }
   fetch('/api/endpoints').then((r) => r.json()).then((d) => {
     endpoints = d;
-    if (pendente && ${consertado}) monta();
+    if (pendente && ${recarrega}) {
+      sessionStorage.setItem('montar', '1');
+      return location.reload();
+    }
+    if (pendente && ${consertado} && !${mantemComposer}) monta();
+    if (pendente && ${leituraFalha}) {
+      Object.defineProperty(window, '__smokeVigia', {
+        get() {
+          throw new Error('leitura quebrada');
+        },
+      });
+    }
+    if (pendente && ${modeloAtrasado}) {
+      // a 0.7.28: a caixa de texto monta sem modelo e ele chega numa tarefa seguinte
+      // (#625, segunda metade). A janela é curta demais para a leitura única do pill:
+      // só o observador a vê.
+      const pill = chat.querySelector('[data-testid="model-selector-button"]');
+      pill.textContent = 'Select a model';
+      setTimeout(() => (pill.textContent = 'Modelo padrão'), ${janelaMs});
+    }
   });
   function novo() {
     if (endpoints) return monta();
     pendente = true;
+    if (${mantemComposer}) return;
+    chat.innerHTML = '';
     if (!${consertado}) semModelo();
   }
 </script>`;
@@ -533,18 +595,72 @@ const CASOS_CORRIDA = [
   {
     nome: 'cliente sem o conserto (0.7.27)',
     html: spaCorrida({ consertado: false }),
-    espera: { lanca: /antes de \/api\/endpoints responder: .*ficou sem modelo .*#625/ },
+    espera: {
+      lanca: /antes de \/api\/endpoints responder: .*ficou sem modelo .*#625/,
+      piso: VERSAO_COM_CONSERTO_625,
+    },
   },
   {
     nome: 'caixa de texto com o pill sem modelo',
     html: spaCorrida({ consertado: true, pillPreso: true }),
-    espera: { lanca: /pill segue em 'Select a model' \(#625\)/ },
+    espera: {
+      lanca: /pill segue em 'Select a model' após 3s \(#625\)/,
+      piso: VERSAO_COM_CONSERTO_625,
+    },
+  },
+  {
+    nome: 'janela de 300 ms pega pela leitura única do pill (0.7.28)',
+    html: spaCorrida({ consertado: true, modeloAtrasado: true, janelaMs: 300 }),
+    espera: {
+      lanca: /montou com o pill em 'Select a model' antes do modelo chegar \(#625\)/,
+      piso: VERSAO_COM_CONSERTO_625_PILL,
+    },
+  },
+  {
+    nome: 'observador que nunca viu caixa de texto nova',
+    html: spaCorrida({ consertado: true, mantemComposer: true }),
+    espera: { inconclusiva: /não viu a caixa de texto do novo chat/ },
+  },
+  {
+    nome: 'modelo chega depois da caixa de texto (0.7.28)',
+    html: spaCorrida({ consertado: true, modeloAtrasado: true }),
+    espera: {
+      lanca: /montou com o pill em 'Select a model' antes do modelo chegar \(#625\)/,
+      piso: VERSAO_COM_CONSERTO_625_PILL,
+    },
+  },
+  {
+    nome: 'composer antigo oculto sem modelo não contamina',
+    html: spaCorrida({ consertado: true, antigoOculto: true }),
+    espera: { ok: true },
+  },
+  {
+    nome: 'pill sem modelo só antes do clique não conta',
+    html: spaCorrida({ consertado: true, semModeloAntesDoClique: true }),
+    espera: { ok: true },
+  },
+  {
+    nome: 'recarga apaga o observador',
+    html: spaCorrida({ consertado: true, recarrega: true }),
+    espera: { inconclusiva: /observador do pill sumiu/ },
+  },
+  {
+    nome: 'leitura final do observador rejeita',
+    html: spaCorrida({ consertado: true, leituraFalha: true }),
+    espera: { inconclusiva: /leitura final do observador do pill falhou/ },
+  },
+  {
+    // #651: a página fechada nos 3 s da espera do pill não é defeito do #625.
+    nome: 'página fechada na espera do pill',
+    html: spaCorrida({ consertado: true, pillPreso: true }),
+    fechaEmMs: 1500,
+    espera: { inconclusiva: /a leitura do pill falhou/, codigo: 'LEITURA_DO_PILL' },
   },
   {
     nome: 'endpoints responderam antes do clique',
     html: spaCorrida({ consertado: false }),
     esperarEndpoints: true,
-    espera: { inconclusiva: /respondeu antes do clique/ },
+    espera: { inconclusiva: /respondeu antes do clique/, ambiental: true },
   },
 ];
 
@@ -569,18 +685,34 @@ async function provasCorrida(browser) {
       if (caso.esperarEndpoints) {
         await estado.chegou;
       }
+      if (caso.fechaEmMs) {
+        setTimeout(() => page.close().catch(() => {}), caso.fechaEmMs);
+      }
       let r;
       try {
         r = await conferirNovoChatNaCorrida(page, estado, { timeoutMs: TIMEOUT_MS });
       } catch (e) {
         const msg = e.message.split('\n')[0];
         c('lança (a passagem acusa)', Boolean(caso.espera.lanca?.test(msg)), `mensagem: ${msg}`);
+        if (caso.espera.piso) {
+          const piso = pisoDoDefeito625(e);
+          c(`piso ${caso.espera.piso}`, piso === caso.espera.piso, `piso: ${piso}`);
+        }
         continue;
       }
       if (caso.espera.lanca) {
         c('lança (a passagem acusa)', false, JSON.stringify(r));
       } else if (caso.espera.inconclusiva) {
         c('inconclusiva', caso.espera.inconclusiva.test(r.inconclusiva ?? ''), JSON.stringify(r));
+        const ambiental = Boolean(caso.espera.ambiental);
+        c(
+          ambiental ? 'ambiental (só avisa)' : 'do observador (a passagem decide)',
+          Boolean(r.ambiental) === ambiental,
+          JSON.stringify(r),
+        );
+        if (caso.espera.codigo) {
+          c(`código ${caso.espera.codigo}`, r.codigo === caso.espera.codigo, JSON.stringify(r));
+        }
       } else {
         c('passa', r.ok === true, JSON.stringify(r));
       }
@@ -611,19 +743,274 @@ async function provasCorrida(browser) {
   );
 }
 
-/** Quando a corrida do #625 reprova o alvo, e quando só avisa. */
+/**
+ * O app falso que o browser-smoke.cjs inteiro atravessa, servido em 127.0.0.1: tela pública,
+ * /login, shell logada com `nav-user`, /api/user e /api/convos, service worker que assume o
+ * controle e o novo chat da corrida. Quando os endpoints chegam depois do clique, a página
+ * pergunta a /api/recarga se recarrega (a sentinela do observador some): `recarga` é 'sempre',
+ * 'uma' (só na 1ª tentativa) ou 'nunca'. `navDepoisDosEndpoints` só mostra a shell logada com
+ * os endpoints já respondidos — a corrida não é exercitada (inconclusiva ambiental);
+ * `ambientalDepoisDaRecarga` faz o mesmo só depois da primeira recarga (a 2ª tentativa).
+ * `cliqueLentoMs` prende o clique em novo chat nesse tempo, com os endpoints pendentes: a
+ * resposta chega entre o evento do clique e a volta do `page.click` (o P1 da Astra).
+ * `janelaMs` monta a caixa de texto com o pill sem modelo e põe o modelo nesse tempo (a 0.7.28).
+ * `quebraLeitura` monta o pill preso e, 300 ms depois, faz a leitura do pill e a do observador
+ * rejeitarem — o erro que não é o prazo, como a página fechada durante a espera.
+ */
+function appFalso({
+  recarga = 'nunca',
+  navDepoisDosEndpoints = false,
+  ambientalDepoisDaRecarga = false,
+  cliqueLentoMs = 0,
+  janelaMs = null,
+  quebraLeitura = false,
+}) {
+  const LOGIN = `<div id="root"><form onsubmit="event.preventDefault(); location.href = '/c/new'">
+<input id="email" /><input id="password" type="password" /><button type="submit">entrar</button>
+</form></div>`;
+  const app = (navDepois) => `<div id="root"><nav id="nav"></nav><div id="chat"></div></div>
+<script>
+  navigator.serviceWorker?.register('/sw.js').catch(() => {});
+  if (location.pathname !== '/') {
+    fetch('/api/user');
+    fetch('/api/convos?pageSize=25');
+  }
+  const nav = document.getElementById('nav');
+  const chat = document.getElementById('chat');
+  const mostraNav = () => {
+    nav.innerHTML =
+      '<button data-testid="nav-user">Smoke</button>' +
+      '<button data-testid="new-chat-button" onclick="novo()">novo chat</button>';
+  };
+  const monta = (rotulo = 'Modelo padrão') => {
+    chat.innerHTML =
+      '<button data-testid="model-selector-button">' + rotulo + '</button>' +
+      '<textarea id="prompt-textarea"></textarea>';
+  };
+  const quebra = () => {
+    const falha = () => {
+      throw new Error('leitura quebrada');
+    };
+    window.getComputedStyle = falha;
+    Object.defineProperty(window, '__smokeVigia', { get: falha });
+  };
+  let endpoints = null;
+  let pendente = false;
+  if (!${navDepois}) mostraNav();
+  if (sessionStorage.getItem('montar')) {
+    sessionStorage.removeItem('montar');
+    monta();
+  }
+  fetch('/api/endpoints').then((r) => r.json()).then(async (d) => {
+    endpoints = d;
+    if (${navDepois}) mostraNav();
+    if (!pendente) return;
+    const { recarregar } = await (await fetch('/api/recarga')).json();
+    if (recarregar) {
+      sessionStorage.setItem('montar', '1');
+      return location.reload();
+    }
+    if (${quebraLeitura}) {
+      monta('Select a model');
+      return setTimeout(quebra, 300);
+    }
+    if (${janelaMs !== null}) {
+      monta('Select a model');
+      const pill = chat.querySelector('[data-testid="model-selector-button"]');
+      return setTimeout(() => (pill.textContent = 'Modelo padrão'), ${janelaMs});
+    }
+    monta();
+  });
+  function novo() {
+    if (endpoints) return monta();
+    pendente = true;
+    chat.innerHTML = '';
+    const fim = Date.now() + ${cliqueLentoMs};
+    while (Date.now() < fim) {}
+  }
+</script>`;
+  const SW = `self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));`;
+  let recargas = 0;
+  return http.createServer((req, res) => {
+    const caminho = new URL(req.url, 'http://x').pathname;
+    const envia = (tipo, corpo) => {
+      res.writeHead(200, { 'content-type': tipo });
+      res.end(corpo);
+    };
+    const comoJson = (o) => envia('application/json', JSON.stringify(o));
+    if (caminho === '/api/endpoints') return comoJson({ openAI: {} });
+    if (caminho === '/api/user') return comoJson({ id: 'u1', name: 'Smoke' });
+    if (caminho.startsWith('/api/convos')) return comoJson({ conversations: [] });
+    if (caminho === '/api/recarga') {
+      const vez = recargas++;
+      return comoJson({ recarregar: recarga === 'sempre' || (recarga === 'uma' && vez === 0) });
+    }
+    if (caminho === '/sw.js') return envia('text/javascript', SW);
+    const navDepois = navDepoisDosEndpoints || (ambientalDepoisDaRecarga && recargas > 0);
+    return envia('text/html; charset=utf-8', caminho === '/login' ? LOGIN : app(navDepois));
+  });
+}
+
+/** O browser-smoke.cjs como processo, contra o app falso; devolve código de saída e saídas. */
+async function rodaSmoke(app, envExtra) {
+  const servidor = appFalso(app);
+  await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => !k.startsWith('SMOKE_') || k === 'SMOKE_CHROMIUM'),
+  );
+  Object.assign(env, {
+    SMOKE_BASE_URL: `http://127.0.0.1:${servidor.address().port}`,
+    SMOKE_USER: 'smoke@prova.test',
+    SMOKE_PASS: 'prova',
+    SMOKE_TIMEOUT_MS: '8000',
+    SMOKE_ATRASO_ENDPOINTS_MS: '1500',
+    SMOKE_ANEXO: '0',
+    SMOKE_PAINEL_DUPLO: '0',
+    SMOKE_PILL_MODELO: '0',
+    ...envExtra,
+  });
+  try {
+    return await new Promise((resolve) => {
+      const filho = spawn(process.execPath, [path.join(__dirname, 'browser-smoke.cjs')], { env });
+      let stdout = '';
+      let stderr = '';
+      filho.stdout.on('data', (d) => (stdout += d));
+      filho.stderr.on('data', (d) => (stderr += d));
+      filho.on('close', (codigo) => resolve({ codigo, stdout, stderr }));
+    });
+  } finally {
+    servidor.close();
+  }
+}
+
+/** A inconclusiva da 2b e a saída do processo: o gate do deploy lê só o código de saída. */
+const CASOS_PROCESSO = [
+  {
+    nome: 'observador perdido nas duas tentativas, alvo 0.7.29: reprova',
+    app: { recarga: 'sempre' },
+    env: { SMOKE_VERSAO_ALVO: '0.7.29' },
+    codigo: 1,
+    stderr:
+      /SMOKE: passagem corrida-novo-chat \(0\.7\.29\): inconclusiva duas vezes.*observador do pill sumiu/,
+  },
+  {
+    nome: 'observador perdido só na 1ª tentativa, alvo 0.7.29: repete e passa',
+    app: { recarga: 'uma' },
+    env: { SMOKE_VERSAO_ALVO: '0.7.29' },
+    codigo: 0,
+    stderr: /INCONCLUSIVA na 1ª tentativa, repetindo/,
+    stdout: /ok \(.*corrida-novo-chat/,
+  },
+  {
+    nome: 'observador perdido, alvo 0.7.28: só avisa, sem repetir',
+    app: { recarga: 'sempre' },
+    env: { SMOKE_VERSAO_ALVO: '0.7.28' },
+    codigo: 0,
+    stderr: /SMOKE aviso: passagem corrida-novo-chat INCONCLUSIVA — o observador do pill sumiu/,
+    semStderr: /repetindo/,
+  },
+  {
+    // #651: sem repetir e reprovar, um runner lento deixava a 2b sem medir para sempre.
+    nome: 'endpoints antes do clique nas duas tentativas, alvo 0.7.29: repete e reprova',
+    app: { navDepoisDosEndpoints: true },
+    env: { SMOKE_VERSAO_ALVO: '0.7.29' },
+    codigo: 1,
+    stderr:
+      /INCONCLUSIVA na 1ª tentativa, repetindo — \/api\/endpoints respondeu antes do clique[\s\S]*SMOKE: passagem corrida-novo-chat \(0\.7\.29\): inconclusiva duas vezes.*respondeu antes do clique/,
+  },
+  {
+    nome: 'endpoints antes do clique, alvo 0.7.28: só avisa, sem repetir',
+    app: { navDepoisDosEndpoints: true },
+    env: { SMOKE_VERSAO_ALVO: '0.7.28' },
+    codigo: 0,
+    stderr:
+      /SMOKE aviso: passagem corrida-novo-chat INCONCLUSIVA — \/api\/endpoints respondeu antes do clique/,
+    semStderr: /repetindo|^SMOKE: /m,
+  },
+  {
+    // #651: a ambiental da 2ª tentativa não absolve a inconclusiva do observador na 1ª.
+    nome: 'observador perdido na 1ª e endpoints antes do clique na 2ª, alvo 0.7.29: reprova',
+    app: { recarga: 'uma', ambientalDepoisDaRecarga: true },
+    env: { SMOKE_VERSAO_ALVO: '0.7.29' },
+    codigo: 1,
+    stderr:
+      /repetindo — o observador do pill sumiu[\s\S]*SMOKE: passagem corrida-novo-chat \(0\.7\.29\): inconclusiva duas vezes.*respondeu antes do clique/,
+  },
+  {
+    // O P1 da Astra: a resposta chega entre o evento do clique e a volta do page.click, e a
+    // caixa de texto monta sem modelo. O achado do observador não vira "ambiental".
+    nome: 'endpoints respondem durante o clique e o pill abre a janela, alvo 0.7.29: reprova',
+    app: { cliqueLentoMs: 3000, janelaMs: 150 },
+    env: { SMOKE_VERSAO_ALVO: '0.7.29' },
+    codigo: 1,
+    stderr:
+      /SMOKE: passagem corrida-novo-chat \(0\.7\.29\): .*montou com o pill em 'Select a model' antes do modelo chegar \(#625\)/,
+    semStderr: /INCONCLUSIVA/,
+  },
+  {
+    // Sem achado, a ordem do clique e da resposta fica indecidível: inconclusiva, não ambiental.
+    nome: 'endpoints respondem durante o clique sem defeito, alvo 0.7.29: repete e reprova',
+    app: { cliqueLentoMs: 3000 },
+    env: { SMOKE_VERSAO_ALVO: '0.7.29' },
+    codigo: 1,
+    stderr:
+      /repetindo — \/api\/endpoints respondeu durante o clique[\s\S]*inconclusiva duas vezes.*respondeu durante o clique/,
+  },
+  {
+    // #651: o erro da espera do pill que não é o prazo não é defeito do #625.
+    nome: 'leitura do pill rejeita na espera, alvo 0.7.28: inconclusiva, só avisa',
+    app: { quebraLeitura: true },
+    env: { SMOKE_VERSAO_ALVO: '0.7.28' },
+    codigo: 0,
+    stderr: /SMOKE aviso: passagem corrida-novo-chat INCONCLUSIVA — a leitura do pill falhou/,
+    semStderr: /^SMOKE: /m,
+  },
+  {
+    nome: 'leitura do pill rejeita nas duas tentativas, alvo 0.7.29: reprova',
+    app: { quebraLeitura: true },
+    env: { SMOKE_VERSAO_ALVO: '0.7.29' },
+    codigo: 1,
+    stderr:
+      /SMOKE: passagem corrida-novo-chat \(0\.7\.29\): inconclusiva duas vezes.*a leitura do pill falhou/,
+  },
+];
+
+async function provasProcesso() {
+  const resultados = await Promise.all(CASOS_PROCESSO.map((caso) => rodaSmoke(caso.app, caso.env)));
+  CASOS_PROCESSO.forEach((caso, i) => {
+    const { codigo, stdout, stderr } = resultados[i];
+    console.log(`\n[processo: ${caso.nome}]`);
+    const c = (rotulo, ok) =>
+      checa(`processo: ${caso.nome}`, rotulo, ok, `exit ${codigo}; stderr: ${stderr.trim()}`);
+    c(`sai ${caso.codigo}`, codigo === caso.codigo);
+    c('stderr esperado', caso.stderr.test(stderr));
+    if (caso.stdout) {
+      c('stdout esperado', caso.stdout.test(stdout));
+    }
+    if (caso.semStderr) {
+      c(`stderr sem ${caso.semStderr}`, !caso.semStderr.test(stderr));
+    }
+  });
+}
+
+/** Quando a corrida do #625 reprova o alvo, e quando só avisa: [versão, reprova a caixa de
+ *  texto ausente ou o pill preso, reprova a janela transitória do pill]. */
 const VERSOES_CORRIDA = [
-  ['', false],
-  ['lixo', false],
-  ['0.7.27', false],
-  ['v0.7.27', false],
-  ['0.6.99', false],
-  ['0.7.28', true],
-  ['v0.7.28', true],
-  ['0.7.28-rc.1', true],
-  ['0.7.30', true],
-  ['0.8.0', true],
-  ['1.0.0', true],
+  ['', false, false],
+  ['lixo', false, false],
+  ['0.7.27', false, false],
+  ['v0.7.27', false, false],
+  ['0.6.99', false, false],
+  ['0.7.28', true, false],
+  ['v0.7.28', true, false],
+  ['0.7.28-rc.1', true, false],
+  ['0.7.29', true, true],
+  ['v0.7.29', true, true],
+  ['0.7.29-rc.1', true, true],
+  ['0.7.30', true, true],
+  ['0.8.0', true, true],
+  ['1.0.0', true, true],
 ];
 
 /** A SPA falsa dos sentinelas: composer que só habilita o envio com texto, a
@@ -866,13 +1253,21 @@ async function provasSentinelas(browser) {
   }
 
   console.log('\n[versão do alvo e a corrida do #625]');
-  for (const [versao, reprova] of VERSOES_CORRIDA) {
-    checa(
-      `versão '${versao}'`,
-      reprova ? 'reprova' : 'só avisa',
-      corridaReprova(versao) === reprova,
-      `corridaReprova = ${corridaReprova(versao)}`,
-    );
+  const duro = new Error('pill preso');
+  const transitorio = Object.assign(new Error('janela'), { code: PILL_TRANSITORIO_625 });
+  for (const [versao, reprovaDuro, reprovaTransitorio] of VERSOES_CORRIDA) {
+    for (const [tipo, erro, reprova] of [
+      ['caixa de texto/pill preso', duro, reprovaDuro],
+      ['janela transitória', transitorio, reprovaTransitorio],
+    ]) {
+      const r = corridaReprova(versao, pisoDoDefeito625(erro));
+      checa(
+        `versão '${versao}', ${tipo}`,
+        reprova ? 'reprova' : 'só avisa',
+        r === reprova,
+        `corridaReprova = ${r}`,
+      );
+    }
   }
 
   console.log('\n[marcador não-ASCII é recusado]');
@@ -892,6 +1287,7 @@ async function provasSentinelas(browser) {
       await roda(browser, caso, arquivo);
     }
     await provasCorrida(browser);
+    await provasProcesso();
     await provasSentinelas(browser);
   } finally {
     await browser.close();
@@ -910,7 +1306,7 @@ async function provasSentinelas(browser) {
     return;
   }
   console.log(
-    `browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos de navegador, ${TURNOS.length} de turno, 8 de leitura, 3 de marcador, ${CASOS_CORRIDA.length + 1} de corrida, ${VERSOES_CORRIDA.length} de versão, sentinelas pela página).`,
+    `browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos de navegador, ${TURNOS.length} de turno, 8 de leitura, 3 de marcador, ${CASOS_CORRIDA.length + 1} de corrida, ${CASOS_PROCESSO.length} de processo, ${VERSOES_CORRIDA.length * 2} de versão, sentinelas pela página).`,
   );
 })().catch((e) => {
   console.error(`browser-smoke.selftest: erro de execução — ${e.message}`);

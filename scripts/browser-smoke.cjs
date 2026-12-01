@@ -84,7 +84,8 @@ const {
   atrasarEndpoints,
   conferirNovoChatNaCorrida,
   corridaReprova,
-  VERSAO_COM_CONSERTO_625,
+  pisoDoDefeito625,
+  VERSAO_COM_CONSERTO_625_PILL,
   conferirUploadComoTexto,
   caminhoDe,
   capturarAuth,
@@ -506,7 +507,12 @@ function entrarComCredencial(page, opcoes = {}) {
  * Reprova só com SMOKE_VERSAO_ALVO conhecida e >= a versão do conserto; abaixo
  * dela, ou sem versão, o defeito vira aviso — a frota passa dias em versões
  * anteriores e o gate delas não pode ficar vermelho por um defeito conhecido.
- * SMOKE_CORRIDA=0 desliga a passagem.
+ * Dois pisos (pisoDoDefeito625): caixa de texto ausente ou pill preso reprova
+ * desde a 0.7.28; a janela transitória do pill, desde a 0.7.29. Também desde a
+ * 0.7.29, qualquer inconclusiva — observador ilegível, leitura do pill que
+ * rejeitou, endpoints que responderam antes ou durante o clique — repete a
+ * passagem uma vez e, de novo inconclusiva, reprova: a corrida não foi medida.
+ * Abaixo dela, a inconclusiva só avisa. SMOKE_CORRIDA=0 desliga a passagem.
  */
 async function passagemCorridaNovoChat(browser) {
   if (process.env.SMOKE_CORRIDA === '0') {
@@ -523,6 +529,37 @@ async function passagemCorridaNovoChat(browser) {
     );
     return;
   }
+  // Inconclusiva não é verde: a partir da versão em que a janela transitória reprova, qualquer
+  // uma — inclusive a ambiental, de um runner lento ou de um login acima do atraso — repete a
+  // passagem uma vez e, de novo inconclusiva (de qualquer tipo), reprova. Senão o gate aceitaria
+  // para sempre uma corrida não medida (#651).
+  const exigeVeredito = corridaReprova(VERSAO_ALVO, VERSAO_COM_CONSERTO_625_PILL);
+  const primeira = await tentativaCorrida(browser);
+  if (!primeira?.inconclusiva) {
+    return;
+  }
+  if (!exigeVeredito) {
+    avisos.push(`passagem corrida-novo-chat INCONCLUSIVA — ${primeira.inconclusiva}`);
+    return;
+  }
+  avisos.push(
+    `passagem corrida-novo-chat INCONCLUSIVA na 1ª tentativa, repetindo — ${primeira.inconclusiva}`,
+  );
+  const segunda = await tentativaCorrida(browser);
+  if (!segunda?.inconclusiva) {
+    return;
+  }
+  erros.push(
+    `passagem corrida-novo-chat (${VERSAO_ALVO}): inconclusiva duas vezes, a corrida não foi ` +
+      `medida — ${segunda.inconclusiva}`,
+  );
+}
+
+/**
+ * Uma tentativa da passagem 2b, em contexto próprio. Defeito e aviso vão direto para `erros` e
+ * `avisos`; a inconclusiva volta para `passagemCorridaNovoChat`, que decide se repete.
+ */
+async function tentativaCorrida(browser) {
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const page = await ctx.newPage();
   vigiaContexto(ctx, 'corrida');
@@ -531,32 +568,31 @@ async function passagemCorridaNovoChat(browser) {
     const estado = await atrasarEndpoints(page, ATRASO_ENDPOINTS_MS);
     if (!(await entrarComCredencial(page))) {
       erros.push(`o /login de ${URL_ALVO} levou a ${page.url()} — não digitei credencial ali`);
-      return;
+      return undefined;
     }
     let r;
     try {
       r = await conferirNovoChatNaCorrida(page, estado, { timeoutMs: TIMEOUT_MS });
     } catch (e) {
       const motivo = e.message.split('\n')[0];
-      if (corridaReprova(VERSAO_ALVO)) {
+      const piso = pisoDoDefeito625(e);
+      if (corridaReprova(VERSAO_ALVO, piso)) {
         erros.push(`passagem corrida-novo-chat (${VERSAO_ALVO}): ${motivo}`);
       } else {
         avisos.push(
-          `corrida-novo-chat: defeito conhecido #625, corrigido na ${VERSAO_COM_CONSERTO_625} ` +
+          `corrida-novo-chat: defeito conhecido #625, corrigido na ${piso} ` +
             `(alvo ${VERSAO_ALVO || 'em versão desconhecida'}) — ${motivo}`,
         );
         await screenshot(page, 'corrida-aviso');
       }
-      return;
+      return undefined;
     }
     if (r.inconclusiva) {
-      avisos.push(
-        `passagem corrida-novo-chat INCONCLUSIVA — ${r.inconclusiva}; o atraso de ` +
-          `${ATRASO_ENDPOINTS_MS}ms não cobriu o login`,
-      );
-      return;
+      await screenshot(page, 'corrida-inconclusiva');
+      return r;
     }
     corridaConferida = true;
+    return r;
   } finally {
     if (erros.length > errosAoEntrar) {
       await screenshot(page, 'corrida-falha');
