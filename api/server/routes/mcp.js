@@ -1273,6 +1273,9 @@ router.get(
   canAccessMCPServerResource({
     requiredPermission: PermissionBits.VIEW,
     resourceIdParam: 'serverName',
+    /** The handler resolves the tenant's effective config (YAML and DB) and answers 404 the same
+     *  way for a name of another tenant and a name that exists nowhere. */
+    bypassResolver: null,
   }),
   getMCPServerById,
 );

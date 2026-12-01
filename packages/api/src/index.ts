@@ -1,5 +1,6 @@
 export * from './app';
 export * from './acl/accessControlService';
+export * from './acl/bypass';
 export * from './acl/insightsPermissions';
 export * from './acl/joins';
 export * from './acl/middleware';

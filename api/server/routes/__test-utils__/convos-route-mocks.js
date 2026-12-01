@@ -166,6 +166,9 @@ module.exports = {
     waitForGenerationPersistence: jest.requireActual(
       '../../../../packages/api/src/stream/persistence.ts',
     ).waitForGenerationPersistence,
+    requireExistingConversation: jest.requireActual(
+      '../../../../packages/api/src/conversations/existing.ts',
+    ).requireExistingConversation,
     isStopConfirmed: jest.fn(
       (result) => result?.success === true || result?.failureReason === 'already_settled',
     ),

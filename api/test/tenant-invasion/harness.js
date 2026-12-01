@@ -103,6 +103,9 @@ async function startMcpServer() {
   };
 }
 
+/** The name of the MCP server the generated config defines in YAML only. */
+const YAML_MCP_SERVER = 'yaml-only-tools';
+
 const BROWSER_USER_AGENT =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 
@@ -115,7 +118,10 @@ async function createHarness() {
     process.env.CONFIG_PATH,
     `${fs.readFileSync(path.join(__dirname, 'config.yaml'), 'utf8')}` +
       `mcpSettings:\n  allowedDomains:\n    - '127.0.0.1'\n` +
-      `  allowedAddresses:\n    - '${mcp.address}'\n`,
+      `  allowedAddresses:\n    - '${mcp.address}'\n` +
+      // A server that exists only in librechat.yaml, never in the DB.
+      `mcpServers:\n  ${YAML_MCP_SERVER}:\n    type: streamable-http\n    url: '${mcp.url}'\n` +
+      `    startup: false\n`,
   );
   const mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri(), { monitorCommands: true });
@@ -677,6 +683,7 @@ async function createHarness() {
     watched,
     inTenant: (actor, fn) => tenantStorage.run({ tenantId: actor.tenantId }, fn),
     mcpUrl: mcp.url,
+    yamlMcpServer: YAML_MCP_SERVER,
     async close() {
       await mcp.close();
       fs.rmSync(configDir, { recursive: true, force: true });
