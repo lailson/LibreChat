@@ -433,15 +433,18 @@ jobs:
       # lockfile. O lockfile acende os dois filtros, então o setup roda nesse
       # push. Um escritor só, como o node_modules.
       #
-      # O binário mora no `_mongodb-binaries` do `_work` deste runner, o mesmo
-      # diretório que a restauração preenche e que os testes resolvem (task
-      # #655; a causa medida está no labschat-ci-setup e em
-      # scripts/mongod-binary.cjs). O cache viaja por `.ci-mongodb-binaries`,
-      # dentro do workspace: o `path` é o mesmo texto literal nos três passos
-      # (o actions/cache põe o texto na versão da entrada; um path expandido
-      # por runner daria um cache por runner) e não pode ter `..` (o
-      # @actions/glob recusa no save). O selftest do script cobra os três.
+      # O binário mora no `_mongodb-binaries` do `_work` de cada runner, o
+      # diretório que os testes resolvem (task #655; a causa medida está no
+      # labschat-ci-setup e em scripts/mongod-binary.cjs). O cache guarda a
+      # cópia confiável com que cada job confere esse binário, e viaja por
+      # `.ci-mongodb-binaries`, dentro do workspace: o `path` e a `key` são o
+      # mesmo texto literal no restore da action e no lookup e no save daqui
+      # (o actions/cache põe o texto do path na versão da entrada; um path
+      # expandido por runner daria um cache por runner), e o path não pode ter
+      # `..` (o @actions/glob recusa no save). O selftest do script cobra
+      # passos, ordem, path e key.
       - name: Per-runner MongoDB binary dir
+        id: mongod
         if: github.ref == 'refs/heads/main'
         run: node scripts/mongod-binary.cjs prepare
       - name: MongoDB binary cached for this lockfile?
@@ -450,23 +453,22 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .ci-mongodb-binaries
-          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ steps.mongod.outputs.archive }}
           lookup-only: true
-      # Baixa para o diretório do runner (o getPath() puro se contentaria com
-      # uma cópia em ~/.cache) se ele ainda não tem o binário, confere que a
-      # biblioteca resolve exatamente esse arquivo e copia para o trânsito do
-      # save. Se o runner já tem o binário, não regrava.
+      # O que sobe é um download novo, conferido contra o `.md5` que o
+      # fastdl.mongodb.org publica ao lado do arquivo, e nunca o binário que já
+      # estava no runner: um job de PR pode ter deixado outro arquivo ali. O
+      # binário do runner é conferido contra esse download e só é trocado
+      # (por rename) se diferir.
       - name: Preload MongoDB binary (cache miss)
         if: github.ref == 'refs/heads/main' && steps.mongo-bin.outputs.cache-hit != 'true'
-        run: |
-          node scripts/mongod-binary.cjs ensure
-          node scripts/mongod-binary.cjs stage
+        run: node scripts/mongod-binary.cjs ensure --keep-stage
       - name: Save MongoDB binary
         if: github.ref == 'refs/heads/main' && steps.mongo-bin.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: .ci-mongodb-binaries
-          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ steps.mongod.outputs.archive }}
       - name: Upload package dists
         uses: actions/upload-artifact@v7
         with:
@@ -580,8 +582,9 @@ jobs:
         run: node scripts/check-image-gate-jobs.cjs
       # O mongod de cada runner (task #655): prova que um binário aberto para
       # escrita por outro processo dá ETXTBSY, que o layout antigo (HOME
-      # compartilhado) cai nisso e o do labschat-ci-setup não, e que os três
-      # passos de cache do mongod usam o mesmo path literal. Sem rede.
+      # compartilhado) cai nisso e o do labschat-ci-setup não, a conferência
+      # contra a cópia confiável, e a ligação: passos, ordem, path e key do
+      # cache na action e no setup. Sem rede.
       - name: Prova do mongod por runner
         if: ${{ !cancelled() }}
         run: node --test scripts/mongod-binary.selftest.cjs

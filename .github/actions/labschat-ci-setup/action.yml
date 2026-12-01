@@ -60,28 +60,29 @@ runs:
     # six `spawn ETXTBSY` failures of that day came within 0.2 s of a sibling
     # job's mongod restore on another aws-ci runner; runners on other machines
     # had none. Now the binary lives in this runner's `_work`
-    # (scripts/mongod-binary.cjs), a binary there that runs is never touched,
-    # and MONGOMS_DOWNLOAD_DIR (exported by `prepare` for every later step) is
-    # where the suites resolve it.
+    # (scripts/mongod-binary.cjs) and MONGOMS_DOWNLOAD_DIR, exported by
+    # `prepare` for every later step, is where the suites resolve it.
     - name: Per-runner MongoDB binary dir
       id: mongod
       if: inputs.cache-mongo == 'true'
       shell: bash
       run: node scripts/mongod-binary.cjs prepare
-    # Restore-only (authored by main, like node_modules) so a PR branch can't
-    # poison the cached executable; skipped when the runner already has it.
-    # It lands in this workspace (STAGE_PATH, a literal the selftest checks)
-    # and `ensure` moves it into place with rename(2), so no executable is
-    # ever rewritten in place.
+    # The trusted copy, every job: restore-only, authored by main from a
+    # download whose archive matched fastdl's `.md5`, so a PR branch can't
+    # poison it. It lands in this workspace (STAGE_PATH), never over the binary
+    # the suites run. Keyed by archive too: two Ubuntu releases give different
+    # binaries under one file name.
     - name: Restore MongoDB binary
-      if: inputs.cache-mongo == 'true' && steps.mongod.outputs.present != 'true'
+      if: inputs.cache-mongo == 'true'
       uses: actions/cache/restore@v5
       with:
         path: .ci-mongodb-binaries
-        key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-    # On a miss it downloads (~10 s, once per runner and mongod version, MD5
-    # checked) and installs the same way. Either way it fails the job unless
-    # mongodb-memory-server resolves the per-runner file, never ~/.cache.
+        key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ steps.mongod.outputs.archive }}
+    # The per-runner binary is compared (sha256) with the trusted copy: equal
+    # stays untouched, different (a file a PR job left there included) is
+    # replaced with rename(2), never rewritten in place. On a cache miss the
+    # trusted copy is a fresh MD5-checked download (~10 s). Fails the job
+    # unless mongodb-memory-server resolves the per-runner file, never ~/.cache.
     - name: MongoDB binary resolved in the per-runner dir
       if: inputs.cache-mongo == 'true'
       shell: bash
