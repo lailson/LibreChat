@@ -294,7 +294,7 @@ export const FLEET_MODELS: FleetModel[] = [
   // 2.00%. Both sides are sourced now, and neither is the baseline for the
   // other — they are two sellers with two price lists.
   // The served id is the `~…-latest` alias. tx.ts still carries
-  // `deepseek/deepseek-v4-flash` at 0.091/0.182 (`served: false` in
+  // `deepseek/deepseek-v4-flash` at 0.09/0.18 (`served: false` in
   // provider-costs.yaml): drop the `~`, or pin without `-latest`, and
   // findMatchingPattern lands there — a different price, not a rounding. What
   // closes it is CI reading the inventory.
@@ -302,9 +302,9 @@ export const FLEET_MODELS: FleetModel[] = [
     model: '~deepseek/deepseek-v4-flash-latest',
     endpoint: 'OpenRouter',
     // Source and history in pricing/provider-costs.yaml.
-    prompt: 0.0434,
-    completion: 0.3,
-    cache: { write: 0.0434, read: 0.035 },
+    prompt: 0.0456,
+    completion: 0.27,
+    cache: { write: 0.0456, read: 0.035 },
   },
   // Z.AI's price, the origin provider. The 0.966/3.036 this entry carried
   // until 2026-09-10 was glm-5.1's; the 0.28/0.88 after it was a catalogue

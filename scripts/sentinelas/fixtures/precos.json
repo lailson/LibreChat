@@ -1,5 +1,5 @@
 {
-  "sha256": "a47ecc554116d1473598478326c5246190876598f50bc7f16279bb1ed895ccc4",
+  "sha256": "70cc34d282684934c26928225d0ac01ec5c55516fa45142bee211a5d9ac8aa76",
   "tokenValues": {
     "8k": {
       "prompt": 30,
@@ -858,12 +858,12 @@
       "completion": 1.91052
     },
     "deepseek/deepseek-v4-flash": {
-      "prompt": 0.091,
-      "completion": 0.182
+      "prompt": 0.09,
+      "completion": 0.18
     },
     "~deepseek/deepseek-v4-flash-latest": {
-      "prompt": 0.0434,
-      "completion": 0.3
+      "prompt": 0.0456,
+      "completion": 0.27
     },
     "deepseek/deepseek-v4-pro": {
       "prompt": 0.95526,

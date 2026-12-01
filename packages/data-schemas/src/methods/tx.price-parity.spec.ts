@@ -283,9 +283,9 @@ describe('fork price parity with 0.8.4', () => {
     // o read volta a 0,079605, o que o inventário cobra do or-auto (D22).
     'deepseek/deepseek-v4-pro': { write: 0.95526, read: 0.079605 },
     'openrouter/auto': { write: 0.95526, read: 0.079605 },
-    'deepseek/deepseek-v4-flash': { write: 0.091, read: 0.0182 },
+    'deepseek/deepseek-v4-flash': { write: 0.09, read: 0.018 },
     // Fonte e histórico em pricing/provider-costs.yaml.
-    '~deepseek/deepseek-v4-flash-latest': { write: 0.0434, read: 0.035 },
+    '~deepseek/deepseek-v4-flash-latest': { write: 0.0456, read: 0.035 },
   };
 
   // 2026-10-20, decisão do dono (labschat#144): OpenRouter cobra o preço do
@@ -349,13 +349,13 @@ describe('fork price parity with 0.8.4', () => {
       porque: 'proxy de deepseek/deepseek-v4-pro, move junto',
     },
     'deepseek/deepseek-v4-flash': {
-      prompt: 0.091,
-      completion: 0.182,
-      porque: 'leitura de 2026-10-20 (GMICloud, topo do catálogo); served false',
+      prompt: 0.09,
+      completion: 0.18,
+      porque: 'DeepInfra fp8, leitura de 2026-12-01 (o GMICloud saiu da lista); served false',
     },
     '~deepseek/deepseek-v4-flash-latest': {
-      prompt: 0.0434,
-      completion: 0.3,
+      prompt: 0.0456,
+      completion: 0.27,
       porque: 'alias servido; fonte e histórico em pricing/provider-costs.yaml',
     },
   };
