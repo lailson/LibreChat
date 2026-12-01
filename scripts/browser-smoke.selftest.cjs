@@ -499,9 +499,10 @@ async function roda(browser, caso, arquivo) {
  * botão de novo chat. Clicado antes da resposta, o cliente SEM o conserto
  * deixa o pill em 'Select a model' e nenhuma caixa de texto, para sempre; o
  * consertado monta o chat com modelo quando os endpoints chegam. `pillPreso`
- * monta a caixa de texto mas deixa o pill sem modelo.
+ * monta a caixa de texto mas deixa o pill sem modelo; `modeloAtrasado` monta a
+ * caixa de texto sem modelo e põe o modelo logo em seguida (a 0.7.28).
  */
-const spaCorrida = ({ consertado, pillPreso = false }) => `
+const spaCorrida = ({ consertado, pillPreso = false, modeloAtrasado = false }) => `
 <button data-testid="new-chat-button" onclick="novo()">novo chat</button>
 <div id="chat"></div>
 <script>
@@ -520,6 +521,14 @@ const spaCorrida = ({ consertado, pillPreso = false }) => `
   fetch('/api/endpoints').then((r) => r.json()).then((d) => {
     endpoints = d;
     if (pendente && ${consertado}) monta();
+    if (pendente && ${modeloAtrasado}) {
+      // a 0.7.28: a caixa de texto monta sem modelo e ele chega numa tarefa seguinte
+      // (#625, segunda metade). A janela é curta demais para a leitura única do pill:
+      // só o observador a vê.
+      const pill = chat.querySelector('[data-testid="model-selector-button"]');
+      pill.textContent = 'Select a model';
+      setTimeout(() => (pill.textContent = 'Modelo padrão'), 0);
+    }
   });
   function novo() {
     if (endpoints) return monta();
@@ -539,6 +548,11 @@ const CASOS_CORRIDA = [
     nome: 'caixa de texto com o pill sem modelo',
     html: spaCorrida({ consertado: true, pillPreso: true }),
     espera: { lanca: /pill segue em 'Select a model' \(#625\)/ },
+  },
+  {
+    nome: 'modelo chega depois da caixa de texto (0.7.28)',
+    html: spaCorrida({ consertado: true, modeloAtrasado: true }),
+    espera: { lanca: /montou com o pill em 'Select a model' antes do modelo chegar \(#625\)/ },
   },
   {
     nome: 'endpoints responderam antes do clique',
@@ -618,9 +632,10 @@ const VERSOES_CORRIDA = [
   ['0.7.27', false],
   ['v0.7.27', false],
   ['0.6.99', false],
-  ['0.7.28', true],
-  ['v0.7.28', true],
-  ['0.7.28-rc.1', true],
+  ['0.7.28', false],
+  ['0.7.29', true],
+  ['v0.7.29', true],
+  ['0.7.29-rc.1', true],
   ['0.7.30', true],
   ['0.8.0', true],
   ['1.0.0', true],

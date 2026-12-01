@@ -227,8 +227,9 @@ async function esperarComposer(page, timeoutMs, onde) {
 /** O rótulo do pill sem modelo, nas duas línguas do fork (`com_ui_select_model`). */
 const PILL_SEM_MODELO = /^(Select a model|Selecionar um modelo)$/;
 
-/** Primeira versão com o conserto do #625 no cliente. */
-const VERSAO_COM_CONSERTO_625 = '0.7.28';
+/** Primeira versão com o conserto do #625 no cliente. A 0.7.28 trouxe a caixa de texto; a
+ *  0.7.29, o modelo junto com ela (antes, ~300 ms de 'Select a model' até /api/models). */
+const VERSAO_COM_CONSERTO_625 = '0.7.29';
 
 /** 'v0.7.28', '0.7.28' ou '0.7.28-rc.1' → [0, 7, 28]; qualquer outra coisa → null. */
 function partesDaVersao(versao) {
@@ -287,6 +288,37 @@ async function atrasarEndpoints(page, atrasoMs) {
 }
 
 /**
+ * Registra em `window.__smokePillSemModelo` o rótulo do pill se, em QUALQUER mutação do DOM, a
+ * caixa de texto estiver na tela com o pill sem modelo. Ler o pill uma vez, logo depois de o
+ * composer aparecer, só pegava esse estado quando a leitura caía na janela de ~300 ms entre
+ * /api/endpoints e /api/models: o gate da 0.7.28 reprovou 2 de 4 vezes, sempre com o modelo já
+ * na tela no screenshot. O observador torna a passagem determinística.
+ */
+async function vigiarPillSemModelo(page) {
+  await page.evaluate(
+    ({ seletorPill, semModelo }) => {
+      const padrao = new RegExp(semModelo);
+      const confere = () => {
+        if (window.__smokePillSemModelo || !document.querySelector('#prompt-textarea')) {
+          return;
+        }
+        const rotulo = (document.querySelector(seletorPill)?.textContent ?? '').trim();
+        if (padrao.test(rotulo)) {
+          window.__smokePillSemModelo = rotulo;
+        }
+      };
+      new MutationObserver(confere).observe(document, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+      confere();
+    },
+    { seletorPill: PILL_MODELO, semModelo: PILL_SEM_MODELO.source },
+  );
+}
+
+/**
  * O "novo chat" clicado antes de /api/endpoints responder (#625) tem de virar
  * uma conversa com modelo e caixa de texto quando os endpoints chegam. Lança
  * com o motivo quando não vira; `{ inconclusiva }` quando os endpoints
@@ -296,6 +328,7 @@ async function conferirNovoChatNaCorrida(page, estado, { timeoutMs }) {
   if (estado.respondeu) {
     return { inconclusiva: '/api/endpoints respondeu antes do clique em novo chat' };
   }
+  await vigiarPillSemModelo(page);
   await page.click('[data-testid="new-chat-button"]', { timeout: timeoutMs });
   if (estado.respondeu) {
     return { inconclusiva: '/api/endpoints respondeu junto com o clique em novo chat' };
@@ -317,6 +350,12 @@ async function conferirNovoChatNaCorrida(page, estado, { timeoutMs }) {
     if (PILL_SEM_MODELO.test(rotulo)) {
       throw new Error(`${onde}: a caixa de texto montou, mas o pill segue em '${rotulo}' (#625)`);
     }
+  }
+  const visto = await page.evaluate(() => window.__smokePillSemModelo ?? null).catch(() => null);
+  if (visto) {
+    throw new Error(
+      `${onde}: a caixa de texto montou com o pill em '${visto}' antes do modelo chegar (#625)`,
+    );
   }
   return { ok: true };
 }

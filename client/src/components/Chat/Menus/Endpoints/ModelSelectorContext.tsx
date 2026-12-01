@@ -157,7 +157,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
       modelSpec: spec || '',
     };
   });
-  useSelectorEffects({
+  const shownValues = useSelectorEffects({
     agentsMap,
     conversation: endpoint
       ? ({
@@ -169,6 +169,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
         } as any)
       : null,
     assistantsMap,
+    selectedValues,
     setSelectedValues,
   });
 
@@ -268,7 +269,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     () => ({
       searchValue,
       searchResults,
-      selectedValues,
+      selectedValues: shownValues,
       endpointSearchValues,
       agentsMap,
       modelSpecs,
@@ -287,7 +288,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     [
       searchValue,
       searchResults,
-      selectedValues,
+      shownValues,
       endpointSearchValues,
       agentsMap,
       modelSpecs,

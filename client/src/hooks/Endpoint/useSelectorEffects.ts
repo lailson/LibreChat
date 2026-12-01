@@ -9,19 +9,49 @@ import type * as t from 'librechat-data-provider';
 import type { SelectedValues } from '~/common';
 import useSetIndexOptions from '~/hooks/Conversations/useSetIndexOptions';
 
+const hasSelection = ({ endpoint, model, modelSpec }: SelectedValues) =>
+  Boolean(endpoint || model || modelSpec);
+
+/** The selector's values for a conversation, or `null` when it selects nothing yet. */
+function conversationSelection(conversation: t.TConversation | null): SelectedValues | null {
+  if (!conversation?.endpoint) {
+    return null;
+  }
+  const { endpoint, spec, model, agent_id, assistant_id } = conversation;
+  if (!assistant_id && !agent_id && !model && !spec) {
+    return null;
+  }
+  let selected = model || '';
+  if (isAgentsEndpoint(endpoint)) {
+    selected = agent_id ?? '';
+  } else if (isAssistantsEndpoint(endpoint)) {
+    selected = assistant_id || '';
+  }
+  return { endpoint, model: selected, modelSpec: spec || '' };
+}
+
+/**
+ * Keeps the selector's values in step with the conversation and returns the values to show.
+ * Changes from one selection to another reach `selectedValues` debounced. A selector with no
+ * selection of its own shows the conversation's during render: it mounts with a "New chat"
+ * draft one commit before the default spec lands, and any effect-driven sync left a commit
+ * with the composer on screen and the pill on 'Select a model' (#625).
+ */
 export default function useSelectorEffects({
   index = 0,
   agentsMap,
   conversation,
   assistantsMap,
+  selectedValues,
   setSelectedValues,
 }: {
   index?: number;
   agentsMap: t.TAgentsMap | undefined;
   assistantsMap: t.TAssistantsMap | undefined;
   conversation: t.TConversation | null;
+  selectedValues: SelectedValues;
   setSelectedValues: React.Dispatch<React.SetStateAction<SelectedValues>>;
-}) {
+}): SelectedValues {
   const { setOption } = useSetIndexOptions();
   const agents: t.Agent[] = useMemo(() => {
     return Object.values(agentsMap ?? {}) as t.Agent[];
@@ -87,48 +117,29 @@ export default function useSelectorEffects({
     [setSelectedValues],
   );
 
+  const conversationValues = useMemo(
+    () => conversationSelection(conversation),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the fields, not the object
+    [
+      conversation?.spec,
+      conversation?.model,
+      conversation?.endpoint,
+      conversation?.agent_id,
+      conversation?.assistant_id,
+    ],
+  );
+
   useEffect(() => {
-    if (!conversation?.endpoint) {
+    if (!conversationValues) {
       return;
     }
-    if (
-      conversation?.assistant_id ||
-      conversation?.agent_id ||
-      conversation?.model ||
-      conversation?.spec
-    ) {
-      if (isAgentsEndpoint(conversation?.endpoint)) {
-        debouncedSetSelectedValues({
-          endpoint: conversation.endpoint || '',
-          model: conversation.agent_id ?? '',
-          modelSpec: conversation.spec || '',
-        });
-        return;
-      } else if (isAssistantsEndpoint(conversation?.endpoint)) {
-        debouncedSetSelectedValues({
-          endpoint: conversation.endpoint || '',
-          model: conversation.assistant_id || '',
-          modelSpec: conversation.spec || '',
-        });
-        return;
-      }
-      debouncedSetSelectedValues({
-        endpoint: conversation.endpoint || '',
-        model: conversation.model || '',
-        modelSpec: conversation.spec || '',
-      });
-    }
+    debouncedSetSelectedValues(conversationValues);
     return () => {
       if (debounceTimeoutRef.current) {
         clearTimeout(debounceTimeoutRef.current);
       }
     };
-  }, [
-    conversation?.spec,
-    conversation?.model,
-    conversation?.endpoint,
-    conversation?.agent_id,
-    conversation?.assistant_id,
-    debouncedSetSelectedValues,
-  ]);
+  }, [conversationValues, debouncedSetSelectedValues]);
+
+  return hasSelection(selectedValues) || !conversationValues ? selectedValues : conversationValues;
 }
