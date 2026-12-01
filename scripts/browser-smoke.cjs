@@ -85,6 +85,7 @@ const {
   conferirNovoChatNaCorrida,
   corridaReprova,
   pisoDoDefeito625,
+  VERSAO_COM_CONSERTO_625_PILL,
   conferirUploadComoTexto,
   caminhoDe,
   capturarAuth,
@@ -507,7 +508,9 @@ function entrarComCredencial(page, opcoes = {}) {
  * dela, ou sem versão, o defeito vira aviso — a frota passa dias em versões
  * anteriores e o gate delas não pode ficar vermelho por um defeito conhecido.
  * Dois pisos (pisoDoDefeito625): caixa de texto ausente ou pill preso reprova
- * desde a 0.7.28; a janela transitória que só o observador vê, desde a 0.7.29.
+ * desde a 0.7.28; a janela transitória do pill, desde a 0.7.29. Também desde a
+ * 0.7.29, a inconclusiva do observador repete a passagem uma vez e, de novo
+ * inconclusiva, reprova; a de endpoints que responderam cedo só avisa.
  * SMOKE_CORRIDA=0 desliga a passagem.
  */
 async function passagemCorridaNovoChat(browser) {
@@ -525,6 +528,41 @@ async function passagemCorridaNovoChat(browser) {
     );
     return;
   }
+  // Inconclusiva do observador (sentinela sumida, leitura rejeitada, caixa de texto nunca vista)
+  // não é verde: a partir da versão em que a janela transitória reprova, ela repete a passagem
+  // uma vez e, de novo inconclusiva, reprova — senão o gate aceitaria uma corrida não medida.
+  // A ambiental (endpoints responderam antes da janela) segue aviso.
+  const exigeVeredito = corridaReprova(VERSAO_ALVO, VERSAO_COM_CONSERTO_625_PILL);
+  const primeira = await tentativaCorrida(browser);
+  if (!primeira?.inconclusiva) {
+    return;
+  }
+  if (primeira.ambiental || !exigeVeredito) {
+    avisos.push(`passagem corrida-novo-chat INCONCLUSIVA — ${primeira.inconclusiva}`);
+    return;
+  }
+  avisos.push(
+    `passagem corrida-novo-chat INCONCLUSIVA na 1ª tentativa, repetindo — ${primeira.inconclusiva}`,
+  );
+  const segunda = await tentativaCorrida(browser);
+  if (!segunda?.inconclusiva) {
+    return;
+  }
+  if (segunda.ambiental) {
+    avisos.push(`passagem corrida-novo-chat INCONCLUSIVA — ${segunda.inconclusiva}`);
+    return;
+  }
+  erros.push(
+    `passagem corrida-novo-chat (${VERSAO_ALVO}): inconclusiva duas vezes, a corrida não foi ` +
+      `medida — ${segunda.inconclusiva}`,
+  );
+}
+
+/**
+ * Uma tentativa da passagem 2b, em contexto próprio. Defeito e aviso vão direto para `erros` e
+ * `avisos`; a inconclusiva volta para `passagemCorridaNovoChat`, que decide se repete.
+ */
+async function tentativaCorrida(browser) {
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const page = await ctx.newPage();
   vigiaContexto(ctx, 'corrida');
@@ -533,7 +571,7 @@ async function passagemCorridaNovoChat(browser) {
     const estado = await atrasarEndpoints(page, ATRASO_ENDPOINTS_MS);
     if (!(await entrarComCredencial(page))) {
       erros.push(`o /login de ${URL_ALVO} levou a ${page.url()} — não digitei credencial ali`);
-      return;
+      return undefined;
     }
     let r;
     try {
@@ -550,13 +588,14 @@ async function passagemCorridaNovoChat(browser) {
         );
         await screenshot(page, 'corrida-aviso');
       }
-      return;
+      return undefined;
     }
     if (r.inconclusiva) {
-      avisos.push(`passagem corrida-novo-chat INCONCLUSIVA — ${r.inconclusiva}`);
-      return;
+      await screenshot(page, 'corrida-inconclusiva');
+      return r;
     }
     corridaConferida = true;
+    return r;
   } finally {
     if (erros.length > errosAoEntrar) {
       await screenshot(page, 'corrida-falha');

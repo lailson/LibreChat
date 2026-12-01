@@ -29,7 +29,9 @@
 
 const fs = require('fs');
 const os = require('os');
+const http = require('http');
 const path = require('path');
+const { spawn } = require('child_process');
 const {
   carregaChromium,
   achaExecutavel,
@@ -508,7 +510,11 @@ async function roda(browser, caso, arquivo) {
  * `antigoOculto` deixa um composer antigo, oculto e sem modelo na página;
  * `semModeloAntesDoClique` mostra composer sem modelo só ANTES do clique;
  * `recarrega` recarrega a página quando os endpoints chegam (some a sentinela);
- * `leituraFalha` faz a leitura final do observador rejeitar.
+ * `leituraFalha` faz a leitura final do observador rejeitar. `janelaMs` é quanto
+ * o modelo do `modeloAtrasado` demora (0: só o observador vê; 300: a leitura
+ * única cai dentro da janela). `mantemComposer` deixa na tela, antes do clique,
+ * uma caixa de texto com modelo que o novo chat reaproveita: o observador nunca
+ * vê caixa de texto nova.
  */
 const spaCorrida = ({
   consertado,
@@ -518,6 +524,8 @@ const spaCorrida = ({
   semModeloAntesDoClique = false,
   recarrega = false,
   leituraFalha = false,
+  janelaMs = 0,
+  mantemComposer = false,
 }) => `
 <button data-testid="new-chat-button" onclick="novo()">novo chat</button>
 <div id="chat"></div>
@@ -543,6 +551,8 @@ ${
   if (sessionStorage.getItem('montar')) {
     sessionStorage.removeItem('montar');
     monta();
+  } else if (${mantemComposer}) {
+    monta();
   } else if (${semModeloAntesDoClique}) {
     chat.innerHTML =
       '<button data-testid="model-selector-button">Select a model</button>' +
@@ -554,7 +564,7 @@ ${
       sessionStorage.setItem('montar', '1');
       return location.reload();
     }
-    if (pendente && ${consertado}) monta();
+    if (pendente && ${consertado} && !${mantemComposer}) monta();
     if (pendente && ${leituraFalha}) {
       Object.defineProperty(window, '__smokeVigia', {
         get() {
@@ -568,12 +578,13 @@ ${
       // só o observador a vê.
       const pill = chat.querySelector('[data-testid="model-selector-button"]');
       pill.textContent = 'Select a model';
-      setTimeout(() => (pill.textContent = 'Modelo padrão'), 0);
+      setTimeout(() => (pill.textContent = 'Modelo padrão'), ${janelaMs});
     }
   });
   function novo() {
     if (endpoints) return monta();
     pendente = true;
+    if (${mantemComposer}) return;
     chat.innerHTML = '';
     if (!${consertado}) semModelo();
   }
@@ -592,7 +603,23 @@ const CASOS_CORRIDA = [
   {
     nome: 'caixa de texto com o pill sem modelo',
     html: spaCorrida({ consertado: true, pillPreso: true }),
-    espera: { lanca: /pill segue em 'Select a model' \(#625\)/, piso: VERSAO_COM_CONSERTO_625 },
+    espera: {
+      lanca: /pill segue em 'Select a model' após 3s \(#625\)/,
+      piso: VERSAO_COM_CONSERTO_625,
+    },
+  },
+  {
+    nome: 'janela de 300 ms pega pela leitura única do pill (0.7.28)',
+    html: spaCorrida({ consertado: true, modeloAtrasado: true, janelaMs: 300 }),
+    espera: {
+      lanca: /montou com o pill em 'Select a model' antes do modelo chegar \(#625\)/,
+      piso: VERSAO_COM_CONSERTO_625_PILL,
+    },
+  },
+  {
+    nome: 'observador que nunca viu caixa de texto nova',
+    html: spaCorrida({ consertado: true, mantemComposer: true }),
+    espera: { inconclusiva: /não viu a caixa de texto do novo chat/ },
   },
   {
     nome: 'modelo chega depois da caixa de texto (0.7.28)',
@@ -626,7 +653,7 @@ const CASOS_CORRIDA = [
     nome: 'endpoints responderam antes do clique',
     html: spaCorrida({ consertado: false }),
     esperarEndpoints: true,
-    espera: { inconclusiva: /respondeu antes do clique/ },
+    espera: { inconclusiva: /respondeu antes do clique/, ambiental: true },
   },
 ];
 
@@ -667,6 +694,12 @@ async function provasCorrida(browser) {
         c('lança (a passagem acusa)', false, JSON.stringify(r));
       } else if (caso.espera.inconclusiva) {
         c('inconclusiva', caso.espera.inconclusiva.test(r.inconclusiva ?? ''), JSON.stringify(r));
+        const ambiental = Boolean(caso.espera.ambiental);
+        c(
+          ambiental ? 'ambiental (só avisa)' : 'do observador (a passagem decide)',
+          Boolean(r.ambiental) === ambiental,
+          JSON.stringify(r),
+        );
       } else {
         c('passa', r.ok === true, JSON.stringify(r));
       }
@@ -695,6 +728,170 @@ async function provasCorrida(browser) {
     !/composer não montou/.test(msg) && /closed/i.test(msg),
     `mensagem: ${msg}`,
   );
+}
+
+/**
+ * O app falso que o browser-smoke.cjs inteiro atravessa, servido em 127.0.0.1: tela pública,
+ * /login, shell logada com `nav-user`, /api/user e /api/convos, service worker que assume o
+ * controle e o novo chat da corrida. Quando os endpoints chegam depois do clique, a página
+ * pergunta a /api/recarga se recarrega (a sentinela do observador some): `recarga` é 'sempre',
+ * 'uma' (só na 1ª tentativa) ou 'nunca'. `navDepoisDosEndpoints` só mostra a shell logada com
+ * os endpoints já respondidos — a corrida não é exercitada (inconclusiva ambiental).
+ */
+function appFalso({ recarga = 'nunca', navDepoisDosEndpoints = false }) {
+  const LOGIN = `<div id="root"><form onsubmit="event.preventDefault(); location.href = '/c/new'">
+<input id="email" /><input id="password" type="password" /><button type="submit">entrar</button>
+</form></div>`;
+  const APP = `<div id="root"><nav id="nav"></nav><div id="chat"></div></div>
+<script>
+  navigator.serviceWorker?.register('/sw.js').catch(() => {});
+  if (location.pathname !== '/') {
+    fetch('/api/user');
+    fetch('/api/convos?pageSize=25');
+  }
+  const nav = document.getElementById('nav');
+  const chat = document.getElementById('chat');
+  const mostraNav = () => {
+    nav.innerHTML =
+      '<button data-testid="nav-user">Smoke</button>' +
+      '<button data-testid="new-chat-button" onclick="novo()">novo chat</button>';
+  };
+  const monta = () => {
+    chat.innerHTML =
+      '<button data-testid="model-selector-button">Modelo padrão</button>' +
+      '<textarea id="prompt-textarea"></textarea>';
+  };
+  let endpoints = null;
+  let pendente = false;
+  if (!${navDepoisDosEndpoints}) mostraNav();
+  if (sessionStorage.getItem('montar')) {
+    sessionStorage.removeItem('montar');
+    monta();
+  }
+  fetch('/api/endpoints').then((r) => r.json()).then(async (d) => {
+    endpoints = d;
+    if (${navDepoisDosEndpoints}) mostraNav();
+    if (!pendente) return;
+    const { recarregar } = await (await fetch('/api/recarga')).json();
+    if (recarregar) {
+      sessionStorage.setItem('montar', '1');
+      return location.reload();
+    }
+    monta();
+  });
+  function novo() {
+    if (endpoints) return monta();
+    pendente = true;
+    chat.innerHTML = '';
+  }
+</script>`;
+  const SW = `self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));`;
+  let recargas = 0;
+  return http.createServer((req, res) => {
+    const caminho = new URL(req.url, 'http://x').pathname;
+    const envia = (tipo, corpo) => {
+      res.writeHead(200, { 'content-type': tipo });
+      res.end(corpo);
+    };
+    const comoJson = (o) => envia('application/json', JSON.stringify(o));
+    if (caminho === '/api/endpoints') return comoJson({ openAI: {} });
+    if (caminho === '/api/user') return comoJson({ id: 'u1', name: 'Smoke' });
+    if (caminho.startsWith('/api/convos')) return comoJson({ conversations: [] });
+    if (caminho === '/api/recarga') {
+      const vez = recargas++;
+      return comoJson({ recarregar: recarga === 'sempre' || (recarga === 'uma' && vez === 0) });
+    }
+    if (caminho === '/sw.js') return envia('text/javascript', SW);
+    return envia('text/html; charset=utf-8', caminho === '/login' ? LOGIN : APP);
+  });
+}
+
+/** O browser-smoke.cjs como processo, contra o app falso; devolve código de saída e saídas. */
+async function rodaSmoke(app, envExtra) {
+  const servidor = appFalso(app);
+  await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => !k.startsWith('SMOKE_') || k === 'SMOKE_CHROMIUM'),
+  );
+  Object.assign(env, {
+    SMOKE_BASE_URL: `http://127.0.0.1:${servidor.address().port}`,
+    SMOKE_USER: 'smoke@prova.test',
+    SMOKE_PASS: 'prova',
+    SMOKE_TIMEOUT_MS: '8000',
+    SMOKE_ATRASO_ENDPOINTS_MS: '500',
+    SMOKE_ANEXO: '0',
+    SMOKE_PAINEL_DUPLO: '0',
+    SMOKE_PILL_MODELO: '0',
+    ...envExtra,
+  });
+  try {
+    return await new Promise((resolve) => {
+      const filho = spawn(process.execPath, [path.join(__dirname, 'browser-smoke.cjs')], { env });
+      let stdout = '';
+      let stderr = '';
+      filho.stdout.on('data', (d) => (stdout += d));
+      filho.stderr.on('data', (d) => (stderr += d));
+      filho.on('close', (codigo) => resolve({ codigo, stdout, stderr }));
+    });
+  } finally {
+    servidor.close();
+  }
+}
+
+/** A inconclusiva da 2b e a saída do processo: o gate do deploy lê só o código de saída. */
+const CASOS_PROCESSO = [
+  {
+    nome: 'observador perdido nas duas tentativas, alvo 0.7.29: reprova',
+    app: { recarga: 'sempre' },
+    env: { SMOKE_VERSAO_ALVO: '0.7.29' },
+    codigo: 1,
+    stderr:
+      /SMOKE: passagem corrida-novo-chat \(0\.7\.29\): inconclusiva duas vezes.*observador do pill sumiu/,
+  },
+  {
+    nome: 'observador perdido só na 1ª tentativa, alvo 0.7.29: repete e passa',
+    app: { recarga: 'uma' },
+    env: { SMOKE_VERSAO_ALVO: '0.7.29' },
+    codigo: 0,
+    stderr: /INCONCLUSIVA na 1ª tentativa, repetindo/,
+    stdout: /ok \(.*corrida-novo-chat/,
+  },
+  {
+    nome: 'observador perdido, alvo 0.7.28: só avisa, sem repetir',
+    app: { recarga: 'sempre' },
+    env: { SMOKE_VERSAO_ALVO: '0.7.28' },
+    codigo: 0,
+    stderr: /SMOKE aviso: passagem corrida-novo-chat INCONCLUSIVA — o observador do pill sumiu/,
+    semStderr: /repetindo/,
+  },
+  {
+    nome: 'endpoints antes do clique, alvo 0.7.29: ambiental, só avisa',
+    app: { navDepoisDosEndpoints: true },
+    env: { SMOKE_VERSAO_ALVO: '0.7.29' },
+    codigo: 0,
+    stderr:
+      /SMOKE aviso: passagem corrida-novo-chat INCONCLUSIVA — \/api\/endpoints respondeu antes do clique/,
+    semStderr: /repetindo/,
+  },
+];
+
+async function provasProcesso() {
+  const resultados = await Promise.all(CASOS_PROCESSO.map((caso) => rodaSmoke(caso.app, caso.env)));
+  CASOS_PROCESSO.forEach((caso, i) => {
+    const { codigo, stdout, stderr } = resultados[i];
+    console.log(`\n[processo: ${caso.nome}]`);
+    const c = (rotulo, ok) =>
+      checa(`processo: ${caso.nome}`, rotulo, ok, `exit ${codigo}; stderr: ${stderr.trim()}`);
+    c(`sai ${caso.codigo}`, codigo === caso.codigo);
+    c('stderr esperado', caso.stderr.test(stderr));
+    if (caso.stdout) {
+      c('stdout esperado', caso.stdout.test(stdout));
+    }
+    if (caso.semStderr) {
+      c(`stderr sem ${caso.semStderr}`, !caso.semStderr.test(stderr));
+    }
+  });
 }
 
 /** Quando a corrida do #625 reprova o alvo, e quando só avisa: [versão, reprova a caixa de
@@ -990,6 +1187,7 @@ async function provasSentinelas(browser) {
       await roda(browser, caso, arquivo);
     }
     await provasCorrida(browser);
+    await provasProcesso();
     await provasSentinelas(browser);
   } finally {
     await browser.close();
@@ -1008,7 +1206,7 @@ async function provasSentinelas(browser) {
     return;
   }
   console.log(
-    `browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos de navegador, ${TURNOS.length} de turno, 8 de leitura, 3 de marcador, ${CASOS_CORRIDA.length + 1} de corrida, ${VERSOES_CORRIDA.length * 2} de versão, sentinelas pela página).`,
+    `browser-smoke.selftest: todas as provas passaram (${CASOS.length} casos de navegador, ${TURNOS.length} de turno, 8 de leitura, 3 de marcador, ${CASOS_CORRIDA.length + 1} de corrida, ${CASOS_PROCESSO.length} de processo, ${VERSOES_CORRIDA.length * 2} de versão, sentinelas pela página).`,
   );
 })().catch((e) => {
   console.error(`browser-smoke.selftest: erro de execução — ${e.message}`);
