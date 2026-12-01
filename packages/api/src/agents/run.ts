@@ -120,6 +120,7 @@ import { getAzureCredentials, constructAzureURL } from '~/utils/azure';
 import { getBuiltInBaseURL } from '~/endpoints/openai/initialize';
 import { withContentPartsConfig } from '~/endpoints/openai/parts';
 import { getProviderConfig } from '~/endpoints/config/providers';
+import { withTransientRetry } from '~/agents/failures/transient';
 import { buildToolApprovalHooks } from '~/agents/hitl/hooks';
 import { getAgentCheckpointer } from '~/agents/checkpointer';
 import { getPluginHookSource } from '~/agents/hooks/source';
@@ -127,6 +128,7 @@ import { getOpenAIConfig } from '~/endpoints/openai/config';
 import { createStepBudgetHook } from '~/agents/stepBudget';
 import { buildHITLRunWiring } from '~/agents/hitl/runtime';
 import { buildLangfuseConfig } from '~/langfuse/config';
+import { getSafeErrorMetadata } from '~/utils/errors';
 import { applyTestRunHook } from '~/agents/testHook';
 import { isUserProvided } from '~/utils/common';
 import { finalizeGoogleTools } from './google';
@@ -2391,17 +2393,26 @@ export async function createRun({
       modelParameters ?? {},
       'streamUsage',
     );
-    const llmConfig = withModelCallbacks(
-      Object.assign(
-        {
-          provider,
-          streaming,
-          streamUsage,
-        },
-        modelParameters,
-      ) as t.RunLLMConfig,
-      modelCallbacks,
-    );
+    const llmConfig = withTransientRetry(
+      withModelCallbacks(
+        Object.assign(
+          {
+            provider,
+            streaming,
+            streamUsage,
+          },
+          modelParameters,
+        ) as t.RunLLMConfig,
+        modelCallbacks,
+      ),
+      appConfig?.endpoints?.agents?.retryTransientProviderErrors !== false,
+      {
+        onRetry: (error) =>
+          logger.warn(
+            `[provider-retry] endpoint=${JSON.stringify(String(provider))} status=${getSafeErrorMetadata(error).status ?? 'none'}`,
+          ),
+      },
+    ) as t.RunLLMConfig;
 
     const joinInstructionMap = (map?: Record<string, unknown>) =>
       Object.values(map ?? {})
