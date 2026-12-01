@@ -392,3 +392,100 @@ describe('terminal agent-run error logging', () => {
     });
   });
 });
+
+describe('terminal provider error warning', () => {
+  const startCall = (
+    observer: ReturnType<typeof createTerminalRunErrorObserver>,
+    runId: string,
+  ): void => {
+    observer.modelCallback.handleChatModelStart({}, [], runId, undefined, undefined, undefined, {
+      ls_provider: 'openrouter',
+      ls_model_name: 'anthropic/claude-sonnet',
+    });
+  };
+
+  it('warns with provider, endpoint, model, status and code, without user content', () => {
+    const logger = { error: jest.fn(), warn: jest.fn() };
+    const observer = createTerminalRunErrorObserver({
+      logger,
+      source: '[AgentClient]',
+      endpoint: 'OpenRouter',
+      protectionEnabled: true,
+    });
+    const providerError = Object.assign(new Error('rejected PRIVATE-PROMPT'), {
+      status: 402,
+      code: 'insufficient_credits',
+    });
+    startCall(observer, 'run-1');
+    observer.modelCallback.handleLLMError(providerError, 'run-1');
+
+    observer.log(new Error('graph failed', { cause: providerError }));
+
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      '[provider-error] [AgentClient] provider=openrouter endpoint=OpenRouter ' +
+        'model=anthropic/claude-sonnet status=402 code=insufficient_credits',
+      {
+        provider: 'openrouter',
+        endpoint: 'OpenRouter',
+        model: 'anthropic/claude-sonnet',
+        status: 402,
+        code: 'insufficient_credits',
+      },
+    );
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('PRIVATE-PROMPT');
+  });
+
+  it('adds the masked first line of the provider message when no content protection applies', () => {
+    const logger = { error: jest.fn(), warn: jest.fn() };
+    const observer = createTerminalRunErrorObserver({
+      logger,
+      source: '[AgentClient]',
+      protectionEnabled: false,
+    });
+    const providerError = Object.assign(
+      new Error(
+        'OpenRouter could not verify available credits for this request in time. Retry shortly.\nPRIVATE',
+      ),
+      { status: 408 },
+    );
+    startCall(observer, 'run-1');
+    observer.modelCallback.handleLLMError(providerError, 'run-1');
+
+    observer.log(providerError);
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('status=408 message="OpenRouter'),
+      {
+        provider: 'openrouter',
+        model: 'anthropic/claude-sonnet',
+        status: 408,
+        message:
+          'OpenRouter could not verify available credits for this request in time. Retry shortly.',
+      },
+    );
+  });
+
+  it('does not warn for a failure that never reached the model provider', () => {
+    const logger = { error: jest.fn(), warn: jest.fn() };
+    const observer = createTerminalRunErrorObserver({
+      logger,
+      source: '[AgentClient]',
+      protectionEnabled: false,
+    });
+
+    observer.log(new Error('checkpoint failed'));
+
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('keeps working with a logger that has no warn level', () => {
+    const logger = { error: jest.fn() };
+    const observer = createTerminalRunErrorObserver({ logger, source: '[AgentClient]' });
+    const providerError = Object.assign(new Error('failed'), { status: 500 });
+    observer.modelCallback.handleLLMError(providerError);
+
+    expect(() => observer.log(providerError)).not.toThrow();
+    expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+});

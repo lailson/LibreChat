@@ -638,6 +638,7 @@ const executeResponse = async (envelope, { req, res }) => {
     logger,
     responseMessageId: responseId,
     source: '[Responses API]',
+    endpoint: agent.provider,
     protectionEnabled: hasModelBoundContentProtection(
       appConfig?.filters,
       appConfig?.messageFilter?.pii,

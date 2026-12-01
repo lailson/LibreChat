@@ -3,15 +3,61 @@ const MAX_AGGREGATE_ENTRIES_INSPECTED = 32;
 
 type ObjectLike = object | ((...args: never[]) => unknown);
 
+const MAX_IDENTITY_CHARS = 128;
+/** Bounded single-line text: a provider or model name, never a payload. */
+const IDENTITY_TEXT = /^[\x21-\x7E][\x20-\x7E]*$/;
+
+/** Which provider and model a failed call went to, as LangChain reports it at call start. */
+export interface ModelIdentity {
+  readonly provider?: string;
+  readonly model?: string;
+}
+
 export interface ModelErrorTrackerCallback {
   readonly name: 'librechat-upstream-model-error-tracker';
   readonly awaitHandlers: true;
-  readonly handleLLMError: (error: unknown) => void;
+  readonly handleChatModelStart: (
+    llm: unknown,
+    messages: unknown,
+    runId?: string,
+    parentRunId?: string,
+    extraParams?: unknown,
+    tags?: unknown,
+    metadata?: Record<string, unknown>,
+  ) => void;
+  readonly handleLLMEnd: (output: unknown, runId?: string) => void;
+  readonly handleLLMError: (error: unknown, runId?: string) => void;
 }
 
 export interface ModelErrorTracker {
   readonly callback: ModelErrorTrackerCallback;
   readonly getUpstreamModelError: (error: unknown) => object | null;
+  readonly getModelIdentity: (error: object) => ModelIdentity | undefined;
+}
+
+function readIdentityText(value: unknown): string | undefined {
+  return typeof value === 'string' &&
+    value.length <= MAX_IDENTITY_CHARS &&
+    IDENTITY_TEXT.test(value)
+    ? value
+    : undefined;
+}
+
+function readModelIdentity(
+  metadata: Record<string, unknown> | undefined,
+): ModelIdentity | undefined {
+  if (metadata == null || typeof metadata !== 'object') {
+    return undefined;
+  }
+  const provider = readIdentityText(readProperty(metadata, 'ls_provider'));
+  const model = readIdentityText(readProperty(metadata, 'ls_model_name'));
+  if (provider == null && model == null) {
+    return undefined;
+  }
+  return {
+    ...(provider != null ? { provider } : {}),
+    ...(model != null ? { model } : {}),
+  };
 }
 
 function isObjectLike(value: unknown): value is ObjectLike {
@@ -41,13 +87,42 @@ function isArray(value: unknown): value is unknown[] {
  */
 export function createModelErrorTracker(): ModelErrorTracker {
   const modelErrors = new WeakSet<object>();
+  /** In-flight calls only: an entry leaves when its call ends or fails. */
+  const callsInFlight = new Map<string, ModelIdentity>();
+  const errorIdentities = new WeakMap<object, ModelIdentity>();
 
   const callback: ModelErrorTrackerCallback = Object.freeze({
     name: 'librechat-upstream-model-error-tracker',
     awaitHandlers: true,
-    handleLLMError(error: unknown) {
+    handleChatModelStart(
+      _llm: unknown,
+      _messages: unknown,
+      runId?: string,
+      _parentRunId?: string,
+      _extraParams?: unknown,
+      _tags?: unknown,
+      metadata?: Record<string, unknown>,
+    ) {
+      const identity = readModelIdentity(metadata);
+      if (typeof runId === 'string' && identity != null) {
+        callsInFlight.set(runId, identity);
+      }
+    },
+    handleLLMEnd(_output: unknown, runId?: string) {
+      if (typeof runId === 'string') {
+        callsInFlight.delete(runId);
+      }
+    },
+    handleLLMError(error: unknown, runId?: string) {
+      const identity = typeof runId === 'string' ? callsInFlight.get(runId) : undefined;
+      if (typeof runId === 'string') {
+        callsInFlight.delete(runId);
+      }
       if (isObjectLike(error)) {
         modelErrors.add(error);
+        if (identity != null) {
+          errorIdentities.set(error, identity);
+        }
       }
     },
   });
@@ -112,5 +187,7 @@ export function createModelErrorTracker(): ModelErrorTracker {
     return null;
   };
 
-  return Object.freeze({ callback, getUpstreamModelError });
+  const getModelIdentity = (error: object): ModelIdentity | undefined => errorIdentities.get(error);
+
+  return Object.freeze({ callback, getUpstreamModelError, getModelIdentity });
 }

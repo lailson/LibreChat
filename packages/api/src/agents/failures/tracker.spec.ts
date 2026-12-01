@@ -141,3 +141,54 @@ describe('createModelErrorTracker', () => {
     ).toBe(providerError);
   });
 });
+
+describe('createModelErrorTracker model identity', () => {
+  it('attributes a model error to the provider and model that started the call', () => {
+    const tracker = createModelErrorTracker();
+    const error = new Error('provider failed');
+
+    tracker.callback.handleChatModelStart({}, [], 'run-1', undefined, undefined, undefined, {
+      ls_provider: 'openrouter',
+      ls_model_name: 'anthropic/claude-sonnet',
+    });
+    tracker.callback.handleLLMError(error, 'run-1');
+
+    expect(tracker.getModelIdentity(error)).toEqual({
+      provider: 'openrouter',
+      model: 'anthropic/claude-sonnet',
+    });
+  });
+
+  it('returns no identity for an error whose call was never seen starting', () => {
+    const tracker = createModelErrorTracker();
+    const error = new Error('provider failed');
+    tracker.callback.handleLLMError(error, 'unknown-run');
+
+    expect(tracker.getModelIdentity(error)).toBeUndefined();
+  });
+
+  it('forgets a finished call', () => {
+    const tracker = createModelErrorTracker();
+    const error = new Error('provider failed');
+    tracker.callback.handleChatModelStart({}, [], 'run-1', undefined, undefined, undefined, {
+      ls_provider: 'openai',
+      ls_model_name: 'gpt-5',
+    });
+    tracker.callback.handleLLMEnd({}, 'run-1');
+    tracker.callback.handleLLMError(error, 'run-1');
+
+    expect(tracker.getModelIdentity(error)).toBeUndefined();
+  });
+
+  it('drops identity values that are not bounded single-line text', () => {
+    const tracker = createModelErrorTracker();
+    const error = new Error('provider failed');
+    tracker.callback.handleChatModelStart({}, [], 'run-1', undefined, undefined, undefined, {
+      ls_provider: 'openai\nPRIVATE',
+      ls_model_name: 'm'.repeat(500),
+    });
+    tracker.callback.handleLLMError(error, 'run-1');
+
+    expect(tracker.getModelIdentity(error)).toBeUndefined();
+  });
+});
