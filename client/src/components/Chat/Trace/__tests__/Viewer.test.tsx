@@ -14,6 +14,7 @@ import type {
 } from 'librechat-data-provider';
 import { keepNewestTracePage } from '~/data-provider/Traces/queries';
 import { AgentsMapContext } from '~/Providers/AgentsMapContext';
+import { formatCost } from '~/utils';
 import Viewer from '../Viewer';
 
 jest.mock('librechat-data-provider', () => {
@@ -329,25 +330,39 @@ describe('Trace Viewer', () => {
     expect(screen.getByText(/^com_ui_trace_selection /)).toBeInTheDocument();
   });
 
+  /** The record costs 0.02 USD. Expected text comes from the product's own
+   *  formatter: `formatCost` uses `Intl.NumberFormat(undefined, …)` on purpose,
+   *  so a machine with LANG=pt_BR.UTF-8 renders "US$ 0,02" and a literal
+   *  "$0.02" failed by where it ran, not by what it measures (task #638).
+   *  pt-BR separates the symbol with a NO-BREAK SPACE (U+00A0); Testing
+   *  Library collapses whitespace in the DOM text but not in the expected
+   *  string, so the expected text is normalized the same way. */
+  const shownCost = formatCost(0.02).replace(/\s+/g, ' ');
+  /** Same text as a pattern for accessible names, with whitespace loosened. */
+  const shownCostPattern = shownCost.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
+
   it('shows cost only when the deployment shows context cost', async () => {
     mockStartupConfig = { interface: { traceViewer: { enabled: true }, contextCost: true } };
     renderViewer();
 
+    /** The expected value comes from the product, so it must carry a number. */
+    expect(shownCost).toMatch(/0[.,]02/);
+    const costName = new RegExp(`com_ui_trace_summary_cost ${shownCostPattern}`);
     const modelCall = await recordRow('llm');
     const summary = screen.getByLabelText('com_ui_trace_summary');
     expect(within(summary).getByText('com_ui_trace_summary_cost').nextSibling).toHaveTextContent(
-      '$0.02',
+      shownCost,
     );
     /** The ledger carries it too: a column, each priced record, and its step and response. */
     const ledger = screen.getByTestId('trace-ledger');
     expect(within(ledger).getByText('com_ui_trace_summary_cost')).toBeInTheDocument();
-    expect(within(modelCall).getByText('$0.02')).toBeInTheDocument();
+    expect(within(modelCall).getByText(shownCost)).toBeInTheDocument();
     /** Rows name themselves, so a screen reader hears the cost only if the name carries it. */
-    expect(modelCall).toHaveAccessibleName(/com_ui_trace_summary_cost \$0\.02/);
-    expect(stepRow(1)).toHaveAccessibleName(/com_ui_trace_summary_cost \$0\.02/);
-    expect(within(stepRow(1)).getByText('$0.02')).toBeInTheDocument();
+    expect(modelCall).toHaveAccessibleName(costName);
+    expect(stepRow(1)).toHaveAccessibleName(costName);
+    expect(within(stepRow(1)).getByText(shownCost)).toBeInTheDocument();
     expect(
-      within(screen.getByRole('treeitem', { name: /^com_ui_trace_turn/ })).getByText('$0.02'),
+      within(screen.getByRole('treeitem', { name: /^com_ui_trace_turn/ })).getByText(shownCost),
     ).toBeInTheDocument();
   });
 
@@ -356,7 +371,7 @@ describe('Trace Viewer', () => {
 
     expect(await recordRow('llm')).not.toHaveAccessibleName(/com_ui_trace_summary_cost/);
     expect(screen.queryByText('com_ui_trace_summary_cost')).not.toBeInTheDocument();
-    expect(screen.queryByText('$0.02')).not.toBeInTheDocument();
+    expect(screen.queryByText(shownCost)).not.toBeInTheDocument();
   });
 
   it('explains a failure by its error code and recovers on retry', async () => {

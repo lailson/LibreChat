@@ -572,10 +572,18 @@ describe('TokenUsage Breakdown', () => {
       renderBreakdown({ view: cachedSubagent });
       await userEvent.click(toggle());
 
+      /** 900 cache reads + 100 cache writes. The expected text comes from
+       *  `formatTokens`, which follows the runtime locale on purpose: with
+       *  LANG=pt_BR.UTF-8 it reads "1 mil", and the literal "1K" failed by
+       *  where it ran, not by what it measures (task #638). pt-BR also puts a
+       *  NO-BREAK SPACE before "mil", which `toHaveTextContent` collapses in the
+       *  DOM text but not in the expected string, so it is normalized here. */
+      const subtotal = formatTokens(1000).replace(/\s+/g, ' ');
+      expect(subtotal).toMatch(/1/);
       const totals = within(screen.getByTestId('token-usage-totals'));
       expect(
         totals.getByText('com_ui_context_subagents_all').parentElement?.nextElementSibling,
-      ).toHaveTextContent('1K');
+      ).toHaveTextContent(subtotal);
     });
   });
 
