@@ -4488,6 +4488,7 @@ class AgentClient extends BaseClient {
       logger,
       responseMessageId: this.responseMessageId,
       source: '[api/server/controllers/agents/client.js #sendCompletion]',
+      endpoint: this.options.agent?.endpoint ?? this.options.endpoint,
       genericMessage: '[api/server/controllers/agents/client.js #sendCompletion] Unhandled error',
       protectionEnabled: hasModelBoundContentProtection(
         appConfig?.filters,
@@ -5380,6 +5381,7 @@ class AgentClient extends BaseClient {
       logger,
       responseMessageId: this.responseMessageId,
       source: '[api/server/controllers/agents/client.js #resumeCompletion]',
+      endpoint: this.options.agent?.endpoint ?? this.options.endpoint,
       genericMessage: '[api/server/controllers/agents/client.js #resumeCompletion] Unhandled error',
       protectionEnabled: hasModelBoundContentProtection(
         appConfig?.filters,

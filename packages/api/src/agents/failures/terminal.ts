@@ -1,6 +1,7 @@
 import { ErrorTypes } from 'librechat-data-provider';
 import type { SafeErrorMetadata } from '../../utils/errors';
 import type { ModelErrorTrackerCallback } from './tracker';
+import type { ProviderErrorWarning } from './report';
 import {
   resolveLangChainError,
   resolveAgentConfigurationError,
@@ -8,6 +9,7 @@ import {
   resolveModelStreamError,
   getProviderErrorMessage,
 } from '../errors';
+import { readEndpointLabel, getProviderErrorReport, formatProviderErrorFields } from './report';
 import { getSafeErrorMetadata, isOwnedAbortError } from '../../utils/errors';
 import { traceIdForMessage } from '../../langfuse/trace';
 import { createModelErrorTracker } from './tracker';
@@ -32,8 +34,12 @@ export interface UpstreamModelErrorMetadata extends SafeErrorMetadata {
   readonly traceId?: string;
 }
 
+/** Stable prefix the provider-failure warning is queried by (see docs/provider-errors.md). */
+export const PROVIDER_ERROR_LOG_PREFIX = '[provider-error]';
+
 export interface TerminalRunErrorLogger {
   error(message: string, metadata: SafeErrorMetadata | UpstreamModelErrorMetadata): void;
+  warn?(message: string, metadata: ProviderErrorWarning): void;
 }
 
 export interface TerminalRunErrorObserver {
@@ -80,6 +86,7 @@ export function createTerminalRunErrorObserver({
   logger,
   responseMessageId,
   source,
+  endpoint,
   protectionEnabled,
   maxProviderErrorChars,
   onUpstreamModelError,
@@ -88,6 +95,8 @@ export function createTerminalRunErrorObserver({
   logger: TerminalRunErrorLogger;
   responseMessageId?: string;
   source: string;
+  /** The endpoint the run was sent to (e.g. a custom endpoint name), logged with provider failures. */
+  endpoint?: string;
   /**
    * Whether a content policy inspects this deployment's traffic. A provider error body may echo
    * submitted content, so its text stays out of the failure a reader sees while one is active —
@@ -156,6 +165,20 @@ export function createTerminalRunErrorObserver({
         `${source} Upstream model error`,
         getUpstreamModelErrorMetadata(upstreamModelError, responseMessageId),
       );
+      try {
+        const endpointLabel = readEndpointLabel(endpoint);
+        const warning: ProviderErrorWarning = {
+          ...modelErrorTracker.getModelIdentity(upstreamModelError),
+          ...(endpointLabel != null ? { endpoint: endpointLabel } : {}),
+          ...getProviderErrorReport(upstreamModelError),
+        };
+        logger.warn?.(
+          `${PROVIDER_ERROR_LOG_PREFIX} ${source} ${formatProviderErrorFields(warning)}`,
+          warning,
+        );
+      } catch {
+        /* Observability must not change how the run fails. */
+      }
       try {
         onUpstreamModelError?.(upstreamModelError);
       } catch {

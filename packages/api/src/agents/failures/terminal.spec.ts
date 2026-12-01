@@ -392,3 +392,114 @@ describe('terminal agent-run error logging', () => {
     });
   });
 });
+
+describe('terminal provider error warning', () => {
+  const startCall = (
+    observer: ReturnType<typeof createTerminalRunErrorObserver>,
+    runId: string,
+  ): void => {
+    observer.modelCallback.handleChatModelStart({}, [], runId, undefined, undefined, undefined, {
+      ls_provider: 'openrouter',
+      ls_model_name: 'anthropic/claude-sonnet',
+    });
+  };
+
+  it('warns with provider, endpoint, model, status and code, without user content', () => {
+    const logger = { error: jest.fn(), warn: jest.fn() };
+    const observer = createTerminalRunErrorObserver({
+      logger,
+      source: '[AgentClient]',
+      endpoint: 'OpenRouter',
+      protectionEnabled: true,
+    });
+    const providerError = Object.assign(new Error('rejected PRIVATE-PROMPT'), {
+      status: 402,
+      code: 'insufficient_credits',
+    });
+    startCall(observer, 'run-1');
+    observer.modelCallback.handleLLMError(providerError, 'run-1');
+
+    observer.log(new Error('graph failed', { cause: providerError }));
+
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      '[provider-error] [AgentClient] provider=openrouter endpoint=OpenRouter ' +
+        'model=anthropic/claude-sonnet status=402 errcode=insufficient_credits',
+      {
+        provider: 'openrouter',
+        endpoint: 'OpenRouter',
+        model: 'anthropic/claude-sonnet',
+        status: 402,
+        errcode: 'insufficient_credits',
+      },
+    );
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('PRIVATE-PROMPT');
+  });
+
+  it('never logs the provider message, even without content protection', () => {
+    const logger = { error: jest.fn(), warn: jest.fn() };
+    const observer = createTerminalRunErrorObserver({
+      logger,
+      source: '[AgentClient]',
+      protectionEnabled: false,
+    });
+    const providerError = Object.assign(
+      new Error('422 Unprocessable: "PRIVATE-PROMPT echoed by the gateway"'),
+      { status: 422 },
+    );
+    startCall(observer, 'run-1');
+    observer.modelCallback.handleLLMError(providerError, 'run-1');
+
+    observer.log(providerError);
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      '[provider-error] [AgentClient] provider=openrouter model=anthropic/claude-sonnet status=422',
+      { provider: 'openrouter', model: 'anthropic/claude-sonnet', status: 422 },
+    );
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('PRIVATE-PROMPT');
+  });
+
+  it.each([
+    ['multi-line', 'OpenRouter\nPRIVATE'],
+    ['double-spaced', 'my  endpoint'],
+    ['an e-mail', 'someone@example.com'],
+  ])('reports a %s endpoint as other', (_name, endpoint) => {
+    const logger = { error: jest.fn(), warn: jest.fn() };
+    const observer = createTerminalRunErrorObserver({ logger, source: '[AgentClient]', endpoint });
+    const providerError = Object.assign(new Error('failed'), { status: 500 });
+    observer.modelCallback.handleLLMError(providerError);
+
+    observer.log(providerError);
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      '[provider-error] [AgentClient] endpoint=other status=500',
+      {
+        endpoint: 'other',
+        status: 500,
+      },
+    );
+  });
+
+  it('does not warn for a failure that never reached the model provider', () => {
+    const logger = { error: jest.fn(), warn: jest.fn() };
+    const observer = createTerminalRunErrorObserver({
+      logger,
+      source: '[AgentClient]',
+      protectionEnabled: false,
+    });
+
+    observer.log(new Error('checkpoint failed'));
+
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('keeps working with a logger that has no warn level', () => {
+    const logger = { error: jest.fn() };
+    const observer = createTerminalRunErrorObserver({ logger, source: '[AgentClient]' });
+    const providerError = Object.assign(new Error('failed'), { status: 500 });
+    observer.modelCallback.handleLLMError(providerError);
+
+    expect(() => observer.log(providerError)).not.toThrow();
+    expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+});

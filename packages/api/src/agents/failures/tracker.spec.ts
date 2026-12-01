@@ -1,4 +1,6 @@
-import { createModelErrorTracker } from './tracker';
+import { ChatOpenAI } from '@langchain/openai';
+import type { CallbackHandlerMethods as BaseCallbackHandlerMethodsClass } from '@langchain/core/callbacks/base';
+import { createModelErrorTracker, MAX_CALLS_IN_FLIGHT } from './tracker';
 
 describe('createModelErrorTracker', () => {
   it('returns the exact model error that terminates the graph', () => {
@@ -139,5 +141,128 @@ describe('createModelErrorTracker', () => {
         cause: root,
       }),
     ).toBe(providerError);
+  });
+});
+
+describe('createModelErrorTracker model identity', () => {
+  it('attributes a model error to the provider and model that started the call', () => {
+    const tracker = createModelErrorTracker();
+    const error = new Error('provider failed');
+
+    tracker.callback.handleChatModelStart({}, [], 'run-1', undefined, undefined, undefined, {
+      ls_provider: 'openrouter',
+      ls_model_name: 'anthropic/claude-sonnet',
+    });
+    tracker.callback.handleLLMError(error, 'run-1');
+
+    expect(tracker.getModelIdentity(error)).toEqual({
+      provider: 'openrouter',
+      model: 'anthropic/claude-sonnet',
+    });
+  });
+
+  it('returns no identity for an error whose call was never seen starting', () => {
+    const tracker = createModelErrorTracker();
+    const error = new Error('provider failed');
+    tracker.callback.handleLLMError(error, 'unknown-run');
+
+    expect(tracker.getModelIdentity(error)).toBeUndefined();
+  });
+
+  it('forgets a finished call', () => {
+    const tracker = createModelErrorTracker();
+    const error = new Error('provider failed');
+    tracker.callback.handleChatModelStart({}, [], 'run-1', undefined, undefined, undefined, {
+      ls_provider: 'openai',
+      ls_model_name: 'gpt-5',
+    });
+    tracker.callback.handleLLMEnd({}, 'run-1');
+    tracker.callback.handleLLMError(error, 'run-1');
+
+    expect(tracker.getModelIdentity(error)).toBeUndefined();
+  });
+
+  it.each([
+    ['multi-line', 'openai\nPRIVATE'],
+    ['spaced', 'my model with PRIVATE words'],
+    ['too long', 'm'.repeat(129)],
+    ['outside the name charset', 'gpt-5;rm'],
+  ])('reports a %s provider or model as other', (_name, value) => {
+    const tracker = createModelErrorTracker();
+    const error = new Error('provider failed');
+    tracker.callback.handleChatModelStart({}, [], 'run-1', undefined, undefined, undefined, {
+      ls_provider: value,
+      ls_model_name: value,
+    });
+    tracker.callback.handleLLMError(error, 'run-1');
+
+    expect(tracker.getModelIdentity(error)).toEqual({ provider: 'other', model: 'other' });
+  });
+
+  it('keeps model names with the usual separators', () => {
+    const tracker = createModelErrorTracker();
+    const error = new Error('provider failed');
+    tracker.callback.handleChatModelStart({}, [], 'run-1', undefined, undefined, undefined, {
+      ls_provider: 'openai',
+      ls_model_name: 'org/model-1.5:free@20240620',
+    });
+    tracker.callback.handleLLMError(error, 'run-1');
+
+    expect(tracker.getModelIdentity(error)).toEqual({
+      provider: 'openai',
+      model: 'org/model-1.5:free@20240620',
+    });
+  });
+
+  it('receives provider and model from the pinned LangChain OpenAI client', async () => {
+    const tracker = createModelErrorTracker();
+    const model = new ChatOpenAI({
+      model: 'gpt-test-model',
+      apiKey: 'test-key',
+      maxRetries: 0,
+      callbacks: [tracker.callback as unknown as BaseCallbackHandlerMethodsClass],
+      configuration: {
+        fetch: async () =>
+          new Response(JSON.stringify({ error: { message: 'bad', code: 'invalid_request' } }), {
+            status: 400,
+            headers: { 'content-type': 'application/json' },
+          }),
+      },
+    });
+
+    const error = await model.invoke('hi').then(
+      () => undefined,
+      (failure: unknown) => failure,
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    expect(tracker.getUpstreamModelError(error)).toBe(error);
+    expect(tracker.getModelIdentity(error as object)).toEqual({
+      provider: 'openai',
+      model: 'gpt-test-model',
+    });
+  });
+
+  it('bounds the calls it remembers, dropping the oldest first', () => {
+    const tracker = createModelErrorTracker();
+    const startCall = (runId: string) =>
+      tracker.callback.handleChatModelStart({}, [], runId, undefined, undefined, undefined, {
+        ls_provider: 'openai',
+        ls_model_name: runId,
+      });
+    for (let index = 0; index <= MAX_CALLS_IN_FLIGHT; index += 1) {
+      startCall(`run-${index}`);
+    }
+    const oldest = new Error('oldest failed');
+    const newest = new Error('newest failed');
+
+    tracker.callback.handleLLMError(oldest, 'run-0');
+    tracker.callback.handleLLMError(newest, `run-${MAX_CALLS_IN_FLIGHT}`);
+
+    expect(tracker.getModelIdentity(oldest)).toBeUndefined();
+    expect(tracker.getModelIdentity(newest)).toEqual({
+      provider: 'openai',
+      model: `run-${MAX_CALLS_IN_FLIGHT}`,
+    });
   });
 });
