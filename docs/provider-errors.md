@@ -16,7 +16,7 @@ Responses ingresses. Non-agent chats run as ephemeral agents, so they take the s
 | `endpoint` | the agent's endpoint | a custom endpoint shows its configured name |
 | `model` | LangChain `ls_model_name` of the failed call | the model that failed, not the agent's primary one |
 | `status` | HTTP status of the provider response | |
-| `errcode`, `errtype` | the provider's error code and type | a lowercase snake/kebab/dotted identifier or a number; anything else is logged as `other` |
+| `errcode`, `errtype` | the provider's error code and type, else the first valid one on its `error` body or `cause` chain | a lowercase snake/kebab/dotted identifier, an uppercase system code (`ECONNRESET`, `UND_ERR_SOCKET`) or a number; anything else is logged as `other` |
 
 `provider`, `endpoint` and `model` are logged only as a single line of at most 128 characters
 without control characters. Values with spaces or quotes are written quoted (`"..."`).

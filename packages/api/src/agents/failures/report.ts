@@ -21,10 +21,13 @@ export interface ProviderErrorWarning extends ProviderErrorReport {
 }
 
 /**
- * Provider codes are snake_case, kebab-case or dotted lowercase identifiers (or numbers).
- * Anything else may be a word the provider echoed from the request, so it is reported as `other`.
+ * Provider codes are snake_case, kebab-case or dotted lowercase identifiers (or numbers); system
+ * and undici codes are uppercase (`ECONNRESET`, `UND_ERR_SOCKET`). Anything else may be a word
+ * the provider echoed from the request, so it is reported as `other`.
  */
-const PROVIDER_CODE = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
+const PROVIDER_CODE = /^(?:[a-z0-9][a-z0-9_.-]{0,63}|[A-Z][A-Z0-9_]{0,63})$/;
+/** Same bound as the cause walk in `../errors`: a transport code sits a few causes deep. */
+const MAX_CAUSE_DEPTH = 4;
 const OTHER_CODE = 'other';
 const MAX_LABEL_CHARS = 128;
 /** Control, format and line-separator characters: none belongs in a one-line label. */
@@ -41,20 +44,34 @@ export function readLogLabel(value: unknown): string | undefined {
   return value;
 }
 
-function readCode(value: unknown): string | undefined {
-  if (value == null) {
-    return undefined;
-  }
-  const text = typeof value === 'number' && Number.isInteger(value) ? String(value) : value;
-  return typeof text === 'string' && PROVIDER_CODE.test(text) ? text : OTHER_CODE;
+function toCodeText(value: unknown): unknown {
+  return typeof value === 'number' && Number.isInteger(value) ? String(value) : value;
 }
 
+/**
+ * The first valid code for `field` on the error, its OpenAI-style `error` body or its `cause`
+ * chain; `other` when a value exists but none is valid; `undefined` when there is none.
+ */
 function readField(error: object, field: string): string | undefined {
-  const direct = readProperty(error, field);
-  if (direct != null) {
-    return readCode(direct);
+  let found = false;
+  let current: unknown = error;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH && current != null; depth++) {
+    for (const candidate of [
+      readProperty(current, field),
+      readProperty(readProperty(current, 'error'), field),
+    ]) {
+      if (candidate == null) {
+        continue;
+      }
+      found = true;
+      const text = toCodeText(candidate);
+      if (typeof text === 'string' && PROVIDER_CODE.test(text)) {
+        return text;
+      }
+    }
+    current = readProperty(current, 'cause');
   }
-  return readCode(readProperty(readProperty(error, 'error'), field));
+  return found ? OTHER_CODE : undefined;
 }
 
 /** Status, provider code and type of a model failure. Never its message, body or headers. */

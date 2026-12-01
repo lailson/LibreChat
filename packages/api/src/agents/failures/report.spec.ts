@@ -34,6 +34,7 @@ describe('getProviderErrorReport', () => {
   it.each([
     ['a sentence', 'tell me about PRIVATE things'],
     ['a capitalized token that may be a prompt word', 'Paris'],
+    ['mixed case', 'InternalServerException'],
     ['a long token', 'a'.repeat(65)],
     ['a token with other punctuation', 'x:y'],
   ])('reports a code that is %s as other', (_name, code) => {
@@ -50,6 +51,26 @@ describe('getProviderErrorReport', () => {
     const error = Object.assign(new Error('failed'), { status: 500, code: { nested: 'PRIVATE' } });
 
     expect(getProviderErrorReport(error)).toEqual({ status: 500, errcode: 'other' });
+  });
+
+  it.each(['ECONNRESET', 'ETIMEDOUT', 'UND_ERR_SOCKET'])('keeps the system code %s', (code) => {
+    const error = Object.assign(new Error('failed'), { code });
+
+    expect(getProviderErrorReport(error)).toEqual({ errcode: code });
+  });
+
+  it('finds a network code on the cause when the error itself has none', () => {
+    const socket = Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' });
+    const error = new TypeError('terminated', { cause: socket });
+
+    expect(getProviderErrorReport(error)).toEqual({ errcode: 'UND_ERR_SOCKET' });
+  });
+
+  it('prefers a valid nested code over an invalid direct one', () => {
+    const cause = Object.assign(new Error('reset'), { code: 'ECONNRESET' });
+    const error = Object.assign(new Error('failed', { cause }), { code: 'Some Prompt Words' });
+
+    expect(getProviderErrorReport(error)).toEqual({ errcode: 'ECONNRESET' });
   });
 
   it('keeps a numeric provider code as text', () => {
