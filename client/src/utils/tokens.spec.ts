@@ -551,9 +551,12 @@ describe('estimateTokens', () => {
      *  space), while de-DE and ja-JP have no compact thousands and read "1000" /
      *  "1500". What holds everywhere: native digits, at most one fractional
      *  digit and no grouping separator ("1,000" fails), then an optional
-     *  non-digit suffix; the count starts with the locale's own "1"; and 1000
-     *  and 1500 render differently. */
+     *  non-digit suffix; the count starts with the locale's own "1"; 1000
+     *  and 1500 render differently; 1000 never reads as 1; and each count
+     *  either ends in its non-digit suffix or spells out all four digits, so a
+     *  formatter that drops the suffix ("1" / "1.5") fails in every locale. */
     const shape = /^\p{Nd}+(?:[.,\u066B]\p{Nd})?(?:\s?\P{Nd}+)?$/u;
+    const magnitude = /\P{Nd}$|^\p{Nd}{4}$/u;
     const one = formatTokens(1);
     const thousand = formatTokens(1000);
     const thousandAndHalf = formatTokens(1500);
@@ -562,6 +565,9 @@ describe('estimateTokens', () => {
     expect(thousand.startsWith(one)).toBe(true);
     expect(thousandAndHalf.startsWith(one)).toBe(true);
     expect(thousandAndHalf).not.toBe(thousand);
+    expect(thousand).not.toBe(one);
+    expect(thousand).toMatch(magnitude);
+    expect(thousandAndHalf).toMatch(magnitude);
   });
 });
 
