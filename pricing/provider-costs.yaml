@@ -25,8 +25,8 @@ meta:
         (23/11/2026, task #495, opcao B), NAO erro de cambio: o divisor e o preco que o cliente
         paga no Sabia e nas ferramentas da Maritaca. Com a cotacao de 01/12/2026 (5,5593) a margem
         da tabela BRL sobre o custo caiu de ~7,96% para ~1,07% sem o divisor mexer: o real
-        valorizou. Repreciar e decisao do dono (pergunta feita em 01/12/2026). Mudar este numero e
-        mudar preco: pede decisao do dono, nao renovacao de cotacao.'
+        valorizou. Decisao do dono em 01/12/2026: manter o divisor 5,5 e o preco (margem ~1%).
+        Mudar este numero e mudar preco: pede decisao do dono, nao renovacao de cotacao.'
   served_note:
     'served: false = nenhum spec do inventario aponta para esta chave, entao ela nao esta em
     FLEET_MODELS e o portao de preco nao a alcanca — nao porque um filtro a exclua, mas porque a ANCORA
@@ -246,9 +246,11 @@ models:
     cache_read: 0.075
     dated_step:
       from: '2027-01-01T00:00:00-08:00'
-      # ultimo anel: fiepi e ja passaram a 0.7.20 (>= shipsIn 0.7.18) em 2026-11-19,
+      # ultimo anel: sebrae_pi, fiepi e ja passaram a 0.7.20 (>= shipsIn 0.7.18) em 2026-11-19,
       # labschat-ansible b6d56072; labschat-ai em 0.7.18 desde 2026-11-17 e grupo-ativa em
-      # 0.7.20 desde 2026-11-19. Conferido no inventario (master 278c5695) em 2026-12-01.
+      # 0.7.20 desde 2026-11-19. A stack sebrae-pi (no grupo-ativa) nasce em 0.7.22 em
+      # 2026-11-22 (8efd100b), ja acima do shipsIn. Conferido no inventario (master 278c5695)
+      # em 2026-12-01.
       fleet_since: '2026-11-19'
       prompt: 1.5
       completion: 7.5
@@ -271,9 +273,11 @@ models:
     cache_read: 0.075
     dated_step:
       from: '2027-01-01T00:00:00-08:00'
-      # ultimo anel: fiepi e ja passaram a 0.7.20 (>= shipsIn 0.7.18) em 2026-11-19,
+      # ultimo anel: sebrae_pi, fiepi e ja passaram a 0.7.20 (>= shipsIn 0.7.18) em 2026-11-19,
       # labschat-ansible b6d56072; labschat-ai em 0.7.18 desde 2026-11-17 e grupo-ativa em
-      # 0.7.20 desde 2026-11-19. Conferido no inventario (master 278c5695) em 2026-12-01.
+      # 0.7.20 desde 2026-11-19. A stack sebrae-pi (no grupo-ativa) nasce em 0.7.22 em
+      # 2026-11-22 (8efd100b), ja acima do shipsIn. Conferido no inventario (master 278c5695)
+      # em 2026-12-01.
       fleet_since: '2026-11-19'
       prompt: 1.5
       completion: 7.5
@@ -295,9 +299,11 @@ models:
     cache_read: 0.075
     dated_step:
       from: '2027-01-01T00:00:00-08:00'
-      # ultimo anel: fiepi e ja passaram a 0.7.20 (>= shipsIn 0.7.18) em 2026-11-19,
+      # ultimo anel: sebrae_pi, fiepi e ja passaram a 0.7.20 (>= shipsIn 0.7.18) em 2026-11-19,
       # labschat-ansible b6d56072; labschat-ai em 0.7.18 desde 2026-11-17 e grupo-ativa em
-      # 0.7.20 desde 2026-11-19. Conferido no inventario (master 278c5695) em 2026-12-01.
+      # 0.7.20 desde 2026-11-19. A stack sebrae-pi (no grupo-ativa) nasce em 0.7.22 em
+      # 2026-11-22 (8efd100b), ja acima do shipsIn. Conferido no inventario (master 278c5695)
+      # em 2026-12-01.
       fleet_since: '2026-11-19'
       prompt: 1.5
       completion: 7.5
@@ -318,10 +324,10 @@ models:
       na tarifa de input como nas linhas 3.x. Preco introdutorio ate 30/11/2026.
     dated_step:
       from: '2026-12-01T00:00:00-08:00'
-      # ultimo anel: fiepi, grupo-ativa e ja passaram a 0.7.25 (>= shipsIn 0.7.23) em
-      # 2026-11-26, labschat-ansible 656111ad; labschat-ai em 0.7.23 desde 2026-11-24.
-      # Conferido no inventario (master 278c5695) em 2026-12-01.
-      fleet_since: '2026-11-26'
+      # data do deploy da 0.7.23 (= shipsIn) no canario labschat-ai, labschat-ansible 11131371:
+      # o canario e o unico tenant que serve o modelo (decisao de 23/11/2026, #514; o preflight
+      # impede servi-lo abaixo da 0.7.23). Conferido no inventario (master 278c5695) em 2026-12-01.
+      fleet_since: '2026-11-24'
       prompt: 4
       completion: 20
       cache_read: 0.2
