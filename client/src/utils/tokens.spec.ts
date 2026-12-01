@@ -545,13 +545,23 @@ describe('estimateTokens', () => {
     expect(formatTokens(-10)).toBe('0');
   });
 
-  it('compacts thousands in any locale', () => {
-    /** Property, not a literal: en reads "1K" / "1.5K", pt-BR "1 mil" / "1,5 mil"
-     *  (with a no-break space). Either way the count is compacted, never "1000". */
+  it('renders thousands as one short count in any locale', () => {
+    /** Property, not a literal. Intl's compact form depends on the runtime
+     *  locale: en reads "1K" / "1.5K", pt-BR "1 mil" / "1,5 mil" (no-break
+     *  space), while de-DE and ja-JP have no compact thousands and read "1000" /
+     *  "1500". What holds everywhere: native digits, at most one fractional
+     *  digit and no grouping separator ("1,000" fails), then an optional
+     *  non-digit suffix; the count starts with the locale's own "1"; and 1000
+     *  and 1500 render differently. */
+    const shape = /^\p{Nd}+(?:[.,\u066B]\p{Nd})?(?:\s?\P{Nd}+)?$/u;
+    const one = formatTokens(1);
     const thousand = formatTokens(1000);
-    expect(thousand).not.toContain('1000');
-    expect(thousand).toMatch(/^1\s?\D+$/u);
-    expect(formatTokens(1500)).toMatch(/^1[.,]5\s?\D+$/u);
+    const thousandAndHalf = formatTokens(1500);
+    expect(thousand).toMatch(shape);
+    expect(thousandAndHalf).toMatch(shape);
+    expect(thousand.startsWith(one)).toBe(true);
+    expect(thousandAndHalf.startsWith(one)).toBe(true);
+    expect(thousandAndHalf).not.toBe(thousand);
   });
 });
 
