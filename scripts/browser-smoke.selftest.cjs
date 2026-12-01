@@ -650,6 +650,13 @@ const CASOS_CORRIDA = [
     espera: { inconclusiva: /leitura final do observador do pill falhou/ },
   },
   {
+    // #651: a página fechada nos 3 s da espera do pill não é defeito do #625.
+    nome: 'página fechada na espera do pill',
+    html: spaCorrida({ consertado: true, pillPreso: true }),
+    fechaEmMs: 1500,
+    espera: { inconclusiva: /a leitura do pill falhou/, codigo: 'LEITURA_DO_PILL' },
+  },
+  {
     nome: 'endpoints responderam antes do clique',
     html: spaCorrida({ consertado: false }),
     esperarEndpoints: true,
@@ -678,6 +685,9 @@ async function provasCorrida(browser) {
       if (caso.esperarEndpoints) {
         await estado.chegou;
       }
+      if (caso.fechaEmMs) {
+        setTimeout(() => page.close().catch(() => {}), caso.fechaEmMs);
+      }
       let r;
       try {
         r = await conferirNovoChatNaCorrida(page, estado, { timeoutMs: TIMEOUT_MS });
@@ -700,6 +710,9 @@ async function provasCorrida(browser) {
           Boolean(r.ambiental) === ambiental,
           JSON.stringify(r),
         );
+        if (caso.espera.codigo) {
+          c(`código ${caso.espera.codigo}`, r.codigo === caso.espera.codigo, JSON.stringify(r));
+        }
       } else {
         c('passa', r.ok === true, JSON.stringify(r));
       }
@@ -736,13 +749,26 @@ async function provasCorrida(browser) {
  * controle e o novo chat da corrida. Quando os endpoints chegam depois do clique, a página
  * pergunta a /api/recarga se recarrega (a sentinela do observador some): `recarga` é 'sempre',
  * 'uma' (só na 1ª tentativa) ou 'nunca'. `navDepoisDosEndpoints` só mostra a shell logada com
- * os endpoints já respondidos — a corrida não é exercitada (inconclusiva ambiental).
+ * os endpoints já respondidos — a corrida não é exercitada (inconclusiva ambiental);
+ * `ambientalDepoisDaRecarga` faz o mesmo só depois da primeira recarga (a 2ª tentativa).
+ * `cliqueLentoMs` prende o clique em novo chat nesse tempo, com os endpoints pendentes: a
+ * resposta chega entre o evento do clique e a volta do `page.click` (o P1 da Astra).
+ * `janelaMs` monta a caixa de texto com o pill sem modelo e põe o modelo nesse tempo (a 0.7.28).
+ * `quebraLeitura` monta o pill preso e, 300 ms depois, faz a leitura do pill e a do observador
+ * rejeitarem — o erro que não é o prazo, como a página fechada durante a espera.
  */
-function appFalso({ recarga = 'nunca', navDepoisDosEndpoints = false }) {
+function appFalso({
+  recarga = 'nunca',
+  navDepoisDosEndpoints = false,
+  ambientalDepoisDaRecarga = false,
+  cliqueLentoMs = 0,
+  janelaMs = null,
+  quebraLeitura = false,
+}) {
   const LOGIN = `<div id="root"><form onsubmit="event.preventDefault(); location.href = '/c/new'">
 <input id="email" /><input id="password" type="password" /><button type="submit">entrar</button>
 </form></div>`;
-  const APP = `<div id="root"><nav id="nav"></nav><div id="chat"></div></div>
+  const app = (navDepois) => `<div id="root"><nav id="nav"></nav><div id="chat"></div></div>
 <script>
   navigator.serviceWorker?.register('/sw.js').catch(() => {});
   if (location.pathname !== '/') {
@@ -756,26 +782,42 @@ function appFalso({ recarga = 'nunca', navDepoisDosEndpoints = false }) {
       '<button data-testid="nav-user">Smoke</button>' +
       '<button data-testid="new-chat-button" onclick="novo()">novo chat</button>';
   };
-  const monta = () => {
+  const monta = (rotulo = 'Modelo padrão') => {
     chat.innerHTML =
-      '<button data-testid="model-selector-button">Modelo padrão</button>' +
+      '<button data-testid="model-selector-button">' + rotulo + '</button>' +
       '<textarea id="prompt-textarea"></textarea>';
+  };
+  const quebra = () => {
+    const falha = () => {
+      throw new Error('leitura quebrada');
+    };
+    window.getComputedStyle = falha;
+    Object.defineProperty(window, '__smokeVigia', { get: falha });
   };
   let endpoints = null;
   let pendente = false;
-  if (!${navDepoisDosEndpoints}) mostraNav();
+  if (!${navDepois}) mostraNav();
   if (sessionStorage.getItem('montar')) {
     sessionStorage.removeItem('montar');
     monta();
   }
   fetch('/api/endpoints').then((r) => r.json()).then(async (d) => {
     endpoints = d;
-    if (${navDepoisDosEndpoints}) mostraNav();
+    if (${navDepois}) mostraNav();
     if (!pendente) return;
     const { recarregar } = await (await fetch('/api/recarga')).json();
     if (recarregar) {
       sessionStorage.setItem('montar', '1');
       return location.reload();
+    }
+    if (${quebraLeitura}) {
+      monta('Select a model');
+      return setTimeout(quebra, 300);
+    }
+    if (${janelaMs !== null}) {
+      monta('Select a model');
+      const pill = chat.querySelector('[data-testid="model-selector-button"]');
+      return setTimeout(() => (pill.textContent = 'Modelo padrão'), ${janelaMs});
     }
     monta();
   });
@@ -783,6 +825,8 @@ function appFalso({ recarga = 'nunca', navDepoisDosEndpoints = false }) {
     if (endpoints) return monta();
     pendente = true;
     chat.innerHTML = '';
+    const fim = Date.now() + ${cliqueLentoMs};
+    while (Date.now() < fim) {}
   }
 </script>`;
   const SW = `self.addEventListener('install', () => self.skipWaiting());
@@ -803,7 +847,8 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));`;
       return comoJson({ recarregar: recarga === 'sempre' || (recarga === 'uma' && vez === 0) });
     }
     if (caminho === '/sw.js') return envia('text/javascript', SW);
-    return envia('text/html; charset=utf-8', caminho === '/login' ? LOGIN : APP);
+    const navDepois = navDepoisDosEndpoints || (ambientalDepoisDaRecarga && recargas > 0);
+    return envia('text/html; charset=utf-8', caminho === '/login' ? LOGIN : app(navDepois));
   });
 }
 
@@ -819,7 +864,7 @@ async function rodaSmoke(app, envExtra) {
     SMOKE_USER: 'smoke@prova.test',
     SMOKE_PASS: 'prova',
     SMOKE_TIMEOUT_MS: '8000',
-    SMOKE_ATRASO_ENDPOINTS_MS: '500',
+    SMOKE_ATRASO_ENDPOINTS_MS: '1500',
     SMOKE_ANEXO: '0',
     SMOKE_PAINEL_DUPLO: '0',
     SMOKE_PILL_MODELO: '0',
@@ -866,13 +911,68 @@ const CASOS_PROCESSO = [
     semStderr: /repetindo/,
   },
   {
-    nome: 'endpoints antes do clique, alvo 0.7.29: ambiental, só avisa',
+    // #651: sem repetir e reprovar, um runner lento deixava a 2b sem medir para sempre.
+    nome: 'endpoints antes do clique nas duas tentativas, alvo 0.7.29: repete e reprova',
     app: { navDepoisDosEndpoints: true },
     env: { SMOKE_VERSAO_ALVO: '0.7.29' },
+    codigo: 1,
+    stderr:
+      /INCONCLUSIVA na 1ª tentativa, repetindo — \/api\/endpoints respondeu antes do clique[\s\S]*SMOKE: passagem corrida-novo-chat \(0\.7\.29\): inconclusiva duas vezes.*respondeu antes do clique/,
+  },
+  {
+    nome: 'endpoints antes do clique, alvo 0.7.28: só avisa, sem repetir',
+    app: { navDepoisDosEndpoints: true },
+    env: { SMOKE_VERSAO_ALVO: '0.7.28' },
     codigo: 0,
     stderr:
       /SMOKE aviso: passagem corrida-novo-chat INCONCLUSIVA — \/api\/endpoints respondeu antes do clique/,
-    semStderr: /repetindo/,
+    semStderr: /repetindo|^SMOKE: /m,
+  },
+  {
+    // #651: a ambiental da 2ª tentativa não absolve a inconclusiva do observador na 1ª.
+    nome: 'observador perdido na 1ª e endpoints antes do clique na 2ª, alvo 0.7.29: reprova',
+    app: { recarga: 'uma', ambientalDepoisDaRecarga: true },
+    env: { SMOKE_VERSAO_ALVO: '0.7.29' },
+    codigo: 1,
+    stderr:
+      /repetindo — o observador do pill sumiu[\s\S]*SMOKE: passagem corrida-novo-chat \(0\.7\.29\): inconclusiva duas vezes.*respondeu antes do clique/,
+  },
+  {
+    // O P1 da Astra: a resposta chega entre o evento do clique e a volta do page.click, e a
+    // caixa de texto monta sem modelo. O achado do observador não vira "ambiental".
+    nome: 'endpoints respondem durante o clique e o pill abre a janela, alvo 0.7.29: reprova',
+    app: { cliqueLentoMs: 3000, janelaMs: 150 },
+    env: { SMOKE_VERSAO_ALVO: '0.7.29' },
+    codigo: 1,
+    stderr:
+      /SMOKE: passagem corrida-novo-chat \(0\.7\.29\): .*montou com o pill em 'Select a model' antes do modelo chegar \(#625\)/,
+    semStderr: /INCONCLUSIVA/,
+  },
+  {
+    // Sem achado, a ordem do clique e da resposta fica indecidível: inconclusiva, não ambiental.
+    nome: 'endpoints respondem durante o clique sem defeito, alvo 0.7.29: repete e reprova',
+    app: { cliqueLentoMs: 3000 },
+    env: { SMOKE_VERSAO_ALVO: '0.7.29' },
+    codigo: 1,
+    stderr:
+      /repetindo — \/api\/endpoints respondeu durante o clique[\s\S]*inconclusiva duas vezes.*respondeu durante o clique/,
+  },
+  {
+    // #651: o erro da espera do pill que não é o prazo não é defeito do #625.
+    nome: 'leitura do pill rejeita na espera, alvo 0.7.28: inconclusiva, só avisa',
+    app: { quebraLeitura: true },
+    env: { SMOKE_VERSAO_ALVO: '0.7.28' },
+    codigo: 0,
+    stderr: /SMOKE aviso: passagem corrida-novo-chat INCONCLUSIVA — a leitura do pill falhou/,
+    semStderr: /^SMOKE: /m,
+  },
+  {
+    nome: 'leitura do pill rejeita nas duas tentativas, alvo 0.7.29: reprova',
+    app: { quebraLeitura: true },
+    env: { SMOKE_VERSAO_ALVO: '0.7.29' },
+    codigo: 1,
+    stderr:
+      /SMOKE: passagem corrida-novo-chat \(0\.7\.29\): inconclusiva duas vezes.*a leitura do pill falhou/,
   },
 ];
 

@@ -509,9 +509,10 @@ function entrarComCredencial(page, opcoes = {}) {
  * anteriores e o gate delas não pode ficar vermelho por um defeito conhecido.
  * Dois pisos (pisoDoDefeito625): caixa de texto ausente ou pill preso reprova
  * desde a 0.7.28; a janela transitória do pill, desde a 0.7.29. Também desde a
- * 0.7.29, a inconclusiva do observador repete a passagem uma vez e, de novo
- * inconclusiva, reprova; a de endpoints que responderam cedo só avisa.
- * SMOKE_CORRIDA=0 desliga a passagem.
+ * 0.7.29, qualquer inconclusiva — observador ilegível, leitura do pill que
+ * rejeitou, endpoints que responderam antes ou durante o clique — repete a
+ * passagem uma vez e, de novo inconclusiva, reprova: a corrida não foi medida.
+ * Abaixo dela, a inconclusiva só avisa. SMOKE_CORRIDA=0 desliga a passagem.
  */
 async function passagemCorridaNovoChat(browser) {
   if (process.env.SMOKE_CORRIDA === '0') {
@@ -528,16 +529,16 @@ async function passagemCorridaNovoChat(browser) {
     );
     return;
   }
-  // Inconclusiva do observador (sentinela sumida, leitura rejeitada, caixa de texto nunca vista)
-  // não é verde: a partir da versão em que a janela transitória reprova, ela repete a passagem
-  // uma vez e, de novo inconclusiva, reprova — senão o gate aceitaria uma corrida não medida.
-  // A ambiental (endpoints responderam antes da janela) segue aviso.
+  // Inconclusiva não é verde: a partir da versão em que a janela transitória reprova, qualquer
+  // uma — inclusive a ambiental, de um runner lento ou de um login acima do atraso — repete a
+  // passagem uma vez e, de novo inconclusiva (de qualquer tipo), reprova. Senão o gate aceitaria
+  // para sempre uma corrida não medida (#651).
   const exigeVeredito = corridaReprova(VERSAO_ALVO, VERSAO_COM_CONSERTO_625_PILL);
   const primeira = await tentativaCorrida(browser);
   if (!primeira?.inconclusiva) {
     return;
   }
-  if (primeira.ambiental || !exigeVeredito) {
+  if (!exigeVeredito) {
     avisos.push(`passagem corrida-novo-chat INCONCLUSIVA — ${primeira.inconclusiva}`);
     return;
   }
@@ -546,10 +547,6 @@ async function passagemCorridaNovoChat(browser) {
   );
   const segunda = await tentativaCorrida(browser);
   if (!segunda?.inconclusiva) {
-    return;
-  }
-  if (segunda.ambiental) {
-    avisos.push(`passagem corrida-novo-chat INCONCLUSIVA — ${segunda.inconclusiva}`);
     return;
   }
   erros.push(
