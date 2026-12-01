@@ -511,9 +511,9 @@ jobs:
           MEILI_HOST: http://127.0.0.1:${{ job.services.meili.ports['7700'] }}
         run: cd api && npx --no-install jest --config test/tenant-invasion/jest.config.cjs --runInBand --forceExit
       # Jest's exit code cannot see a suite that was renamed away, never ran, or
-      # was emptied: each suite must also pass its floor of cases (reporter.cjs).
+      # was emptied: each suite must also pass exactly its count of cases (reporter.cjs).
       - name: Report is negative with every suite present and at its floor
-        run: jq -e '.result == "negative" and (.missingSuites | length) == 0 and (.belowMinimum | length) == 0' tenant-invasion-report.json
+        run: jq -e '.result == "negative" and (.missingSuites | length) == 0 and (.belowMinimum | length) == 0 and (.aboveFloor | length) == 0' tenant-invasion-report.json
       - name: Preserve case results, pushed head and tested merge commit
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
