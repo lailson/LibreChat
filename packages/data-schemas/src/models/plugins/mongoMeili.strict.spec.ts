@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import type { SchemaWithMeiliMethods } from '~/models/plugins/mongoMeili';
-import { runAsSystem, tenantStorage } from '~/config/tenantContext';
+import { runAsSystem } from '~/config/tenantContext';
 import { _resetStrictCache } from '~/models/plugins/tenantIsolation';
 import { createMessageModel } from '~/models/message';
 
@@ -22,9 +22,18 @@ jest.mock('meilisearch', () => ({
 
 /**
  * Task #358, gap G4: `api/server/index.js` starts `indexSync()` outside any tenant context.
- * The Meili boot sync starts by counting documents through the tenant-isolated models, so
- * in strict mode it must fail closed before it reads or writes anything, and the same call
- * succeeds only when the caller re-enters as system.
+ * Its first read through a tenant-isolated model is `getSyncProgress()`, which in strict
+ * mode must fail closed before it reads any document, and succeed only when the caller
+ * re-enters as system.
+ *
+ * Proves: `getSyncProgress()` on the Message model rejects with `[TenantIsolation]` when no
+ * context is active, and counts the documents of every tenant under `runAsSystem`.
+ *
+ * Does not prove: anything about `indexSync()` itself (`api/db/indexSync.js` is not run
+ * here), nor the writes it makes before this read — `ensureFilterableAttributes` updating
+ * Meili settings and deleting documents without `user`, and `batchResetMeiliFlags` clearing
+ * `_meiliIndex` on the raw collection — which bypass the plugin and are not blocked by strict
+ * mode. It does not cover the Conversation model, and Meilisearch is mocked.
  */
 describe('Meili boot sync progress under TENANT_ISOLATION_STRICT', () => {
   const OLD_ENV = process.env;
@@ -37,17 +46,16 @@ describe('Meili boot sync progress under TENANT_ISOLATION_STRICT', () => {
     await mongoose.connect(mongoServer.getUri());
     Message = createMessageModel(mongoose) as unknown as typeof Message;
 
-    for (const tenantId of ['tenant-a', 'tenant-b']) {
-      await tenantStorage.run({ tenantId }, () =>
-        Message.collection.insertOne({
-          messageId: `msg-${tenantId}`,
-          conversationId: `convo-${tenantId}`,
-          user: 'same-user',
-          tenantId,
-          _meiliIndex: false,
-        }),
-      );
-    }
+    /** Raw driver: the plugin is bypassed, so each seed carries its `tenantId` explicitly. */
+    await Message.collection.insertMany(
+      ['tenant-a', 'tenant-b'].map((tenantId) => ({
+        messageId: `msg-${tenantId}`,
+        conversationId: `convo-${tenantId}`,
+        user: 'same-user',
+        tenantId,
+        _meiliIndex: false,
+      })),
+    );
     process.env.TENANT_ISOLATION_STRICT = 'true';
     _resetStrictCache();
   });
