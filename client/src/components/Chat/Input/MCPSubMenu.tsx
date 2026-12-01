@@ -12,6 +12,7 @@ import { matchesScope, ScopeMenuFilter, useScopeFilter } from '~/components/MCP/
 import MCPServerMenuItem from '~/components/MCP/MCPServerMenuItem';
 import MCPConfigDialog from '~/components/MCP/MCPConfigDialog';
 import { useMCPRefresh } from '~/hooks/MCP/useMCPRefresh';
+import { MCP_MENU_WIDTH } from '~/components/MCP/menu';
 import { useBadgeRowContext } from '~/Providers';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
@@ -121,7 +122,8 @@ const MCPSubMenu = React.forwardRef<HTMLButtonElement, MCPSubMenuProps>(
             style={{ zIndex, pointerEvents: 'auto' }}
             aria-label={localize('com_ui_mcp_servers')}
             className={cn(
-              'flex min-w-[min(260px,calc(100vw-1rem))] max-w-[min(320px,calc(100vw-1rem))] flex-col rounded-xl',
+              'flex flex-col rounded-xl',
+              MCP_MENU_WIDTH,
               'border border-border-light bg-presentation p-1.5 shadow-lg',
               'origin-[var(--popover-transform-origin,top)] scale-95 opacity-0 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
               'data-[enter]:scale-100 data-[enter]:opacity-100',

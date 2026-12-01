@@ -104,6 +104,17 @@ describe('MCPSelect', () => {
     expect(within(menu).getByRole('menuitemcheckbox', { name: /Server B/i })).toBeInTheDocument();
   });
 
+  it('opens a menu wide enough for long server names, bounded by the viewport', async () => {
+    const user = userEvent.setup();
+    render(<MCPSelect />);
+
+    await user.click(screen.getByRole('button', { name: /MCP Servers/i }));
+
+    expect(screen.getByRole('menu', { name: /com_ui_mcp_servers/i })).toHaveClass(
+      'w-[min(400px,calc(100vw-1rem))]',
+    );
+  });
+
   it('closes menu on Escape', async () => {
     const user = userEvent.setup();
     render(<MCPSelect />);
