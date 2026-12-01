@@ -351,7 +351,7 @@ models:
     checked_at: '2026-12-01'
     checked_note: 'relido em 2026-12-01 na fonte: off-peak 0,15/0,60, peak 0,30/1,20, cache 0,003/0,006, sem mudanca'
     currency: USD
-    weighting: 93,3% fora de pico, medido em 60 dias do razão
+    weighting: 93,3% fora de pico (medido 94,3% em 2026-12-01; ver share_note)
     peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
     served: true
     is_proxy_for: deepseek-flash
@@ -364,8 +364,21 @@ models:
       prompt: 0.3
       completion: 1.2
     off_peak_share: 0.933
-    share_measured_at: '2026-09-10'
-    share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
+    share_measured_at: '2026-12-01'
+    share_source:
+      'razao da producao (transactions do LibreChat do labschat-ai, unico tenant com
+      api.deepseek.com nas configs montadas; leitura pela credencial so-find da sonda),
+      janela de 30 dias 2026-11-01T12:00Z a 2026-12-01T12:00Z, rawAmount < 0, modelos
+      deepseek-flash, deepseek-v4-flash e deepseek-v4-pro, pico = 01-04h e 06-10h UTC seg-sex:
+      26,90M tokens, 94,27% fora de pico (deepseek-flash 97,97% de 8,14M, deepseek-v4-flash
+      92,66% de 18,77M, deepseek-v4-pro sem trafego). Em 60 dias: 70,41M tokens, 94,01%.
+      Medicao anterior: 2026-09-10, 60 dias, 20,14M tokens, 93,3%.'
+    share_note:
+      'a share declarada segue 0,933 apesar da medicao de 94,27%: adotar 0,943 reprecia as
+      tres linhas em -0,93% (Flash 0,15855/0,6342/0,003171, Pro 0,69762/2,09286/0,023254) e
+      exige nova imagem, e preco e decisao do dono (task #647). Com 0,933 a media declarada fica
+      ~0,9% acima do custo medido, a favor da casa. As duas rotas Flash precisam da mesma share
+      porque deepseek-v4-flash e proxy colado no deepseek-flash.'
     cache_read_inputs:
       off_peak: 0.003
       peak: 0.006
@@ -378,7 +391,7 @@ models:
     source: https://api-docs.deepseek.com/quick_start/pricing
     checked_at: '2026-11-27'
     currency: USD
-    weighting: 93,3% fora de pico, medido em 60 dias do razão
+    weighting: 93,3% fora de pico (medido 94,3% em 2026-12-01; ver share_note)
     peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
     served: true
     note:
@@ -393,8 +406,21 @@ models:
       prompt: 1.32
       completion: 3.96
     off_peak_share: 0.933
-    share_measured_at: '2026-09-10'
-    share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
+    share_measured_at: '2026-12-01'
+    share_source:
+      'razao da producao (transactions do LibreChat do labschat-ai, unico tenant com
+      api.deepseek.com nas configs montadas; leitura pela credencial so-find da sonda),
+      janela de 30 dias 2026-11-01T12:00Z a 2026-12-01T12:00Z, rawAmount < 0, modelos
+      deepseek-flash, deepseek-v4-flash e deepseek-v4-pro, pico = 01-04h e 06-10h UTC seg-sex:
+      26,90M tokens, 94,27% fora de pico (deepseek-flash 97,97% de 8,14M, deepseek-v4-flash
+      92,66% de 18,77M, deepseek-v4-pro sem trafego). Em 60 dias: 70,41M tokens, 94,01%.
+      Medicao anterior: 2026-09-10, 60 dias, 20,14M tokens, 93,3%.'
+    share_note:
+      'a share declarada segue 0,933 apesar da medicao de 94,27%: adotar 0,943 reprecia as
+      tres linhas em -0,93% (Flash 0,15855/0,6342/0,003171, Pro 0,69762/2,09286/0,023254) e
+      exige nova imagem, e preco e decisao do dono (task #647). Com 0,933 a media declarada fica
+      ~0,9% acima do custo medido, a favor da casa. As duas rotas Flash precisam da mesma share
+      porque deepseek-v4-flash e proxy colado no deepseek-flash.'
     cache_read_inputs:
       off_peak: 0.022
       peak: 0.044
@@ -722,7 +748,7 @@ models:
     checked_at: '2026-12-01'
     checked_note: 'relido em 2026-12-01 na fonte: off-peak 0,15/0,60, peak 0,30/1,20, cache 0,003/0,006, sem mudanca'
     currency: USD
-    weighting: 93,3% fora de pico, medido em 60 dias do razão
+    weighting: 93,3% fora de pico (medido 94,3% em 2026-12-01; ver share_note)
     peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
     served: true
     off_peak:
@@ -732,8 +758,21 @@ models:
       prompt: 0.3
       completion: 1.2
     off_peak_share: 0.933
-    share_measured_at: '2026-09-10'
-    share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
+    share_measured_at: '2026-12-01'
+    share_source:
+      'razao da producao (transactions do LibreChat do labschat-ai, unico tenant com
+      api.deepseek.com nas configs montadas; leitura pela credencial so-find da sonda),
+      janela de 30 dias 2026-11-01T12:00Z a 2026-12-01T12:00Z, rawAmount < 0, modelos
+      deepseek-flash, deepseek-v4-flash e deepseek-v4-pro, pico = 01-04h e 06-10h UTC seg-sex:
+      26,90M tokens, 94,27% fora de pico (deepseek-flash 97,97% de 8,14M, deepseek-v4-flash
+      92,66% de 18,77M, deepseek-v4-pro sem trafego). Em 60 dias: 70,41M tokens, 94,01%.
+      Medicao anterior: 2026-09-10, 60 dias, 20,14M tokens, 93,3%.'
+    share_note:
+      'a share declarada segue 0,933 apesar da medicao de 94,27%: adotar 0,943 reprecia as
+      tres linhas em -0,93% (Flash 0,15855/0,6342/0,003171, Pro 0,69762/2,09286/0,023254) e
+      exige nova imagem, e preco e decisao do dono (task #647). Com 0,933 a media declarada fica
+      ~0,9% acima do custo medido, a favor da casa. As duas rotas Flash precisam da mesma share
+      porque deepseek-v4-flash e proxy colado no deepseek-flash.'
     note: nome canonico do provedor; o spec do menu pede este id e o legado
       deepseek-v4-flash fica servido para conversa restaurada.
     cache_read_inputs:
