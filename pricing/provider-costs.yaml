@@ -243,6 +243,10 @@ models:
     cache_read: 0.075
     dated_step:
       from: '2027-01-01T00:00:00-08:00'
+      # ultimo anel: fiepi e ja passaram a 0.7.20 (>= shipsIn 0.7.18) em 2026-11-19,
+      # labschat-ansible b6d56072; labschat-ai em 0.7.18 desde 2026-11-17 e grupo-ativa em
+      # 0.7.20 desde 2026-11-19. Conferido no inventario (master 278c5695) em 2026-12-01.
+      fleet_since: '2026-11-19'
       prompt: 1.5
       completion: 7.5
       cache_read: 0.15
@@ -264,6 +268,10 @@ models:
     cache_read: 0.075
     dated_step:
       from: '2027-01-01T00:00:00-08:00'
+      # ultimo anel: fiepi e ja passaram a 0.7.20 (>= shipsIn 0.7.18) em 2026-11-19,
+      # labschat-ansible b6d56072; labschat-ai em 0.7.18 desde 2026-11-17 e grupo-ativa em
+      # 0.7.20 desde 2026-11-19. Conferido no inventario (master 278c5695) em 2026-12-01.
+      fleet_since: '2026-11-19'
       prompt: 1.5
       completion: 7.5
       cache_read: 0.15
@@ -284,6 +292,10 @@ models:
     cache_read: 0.075
     dated_step:
       from: '2027-01-01T00:00:00-08:00'
+      # ultimo anel: fiepi e ja passaram a 0.7.20 (>= shipsIn 0.7.18) em 2026-11-19,
+      # labschat-ansible b6d56072; labschat-ai em 0.7.18 desde 2026-11-17 e grupo-ativa em
+      # 0.7.20 desde 2026-11-19. Conferido no inventario (master 278c5695) em 2026-12-01.
+      fleet_since: '2026-11-19'
       prompt: 1.5
       completion: 7.5
       cache_read: 0.15
@@ -376,9 +388,10 @@ models:
     share_note:
       'a share declarada segue 0,933 apesar da medicao de 94,27%: adotar 0,943 reprecia as
       tres linhas em -0,93% (Flash 0,15855/0,6342/0,003171, Pro 0,69762/2,09286/0,023254) e
-      exige nova imagem, e preco e decisao do dono (task #647). Com 0,933 a media declarada fica
-      ~0,9% acima do custo medido, a favor da casa. As duas rotas Flash precisam da mesma share
-      porque deepseek-v4-flash e proxy colado no deepseek-flash.'
+      exige nova imagem; decisao do dono em 01/12/2026: manter 0.933, sem repreciar (medicao
+      94,27%). Com 0,933 a media declarada fica ~0,9% acima do custo medido, a favor da casa. As
+      duas rotas Flash precisam da mesma share porque deepseek-v4-flash e proxy colado no
+      deepseek-flash.'
     cache_read_inputs:
       off_peak: 0.003
       peak: 0.006
@@ -391,7 +404,7 @@ models:
     source: https://api-docs.deepseek.com/quick_start/pricing
     checked_at: '2026-11-27'
     currency: USD
-    weighting: 93,3% fora de pico (medido 94,3% em 2026-12-01; ver share_note)
+    weighting: 93,3% fora de pico (herdada das rotas Flash; o Pro nunca foi medido, ver share_note)
     peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
     served: true
     note:
@@ -418,9 +431,13 @@ models:
     share_note:
       'a share declarada segue 0,933 apesar da medicao de 94,27%: adotar 0,943 reprecia as
       tres linhas em -0,93% (Flash 0,15855/0,6342/0,003171, Pro 0,69762/2,09286/0,023254) e
-      exige nova imagem, e preco e decisao do dono (task #647). Com 0,933 a media declarada fica
-      ~0,9% acima do custo medido, a favor da casa. As duas rotas Flash precisam da mesma share
-      porque deepseek-v4-flash e proxy colado no deepseek-flash.'
+      exige nova imagem; decisao do dono em 01/12/2026: manter 0.933, sem repreciar (medicao
+      94,27%). Com 0,933 a media declarada fica ~0,9% acima do custo medido, a favor da casa. As
+      duas rotas Flash precisam da mesma share porque deepseek-v4-flash e proxy colado no
+      deepseek-flash.
+      O Pro NUNCA foi medido: deepseek-v4-pro nao teve trafego na janela, e a share desta linha
+      e herdada das rotas Flash, nao observada. A proxima renovacao (ate 2027-03-01) precisa
+      medir o Pro; sem trafego de novo, registrar que segue herdada.'
     cache_read_inputs:
       off_peak: 0.022
       peak: 0.044
@@ -770,9 +787,10 @@ models:
     share_note:
       'a share declarada segue 0,933 apesar da medicao de 94,27%: adotar 0,943 reprecia as
       tres linhas em -0,93% (Flash 0,15855/0,6342/0,003171, Pro 0,69762/2,09286/0,023254) e
-      exige nova imagem, e preco e decisao do dono (task #647). Com 0,933 a media declarada fica
-      ~0,9% acima do custo medido, a favor da casa. As duas rotas Flash precisam da mesma share
-      porque deepseek-v4-flash e proxy colado no deepseek-flash.'
+      exige nova imagem; decisao do dono em 01/12/2026: manter 0.933, sem repreciar (medicao
+      94,27%). Com 0,933 a media declarada fica ~0,9% acima do custo medido, a favor da casa. As
+      duas rotas Flash precisam da mesma share porque deepseek-v4-flash e proxy colado no
+      deepseek-flash.'
     note: nome canonico do provedor; o spec do menu pede este id e o legado
       deepseek-v4-flash fica servido para conversa restaurada.
     cache_read_inputs:
