@@ -1,4 +1,4 @@
-import { createModelErrorTracker } from './tracker';
+import { createModelErrorTracker, MAX_CALLS_IN_FLIGHT } from './tracker';
 
 describe('createModelErrorTracker', () => {
   it('returns the exact model error that terminates the graph', () => {
@@ -190,5 +190,28 @@ describe('createModelErrorTracker model identity', () => {
     tracker.callback.handleLLMError(error, 'run-1');
 
     expect(tracker.getModelIdentity(error)).toBeUndefined();
+  });
+
+  it('bounds the calls it remembers, dropping the oldest first', () => {
+    const tracker = createModelErrorTracker();
+    const startCall = (runId: string) =>
+      tracker.callback.handleChatModelStart({}, [], runId, undefined, undefined, undefined, {
+        ls_provider: 'openai',
+        ls_model_name: runId,
+      });
+    for (let index = 0; index <= MAX_CALLS_IN_FLIGHT; index += 1) {
+      startCall(`run-${index}`);
+    }
+    const oldest = new Error('oldest failed');
+    const newest = new Error('newest failed');
+
+    tracker.callback.handleLLMError(oldest, 'run-0');
+    tracker.callback.handleLLMError(newest, `run-${MAX_CALLS_IN_FLIGHT}`);
+
+    expect(tracker.getModelIdentity(oldest)).toBeUndefined();
+    expect(tracker.getModelIdentity(newest)).toEqual({
+      provider: 'openai',
+      model: `run-${MAX_CALLS_IN_FLIGHT}`,
+    });
   });
 });

@@ -1,11 +1,12 @@
+import { readLogLabel } from './report';
+
 const MAX_ERROR_GRAPH_NODES = 32;
 const MAX_AGGREGATE_ENTRIES_INSPECTED = 32;
 
 type ObjectLike = object | ((...args: never[]) => unknown);
 
-const MAX_IDENTITY_CHARS = 128;
-/** Bounded single-line text: a provider or model name, never a payload. */
-const IDENTITY_TEXT = /^[\x21-\x7E][\x20-\x7E]*$/;
+/** In-flight calls a tracker remembers; a run past this many concurrent calls forgets the oldest. */
+export const MAX_CALLS_IN_FLIGHT = 256;
 
 /** Which provider and model a failed call went to, as LangChain reports it at call start. */
 export interface ModelIdentity {
@@ -35,22 +36,14 @@ export interface ModelErrorTracker {
   readonly getModelIdentity: (error: object) => ModelIdentity | undefined;
 }
 
-function readIdentityText(value: unknown): string | undefined {
-  return typeof value === 'string' &&
-    value.length <= MAX_IDENTITY_CHARS &&
-    IDENTITY_TEXT.test(value)
-    ? value
-    : undefined;
-}
-
 function readModelIdentity(
   metadata: Record<string, unknown> | undefined,
 ): ModelIdentity | undefined {
   if (metadata == null || typeof metadata !== 'object') {
     return undefined;
   }
-  const provider = readIdentityText(readProperty(metadata, 'ls_provider'));
-  const model = readIdentityText(readProperty(metadata, 'ls_model_name'));
+  const provider = readLogLabel(readProperty(metadata, 'ls_provider'));
+  const model = readLogLabel(readProperty(metadata, 'ls_model_name'));
   if (provider == null && model == null) {
     return undefined;
   }
@@ -104,9 +97,16 @@ export function createModelErrorTracker(): ModelErrorTracker {
       metadata?: Record<string, unknown>,
     ) {
       const identity = readModelIdentity(metadata);
-      if (typeof runId === 'string' && identity != null) {
-        callsInFlight.set(runId, identity);
+      if (typeof runId !== 'string' || identity == null) {
+        return;
       }
+      if (callsInFlight.size >= MAX_CALLS_IN_FLIGHT) {
+        const oldest = callsInFlight.keys().next();
+        if (oldest.done !== true) {
+          callsInFlight.delete(oldest.value);
+        }
+      }
+      callsInFlight.set(runId, identity);
     },
     handleLLMEnd(_output: unknown, runId?: string) {
       if (typeof runId === 'string') {

@@ -1,79 +1,61 @@
-import { getProviderErrorReport, formatProviderErrorFields } from './report';
+import { readLogLabel, getProviderErrorReport, formatProviderErrorFields } from './report';
 
 describe('getProviderErrorReport', () => {
-  it('reads status, provider code and type without the provider message', () => {
+  it('reads status, provider code and type, never the provider message', () => {
     const error = Object.assign(new Error('400 your prompt "PRIVATE-PROMPT" was rejected'), {
       status: 400,
       code: 'content_filter',
       type: 'invalid_request_error',
     });
 
-    const report = getProviderErrorReport(error, { includeMessage: false });
+    const report = getProviderErrorReport(error);
 
-    expect(report).toEqual({ status: 400, code: 'content_filter', type: 'invalid_request_error' });
+    expect(report).toEqual({
+      status: 400,
+      errcode: 'content_filter',
+      errtype: 'invalid_request_error',
+    });
     expect(JSON.stringify(report)).not.toContain('PRIVATE-PROMPT');
   });
 
   it('reads the nested OpenAI-compatible error body and the response status', () => {
     const error = Object.assign(new Error('failed'), {
       response: { status: 503 },
-      error: { code: 'provider_unavailable', type: 'server_error' },
+      error: { code: 'provider-unavailable', type: 'server_error' },
     });
 
-    expect(getProviderErrorReport(error, { includeMessage: false })).toEqual({
+    expect(getProviderErrorReport(error)).toEqual({
       status: 503,
-      code: 'provider_unavailable',
-      type: 'server_error',
+      errcode: 'provider-unavailable',
+      errtype: 'server_error',
     });
   });
 
-  it('drops a code or type that is not a machine identifier', () => {
-    const error = Object.assign(new Error('failed'), {
+  it.each([
+    ['a sentence', 'tell me about PRIVATE things'],
+    ['a capitalized token that may be a prompt word', 'Paris'],
+    ['a long token', 'a'.repeat(65)],
+    ['a token with other punctuation', 'x:y'],
+  ])('reports a code that is %s as other', (_name, code) => {
+    const error = Object.assign(new Error('failed'), { status: 500, code, type: code });
+
+    expect(getProviderErrorReport(error)).toEqual({
       status: 500,
-      code: 'tell me about PRIVATE things',
-      type: { nested: 'PRIVATE' },
+      errcode: 'other',
+      errtype: 'other',
     });
+  });
 
-    const report = getProviderErrorReport(error, { includeMessage: false });
+  it('reports a non-string code as other and omits an absent one', () => {
+    const error = Object.assign(new Error('failed'), { status: 500, code: { nested: 'PRIVATE' } });
 
-    expect(report).toEqual({ status: 500 });
+    expect(getProviderErrorReport(error)).toEqual({ status: 500, errcode: 'other' });
   });
 
   it('keeps a numeric provider code as text', () => {
     const error = Object.assign(new Error('failed'), { status: 402, code: 402 });
 
-    expect(getProviderErrorReport(error, { includeMessage: false })).toEqual({
-      status: 402,
-      code: '402',
-    });
-  });
-
-  it('keeps only the first line of the message with keys and organization ids masked', () => {
-    const error = Object.assign(
-      new Error(
-        'OpenRouter could not verify available credits for key sk-or-v1-abc123DEF456ghi789 ' +
-          'in org-AbCdEf123456 (Bearer abc.def) at https://openrouter.ai/api/v1/x?k=1. Retry shortly.\n' +
-          'second line PRIVATE-PROMPT',
-      ),
-      { status: 408 },
-    );
-
-    const report = getProviderErrorReport(error, { includeMessage: true });
-
-    expect(report.message).toBe(
-      'OpenRouter could not verify available credits for key [key] in [org] ' +
-        '(Bearer [redacted]) at https://openrouter.ai/[redacted] Retry shortly.',
-    );
-    expect(JSON.stringify(report)).not.toContain('PRIVATE-PROMPT');
-    expect(JSON.stringify(report)).not.toContain('abc123DEF456');
-  });
-
-  it('bounds the logged message', () => {
-    const error = new Error(`rejected ${'x'.repeat(1000)}`);
-
-    const report = getProviderErrorReport(error, { includeMessage: true });
-
-    expect(report.message?.length).toBeLessThanOrEqual(200);
+    expect(getProviderErrorReport(error)).toEqual({ status: 402, errcode: '402' });
   });
 
   it('contains hostile accessors', () => {
@@ -83,7 +65,26 @@ describe('getProviderErrorReport', () => {
       },
     });
 
-    expect(getProviderErrorReport(error, { includeMessage: true })).toEqual({});
+    expect(getProviderErrorReport(error)).toEqual({});
+  });
+});
+
+describe('readLogLabel', () => {
+  it('keeps a single-line label up to 128 characters, spaces and accents included', () => {
+    expect(readLogLabel('Anthropic Direto')).toBe('Anthropic Direto');
+    expect(readLogLabel('Provedor Ágil')).toBe('Provedor Ágil');
+    expect(readLogLabel('m'.repeat(128))).toBe('m'.repeat(128));
+  });
+
+  it.each([
+    ['multi-line', 'OpenRouter\nPRIVATE'],
+    ['control characters', 'Open\u0007Router'],
+    ['an ANSI escape', '\u001b[31mred'],
+    ['too long', 'm'.repeat(129)],
+    ['blank', '   '],
+    ['not text', 42],
+  ])('drops a label that is %s', (_name, value) => {
+    expect(readLogLabel(value)).toBeUndefined();
   });
 });
 
@@ -91,15 +92,16 @@ describe('formatProviderErrorFields', () => {
   it('writes key=value pairs in a fixed order and quotes values with spaces', () => {
     expect(
       formatProviderErrorFields({
-        message: 'Retry "shortly".',
+        errtype: 'server_error',
         status: 408,
         model: 'anthropic/claude-sonnet',
-        endpoint: 'Open Router',
+        endpoint: 'Open "Router"',
         provider: 'openrouter',
+        errcode: 'timeout',
       }),
     ).toBe(
-      'provider=openrouter endpoint="Open Router" model=anthropic/claude-sonnet status=408 ' +
-        'message="Retry \\"shortly\\"."',
+      'provider=openrouter endpoint="Open \\"Router\\"" model=anthropic/claude-sonnet ' +
+        'status=408 errcode=timeout errtype=server_error',
     );
   });
 

@@ -405,7 +405,7 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
     logger,
     responseMessageId: responseId,
     source: '[OpenAI API]',
-    endpoint: agent.provider,
+    endpoint: agent.endpoint ?? agent.provider,
     protectionEnabled: hasModelBoundContentProtection(
       appConfig?.filters,
       appConfig?.messageFilter?.pii,

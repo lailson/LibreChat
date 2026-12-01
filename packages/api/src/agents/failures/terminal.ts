@@ -9,8 +9,8 @@ import {
   resolveModelStreamError,
   getProviderErrorMessage,
 } from '../errors';
+import { readLogLabel, getProviderErrorReport, formatProviderErrorFields } from './report';
 import { getSafeErrorMetadata, isOwnedAbortError } from '../../utils/errors';
-import { getProviderErrorReport, formatProviderErrorFields } from './report';
 import { traceIdForMessage } from '../../langfuse/trace';
 import { createModelErrorTracker } from './tracker';
 
@@ -166,14 +166,11 @@ export function createTerminalRunErrorObserver({
         getUpstreamModelErrorMetadata(upstreamModelError, responseMessageId),
       );
       try {
+        const endpointLabel = readLogLabel(endpoint);
         const warning: ProviderErrorWarning = {
           ...modelErrorTracker.getModelIdentity(upstreamModelError),
-          ...(typeof endpoint === 'string' && endpoint !== '' ? { endpoint } : {}),
-          ...getProviderErrorReport(upstreamModelError, {
-            /* The same condition that keeps provider text off the user's screen keeps it out of
-             * the log: a provider message may echo the prompt. */
-            includeMessage: protectionEnabled === false,
-          }),
+          ...(endpointLabel != null ? { endpoint: endpointLabel } : {}),
+          ...getProviderErrorReport(upstreamModelError),
         };
         logger.warn?.(
           `${PROVIDER_ERROR_LOG_PREFIX} ${source} ${formatProviderErrorFields(warning)}`,

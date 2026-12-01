@@ -424,19 +424,19 @@ describe('terminal provider error warning', () => {
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(
       '[provider-error] [AgentClient] provider=openrouter endpoint=OpenRouter ' +
-        'model=anthropic/claude-sonnet status=402 code=insufficient_credits',
+        'model=anthropic/claude-sonnet status=402 errcode=insufficient_credits',
       {
         provider: 'openrouter',
         endpoint: 'OpenRouter',
         model: 'anthropic/claude-sonnet',
         status: 402,
-        code: 'insufficient_credits',
+        errcode: 'insufficient_credits',
       },
     );
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('PRIVATE-PROMPT');
   });
 
-  it('adds the masked first line of the provider message when no content protection applies', () => {
+  it('never logs the provider message, even without content protection', () => {
     const logger = { error: jest.fn(), warn: jest.fn() };
     const observer = createTerminalRunErrorObserver({
       logger,
@@ -444,10 +444,8 @@ describe('terminal provider error warning', () => {
       protectionEnabled: false,
     });
     const providerError = Object.assign(
-      new Error(
-        'OpenRouter could not verify available credits for this request in time. Retry shortly.\nPRIVATE',
-      ),
-      { status: 408 },
+      new Error('422 Unprocessable: "PRIVATE-PROMPT echoed by the gateway"'),
+      { status: 422 },
     );
     startCall(observer, 'run-1');
     observer.modelCallback.handleLLMError(providerError, 'run-1');
@@ -455,15 +453,27 @@ describe('terminal provider error warning', () => {
     observer.log(providerError);
 
     expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('status=408 message="OpenRouter'),
-      {
-        provider: 'openrouter',
-        model: 'anthropic/claude-sonnet',
-        status: 408,
-        message:
-          'OpenRouter could not verify available credits for this request in time. Retry shortly.',
-      },
+      '[provider-error] [AgentClient] provider=openrouter model=anthropic/claude-sonnet status=422',
+      { provider: 'openrouter', model: 'anthropic/claude-sonnet', status: 422 },
     );
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('PRIVATE-PROMPT');
+  });
+
+  it('drops an endpoint label that is not a bounded single line', () => {
+    const logger = { error: jest.fn(), warn: jest.fn() };
+    const observer = createTerminalRunErrorObserver({
+      logger,
+      source: '[AgentClient]',
+      endpoint: 'OpenRouter\nPRIVATE',
+    });
+    const providerError = Object.assign(new Error('failed'), { status: 500 });
+    observer.modelCallback.handleLLMError(providerError);
+
+    observer.log(providerError);
+
+    expect(logger.warn).toHaveBeenCalledWith('[provider-error] [AgentClient] status=500', {
+      status: 500,
+    });
   });
 
   it('does not warn for a failure that never reached the model provider', () => {
