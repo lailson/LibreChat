@@ -21,11 +21,13 @@ export interface ProviderErrorWarning extends ProviderErrorReport {
 }
 
 /**
- * Provider codes are snake_case, kebab-case or dotted lowercase identifiers (or numbers); system
- * and undici codes are uppercase (`ECONNRESET`, `UND_ERR_SOCKET`). Anything else may be a word
- * the provider echoed from the request, so it is reported as `other`.
+ * The code shapes this log accepts: multi-word snake_case of letters (`insufficient_credits`,
+ * `content_filter`), Node system errors (`ECONNRESET`, `EAI_AGAIN`), undici errors
+ * (`UND_ERR_SOCKET`) and short numbers. Anything else — a single word, mixed case, digits runs,
+ * a secret-shaped token — may come from the request or a credential, so it is reported as `other`.
  */
-const PROVIDER_CODE = /^(?:[a-z0-9][a-z0-9_.-]{0,63}|[A-Z][A-Z0-9_]{0,63})$/;
+const PROVIDER_CODE = /^(?:[a-z]+(?:_[a-z]+)+|E[A-Z_]{2,31}|UND_ERR_[A-Z_]{1,48}|\d{1,4})$/;
+const MAX_CODE_CHARS = 64;
 /** Same bound as the cause walk in `../errors`: a transport code sits a few causes deep. */
 const MAX_CAUSE_DEPTH = 4;
 const OTHER_CODE = 'other';
@@ -33,7 +35,21 @@ const MAX_LABEL_CHARS = 128;
 /** Control, format and line-separator characters: none belongs in a one-line label. */
 const NON_LABEL_CHARACTER = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 
-/** A provider, endpoint or model name as a bounded single line, or `undefined`. */
+/** Provider and model names: what model ids are made of, nothing a sentence needs. */
+const MODEL_LABEL = /^[A-Za-z0-9._:/@-]{1,128}$/;
+
+/**
+ * A provider or model name, `other` when the tenant-controlled value has any other shape, or
+ * `undefined` when there is none.
+ */
+export function readModelLabel(value: unknown): string | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  return typeof value === 'string' && MODEL_LABEL.test(value) ? value : OTHER_CODE;
+}
+
+/** An endpoint name as a bounded single line, or `undefined`. */
 export function readLogLabel(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.length > MAX_LABEL_CHARS) {
     return undefined;
@@ -65,7 +81,7 @@ function readField(error: object, field: string): string | undefined {
       }
       found = true;
       const text = toCodeText(candidate);
-      if (typeof text === 'string' && PROVIDER_CODE.test(text)) {
+      if (typeof text === 'string' && text.length <= MAX_CODE_CHARS && PROVIDER_CODE.test(text)) {
         return text;
       }
     }

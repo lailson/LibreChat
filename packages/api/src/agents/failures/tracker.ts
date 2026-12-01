@@ -1,4 +1,4 @@
-import { readLogLabel } from './report';
+import { readModelLabel } from './report';
 
 const MAX_ERROR_GRAPH_NODES = 32;
 const MAX_AGGREGATE_ENTRIES_INSPECTED = 32;
@@ -42,8 +42,8 @@ function readModelIdentity(
   if (metadata == null || typeof metadata !== 'object') {
     return undefined;
   }
-  const provider = readLogLabel(readProperty(metadata, 'ls_provider'));
-  const model = readLogLabel(readProperty(metadata, 'ls_model_name'));
+  const provider = readModelLabel(readProperty(metadata, 'ls_provider'));
+  const model = readModelLabel(readProperty(metadata, 'ls_model_name'));
   if (provider == null && model == null) {
     return undefined;
   }

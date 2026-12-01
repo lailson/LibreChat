@@ -21,12 +21,12 @@ describe('getProviderErrorReport', () => {
   it('reads the nested OpenAI-compatible error body and the response status', () => {
     const error = Object.assign(new Error('failed'), {
       response: { status: 503 },
-      error: { code: 'provider-unavailable', type: 'server_error' },
+      error: { code: 'provider_unavailable', type: 'server_error' },
     });
 
     expect(getProviderErrorReport(error)).toEqual({
       status: 503,
-      errcode: 'provider-unavailable',
+      errcode: 'provider_unavailable',
       errtype: 'server_error',
     });
   });
@@ -34,8 +34,13 @@ describe('getProviderErrorReport', () => {
   it.each([
     ['a sentence', 'tell me about PRIVATE things'],
     ['a capitalized token that may be a prompt word', 'Paris'],
+    ['a lowercase prompt word', 'hello'],
     ['mixed case', 'InternalServerException'],
-    ['a long token', 'a'.repeat(65)],
+    ['an AWS access key id', 'AKIAIOSFODNN7EXAMPLE'],
+    ['a secret-shaped lowercase token', 'sk-live-4eC39HqLyjWDarjtT1zdp7dc'],
+    ['kebab-case', 'provider-unavailable'],
+    ['snake_case with digits', 'error_12345678'],
+    ['a long token', `a_${'a'.repeat(64)}`],
     ['a token with other punctuation', 'x:y'],
   ])('reports a code that is %s as other', (_name, code) => {
     const error = Object.assign(new Error('failed'), { status: 500, code, type: code });
