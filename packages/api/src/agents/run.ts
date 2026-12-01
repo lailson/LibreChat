@@ -2417,10 +2417,6 @@ export async function createRun({
         modelCallbacks,
       ),
       transientRetryHandler,
-      () =>
-        logger.warn(
-          '[provider-retry] retryTransientProviderErrors is on, but this model allows no retries (maxRetries: 0); the extra attempt is disabled for it',
-        ),
     ) as t.RunLLMConfig;
 
     const joinInstructionMap = (map?: Record<string, unknown>) =>

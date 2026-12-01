@@ -104,9 +104,23 @@ export interface TransientRetryOptions {
 }
 
 /**
+ * Whether `pRetry` will make another attempt after this failure. LangChain's caller hands the
+ * handler only the error, so the attempt number is counted per caller (`this`): the agents library
+ * builds a fresh client for each model call and each fallback, so one caller serves one call. A
+ * caller reused across calls only overcounts, which can withhold the extra attempt but never spends
+ * it on a retry that does not happen. No readable `maxRetries` means no retry is assumed.
+ */
+function hasRetryLeft(caller: unknown, failedAttempts: number): boolean {
+  const maxRetries = readProperty(caller, 'maxRetries');
+  return typeof maxRetries === 'number' && failedAttempts <= maxRetries;
+}
+
+/**
  * `onFailedAttempt` for one run's model clients (one `createRun`). LangChain's default policy decides first —
  * it already retries 429 (honoring a short Retry-After) and 5xx, and refuses 400–413 — and this
- * handler only overrules a refusal, once per run, for OpenRouter's credit check timeout.
+ * handler only overrules a refusal, once per run, for OpenRouter's credit check timeout, and only
+ * when the caller still has a retry left: otherwise `pRetry` would stop anyway, and the run's extra
+ * attempt stays available to a fallback.
  *
  * LangChain's caller wraps the request that opens a response, never a stream being read, so the
  * extra attempt happens before any token reaches the user and inside the same model call:
@@ -119,11 +133,22 @@ export function createTransientRetryHandler({
   onRetry,
 }: TransientRetryOptions = {}): FailedAttemptHandler {
   let extraAttemptUsed = false;
+  const failedAttempts = new WeakMap<object, number>();
   return function onFailedAttempt(this: unknown, error: unknown): unknown {
+    const caller = typeof this === 'object' && this != null ? this : undefined;
+    const attempts = (caller ? (failedAttempts.get(caller) ?? 0) : 0) + 1;
+    if (caller) {
+      failedAttempts.set(caller, attempts);
+    }
     try {
       return fallback.call(this, error);
     } catch (refusal) {
-      if (extraAttemptUsed || !isCreditCheckTimeout(error) || isRateLimitRefusal(error as object)) {
+      if (
+        extraAttemptUsed ||
+        !hasRetryLeft(caller, attempts) ||
+        !isCreditCheckTimeout(error) ||
+        isRateLimitRefusal(error as object)
+      ) {
         throw refusal;
       }
       extraAttemptUsed = true;
@@ -144,32 +169,21 @@ type RetryClientOptions = {
 
 /**
  * Installs `handler` on a model client's options and on each fallback's. A configuration that set
- * its own `onFailedAttempt` keeps it, fallbacks included. Pass one handler per run. A client that
- * allows no retries (`maxRetries: 0`) does not get the handler, and `onInert` is told; its
- * fallbacks still do.
+ * its own `onFailedAttempt` keeps it, fallbacks included. Pass one handler per run.
  */
 export function withTransientRetry<T extends object>(
   options: T,
   handler: FailedAttemptHandler | undefined,
-  onInert?: () => void,
 ): T & RetryClientOptions {
-  const current = options as T & RetryClientOptions & { maxRetries?: unknown };
+  const current = options as T & RetryClientOptions;
   if (handler == null || current.onFailedAttempt != null) {
     return current;
   }
-  /* pRetry calls onFailedAttempt before it checks the retries left, so a client that allows none
-   * would spend the run's single attempt without making it. Skip it; its fallbacks may still use it. */
-  const allowsRetries = current.maxRetries !== 0;
-  if (!allowsRetries) {
-    onInert?.();
-  }
-  const withHandler: T & RetryClientOptions = allowsRetries
-    ? { ...current, onFailedAttempt: handler }
-    : { ...current };
+  const withHandler: T & RetryClientOptions = { ...current, onFailedAttempt: handler };
   if (Array.isArray(current.fallbacks)) {
     withHandler.fallbacks = current.fallbacks.map((fallback) => ({
       ...fallback,
-      clientOptions: withTransientRetry({ ...(fallback.clientOptions ?? {}) }, handler, onInert),
+      clientOptions: withTransientRetry({ ...(fallback.clientOptions ?? {}) }, handler),
     }));
   }
   return withHandler;
