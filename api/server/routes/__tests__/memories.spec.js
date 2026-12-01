@@ -1,12 +1,18 @@
 const express = require('express');
 const request = require('supertest');
 
+/** Every role check a request passed through, as its permission set ("USE+UPDATE"). */
+const mockAccessChecks = [];
+
 jest.mock('@librechat/api', () => ({
   ...jest.requireActual('@librechat/api'),
   Tokenizer: {
     getTokenCount: jest.fn().mockReturnValue(5),
   },
-  generateCheckAccess: jest.fn(() => (req, res, next) => next()),
+  generateCheckAccess: jest.fn(({ permissions }) => (req, res, next) => {
+    mockAccessChecks.push(permissions.join('+'));
+    next();
+  }),
 }));
 
 jest.mock('librechat-data-provider', () => ({
@@ -60,6 +66,7 @@ describe('memories routes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockAccessChecks.length = 0;
   });
 
   describe('POST /', () => {
@@ -235,6 +242,7 @@ describe('memories routes', () => {
         expect.objectContaining({ userId: 'user-1', key: 'preferences', value: 'updated value' }),
       );
       expect(toggleUserMemories).not.toHaveBeenCalled();
+      expect(mockAccessChecks).toEqual(['USE+UPDATE']);
     });
 
     it('still toggles memory usage when the body carries a boolean "memories"', async () => {
@@ -248,6 +256,21 @@ describe('memories routes', () => {
       expect(response.body).toEqual({ updated: true, preferences: { memories: false } });
       expect(toggleUserMemories).toHaveBeenCalledWith('user-1', false);
       expect(setMemory).not.toHaveBeenCalled();
+      expect(mockAccessChecks).toEqual(['USE+OPT_OUT']);
+    });
+
+    it('treats a body with both "memories" and "value" as the toggle', async () => {
+      toggleUserMemories.mockResolvedValue({ personalization: { memories: true } });
+
+      const response = await request(app)
+        .patch('/api/memories/preferences')
+        .send({ memories: true, value: 'x' });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ updated: true, preferences: { memories: true } });
+      expect(toggleUserMemories).toHaveBeenCalledWith('user-1', true);
+      expect(setMemory).not.toHaveBeenCalled();
+      expect(mockAccessChecks).toEqual(['USE+OPT_OUT']);
     });
 
     it('keeps rejecting a toggle body without a boolean "memories"', async () => {
