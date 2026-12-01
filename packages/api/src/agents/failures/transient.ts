@@ -5,15 +5,22 @@ import { readProperty, getSafeErrorMetadata } from '../../utils/errors';
 export type ProviderFailureKind = 'transient' | 'definitive' | 'unknown';
 
 /**
- * A provider sentence that asks to be retried. OpenRouter answers a credit check that timed out
- * with "could not verify available credits for this request in time. Retry shortly." — a hiccup on
- * their side, not a lack of credits, which arrives as 402 "Insufficient credits".
+ * OpenRouter's answer when its credit check times out: "OpenRouter could not verify available
+ * credits for this request in time. Retry shortly." A hiccup on their side, not a lack of credits.
  */
-const RETRY_SHORTLY = /\bretry shortly\b|could not verify available credits/i;
-/** A second attempt cannot fix these: the request, the key, the account or the content is the problem. */
-const DEFINITIVE_STATUSES = new Set([400, 401, 402, 403, 404, 413, 422]);
-const TRANSIENT_STATUSES = new Set([429, 502, 503, 504]);
+const CREDIT_CHECK_TIMEOUT = /could not verify available credits\b[^\n]*\bretry shortly/i;
+/** A real lack of credits or quota, whatever else the message says. */
+const CREDIT_EXHAUSTED = /insufficient[ _](?:credits|quota|balance|funds)/i;
+const CREDIT_CODES = new Set([
+  'insufficient_quota',
+  'insufficient_credits',
+  'billing_hard_limit_reached',
+]);
 const CONTENT_CODES = new Set(['content_filter', 'content_policy_violation', 'ContentFilter']);
+/** Auth and payment: no number of attempts fixes these, so they are never retried. */
+const NEVER_RETRIED_STATUSES = new Set([401, 402, 403]);
+const DEFINITIVE_STATUSES = new Set([400, 404, 413, 422]);
+const TRANSIENT_STATUSES = new Set([429, 502, 503, 504]);
 const MAX_MESSAGE_READ = 2000;
 
 function readMessage(error: object): string | undefined {
@@ -25,86 +32,95 @@ function readCode(error: object): unknown {
   return readProperty(error, 'code') ?? readProperty(readProperty(error, 'error'), 'code');
 }
 
-function isRetryShortly(error: object): boolean {
+function isRefusedForGood(error: object): boolean {
+  const code = readCode(error);
+  if (typeof code === 'string' && (CONTENT_CODES.has(code) || CREDIT_CODES.has(code))) {
+    return true;
+  }
+  const { status } = getSafeErrorMetadata(error);
+  if (status != null && NEVER_RETRIED_STATUSES.has(status)) {
+    return true;
+  }
   const message = readMessage(error);
-  return message != null && RETRY_SHORTLY.test(message);
+  return message != null && CREDIT_EXHAUSTED.test(message);
+}
+
+/** OpenRouter's credit check timeout, and nothing that also reads as an auth or credit refusal. */
+export function isCreditCheckTimeout(error: unknown): boolean {
+  if (error == null || typeof error !== 'object' || isRefusedForGood(error)) {
+    return false;
+  }
+  const message = readMessage(error);
+  return message != null && CREDIT_CHECK_TIMEOUT.test(message);
 }
 
 /**
- * Transient: the provider said to retry shortly, or answered 429/502/503/504. Definitive: a
- * content rejection, or a client, auth or credit status. The provider's "retry shortly" wins over
- * its status, since that sentence is all that tells a timed-out credit check from a real 402.
+ * Transient: OpenRouter's credit check timeout, or 429/502/503/504. Definitive: auth, payment,
+ * credit, quota or content refusals — even when their text also says to retry — and other client
+ * errors. Everything else is unknown.
  */
 export function classifyProviderFailure(error: unknown): ProviderFailureKind {
   if (error == null || typeof error !== 'object') {
     return 'unknown';
   }
-  const code = readCode(error);
-  if (typeof code === 'string' && CONTENT_CODES.has(code)) {
+  if (isRefusedForGood(error)) {
     return 'definitive';
   }
-  if (isRetryShortly(error)) {
+  if (isCreditCheckTimeout(error)) {
     return 'transient';
   }
   const { status } = getSafeErrorMetadata(error);
-  if (status != null && DEFINITIVE_STATUSES.has(status)) {
-    return 'definitive';
+  if (status != null && TRANSIENT_STATUSES.has(status)) {
+    return 'transient';
   }
-  return status != null && TRANSIENT_STATUSES.has(status) ? 'transient' : 'unknown';
+  return status != null && DEFINITIVE_STATUSES.has(status) ? 'definitive' : 'unknown';
 }
 
 export type FailedAttemptHandler = (error: unknown) => unknown;
 
-/** LangChain's own policy, which this handler defers to for every failure it does not own. */
+/** LangChain's own policy, which this handler defers to first, for every failure. */
 const defaultFailedAttemptHandler = (
   new AsyncCaller({}) as unknown as { onFailedAttempt: FailedAttemptHandler }
 ).onFailedAttempt;
 
 export interface TransientRetryOptions {
-  /** Policy for every failure other than "retry shortly"; LangChain's default when omitted. */
+  /** Policy consulted first for every failure; LangChain's default when omitted. */
   fallback?: FailedAttemptHandler;
-  /** Told about each extra attempt, so operators can count them. A throw here is contained. */
+  /** Told about the extra attempt, so operators can count them. A throw here is contained. */
   onRetry?: (error: unknown) => void;
 }
 
 /**
- * `onFailedAttempt` for a model client: one more attempt when the provider says to retry shortly,
- * LangChain's default policy for everything else — which already retries 429 (honoring a short
- * Retry-After) and 5xx, and never 400–403.
+ * `onFailedAttempt` for one request's model clients. LangChain's default policy decides first —
+ * it already retries 429 (honoring a short Retry-After) and 5xx, and refuses 400–413 — and this
+ * handler only overrules a refusal, once per request, for OpenRouter's credit check timeout.
  *
  * LangChain's caller wraps the request that opens a response, never a stream being read, so the
  * extra attempt happens before any token reaches the user and inside the same model call:
- * admission, the balance reservation and usage settlement all see one call. The budget is one per
- * caller; a client builds its caller per instance, and the graph builds a client per model call.
+ * admission, the balance reservation and usage settlement all see one call. Share one handler
+ * across a request's clients and fallbacks; the budget lives in it, so a new request starts fresh.
  * `pRetry`'s randomized backoff (1–2 s) is the wait.
  */
 export function createTransientRetryHandler({
   fallback = defaultFailedAttemptHandler,
   onRetry,
 }: TransientRetryOptions = {}): FailedAttemptHandler {
-  const retriedCallers = new WeakSet<object>();
-  const sharedBudget = {};
+  let extraAttemptUsed = false;
   return function onFailedAttempt(this: unknown, error: unknown): unknown {
-    if (
-      error == null ||
-      typeof error !== 'object' ||
-      classifyProviderFailure(error) !== 'transient' ||
-      !isRetryShortly(error)
-    ) {
-      return fallback.call(this, error);
-    }
-    /* LangChain calls the handler as a method of the caller; anything else shares one budget. */
-    const budget = this != null && typeof this === 'object' ? this : sharedBudget;
-    if (retriedCallers.has(budget)) {
-      throw error;
-    }
-    retriedCallers.add(budget);
     try {
-      onRetry?.(error);
-    } catch {
-      /* Observability must not change how the request fails. */
+      return fallback.call(this, error);
+    } catch (refusal) {
+      if (extraAttemptUsed || !isCreditCheckTimeout(error)) {
+        throw refusal;
+      }
+      extraAttemptUsed = true;
+      try {
+        onRetry?.(error);
+      } catch {
+        /* Observability must not change how the request fails. */
+      }
+      return undefined;
     }
-    return undefined;
   };
 }
 
@@ -114,26 +130,25 @@ type RetryClientOptions = {
 };
 
 /**
- * Installs the transient retry on a model client's options and on each fallback's, unless the
- * configuration already chose its own `onFailedAttempt`.
+ * Installs `handler` on a model client's options and on each fallback's, unless the
+ * configuration already chose its own `onFailedAttempt`. Pass one handler per request.
  */
 export function withTransientRetry<T extends object>(
   options: T,
-  enabled: boolean,
-  retryOptions: TransientRetryOptions = {},
+  handler: FailedAttemptHandler | undefined,
 ): T & RetryClientOptions {
   const current = options as T & RetryClientOptions;
-  if (!enabled) {
+  if (handler == null) {
     return current;
   }
   const withHandler: T & RetryClientOptions = {
     ...current,
-    onFailedAttempt: current.onFailedAttempt ?? createTransientRetryHandler(retryOptions),
+    onFailedAttempt: current.onFailedAttempt ?? handler,
   };
   if (Array.isArray(current.fallbacks)) {
     withHandler.fallbacks = current.fallbacks.map((fallback) => ({
       ...fallback,
-      clientOptions: withTransientRetry({ ...(fallback.clientOptions ?? {}) }, true, retryOptions),
+      clientOptions: withTransientRetry({ ...(fallback.clientOptions ?? {}) }, handler),
     }));
   }
   return withHandler;

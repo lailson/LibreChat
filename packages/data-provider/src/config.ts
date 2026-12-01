@@ -1358,10 +1358,10 @@ export const agentsEndpointSchema = baseEndpointSchema
         .max(1_000_000)
         .default(DEFAULT_MAX_PROVIDER_ERROR_CHARS),
       /**
-       * One extra attempt, before any token streams, when the provider says to retry shortly (e.g.
-       * OpenRouter's credit check timeout). Other failures keep LangChain's own retry policy.
+       * One extra attempt per request, before any token streams, for OpenRouter's credit check
+       * timeout. Other failures keep LangChain's own retry policy. Off until validated on canary.
        */
-      retryTransientProviderErrors: z.boolean().default(true),
+      retryTransientProviderErrors: z.boolean().default(false),
       /** Maximum inactivity between provider response body chunks; 0 disables the idle timeout. */
       modelResponseBodyTimeoutMs: z
         .number()
