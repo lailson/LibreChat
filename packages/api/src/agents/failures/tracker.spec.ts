@@ -204,13 +204,13 @@ describe('createModelErrorTracker model identity', () => {
     const error = new Error('provider failed');
     tracker.callback.handleChatModelStart({}, [], 'run-1', undefined, undefined, undefined, {
       ls_provider: 'openai',
-      ls_model_name: 'org/model-1.5:free@v2_beta',
+      ls_model_name: 'org/model-1.5:free@20240620',
     });
     tracker.callback.handleLLMError(error, 'run-1');
 
     expect(tracker.getModelIdentity(error)).toEqual({
       provider: 'openai',
-      model: 'org/model-1.5:free@v2_beta',
+      model: 'org/model-1.5:free@20240620',
     });
   });
 

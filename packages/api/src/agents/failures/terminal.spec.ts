@@ -461,7 +461,7 @@ describe('terminal provider error warning', () => {
 
   it.each([
     ['multi-line', 'OpenRouter\nPRIVATE'],
-    ['spaced', 'my endpoint with PRIVATE words'],
+    ['double-spaced', 'my  endpoint'],
     ['an e-mail', 'someone@example.com'],
   ])('reports a %s endpoint as other', (_name, endpoint) => {
     const logger = { error: jest.fn(), warn: jest.fn() };

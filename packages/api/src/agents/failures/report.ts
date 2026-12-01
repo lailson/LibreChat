@@ -35,13 +35,13 @@ const OTHER_CODE = 'other';
 /** Provider, endpoint and model names: what model ids are made of, nothing a sentence needs. */
 const MODEL_LABEL = /^[A-Za-z0-9._:/@-]{1,128}$/;
 /**
- * Shapes the charset lets through that are credentials or people, not names: an e-mail, an
- * OpenAI/Stripe-style key, an AWS access key id, a Google API key, or a long unbroken token.
- * A Vertex model version (`claude-3-5-sonnet@20240620`) has no domain after `@` and stays.
+ * Shapes the charset lets through that are credentials or people, not names: an e-mail (any `@`
+ * followed by a letter), an OpenAI/Stripe-style key, an AWS access key id, a Google API key, or a
+ * long unbroken token. A Vertex model version (`claude-3-5-sonnet@20240620`) has digits after `@`.
  */
 const SECRET_OR_PERSON = [
-  /@[^@]*\.[A-Za-z]{2,}$/,
-  /^(?:sk|pk|rk)-/,
+  /@[A-Za-z]/,
+  /^(?:sk|pk|rk)[-_]/,
   /^AKIA[0-9A-Z]{16}$/,
   /^AIza[0-9A-Za-z_-]{20,}$/,
   /[A-Za-z0-9]{32,}/,
@@ -57,6 +57,24 @@ export function readModelLabel(value: unknown): string | undefined {
     return undefined;
   }
   if (typeof value !== 'string' || !MODEL_LABEL.test(value)) {
+    return OTHER_CODE;
+  }
+  return SECRET_OR_PERSON.some((pattern) => pattern.test(value)) ? OTHER_CODE : value;
+}
+
+/** Endpoint names may hold single spaces (`Anthropic Direto`); otherwise as model names. */
+const ENDPOINT_LABEL = /^[A-Za-z0-9._:/@-]+(?: [A-Za-z0-9._:/@-]+)*$/;
+const MAX_LABEL_CHARS = 128;
+
+/**
+ * An endpoint name, `other` when it has any other shape, or `undefined` when there is none.
+ * Endpoint names come from `librechat.yaml` (`endpoints.custom[].name`), not from users.
+ */
+export function readEndpointLabel(value: unknown): string | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  if (typeof value !== 'string' || value.length > MAX_LABEL_CHARS || !ENDPOINT_LABEL.test(value)) {
     return OTHER_CODE;
   }
   return SECRET_OR_PERSON.some((pattern) => pattern.test(value)) ? OTHER_CODE : value;

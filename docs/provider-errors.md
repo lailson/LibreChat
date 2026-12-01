@@ -18,11 +18,16 @@ Responses ingresses. Non-agent chats run as ephemeral agents, so they take the s
 | `status` | HTTP status of the provider response | |
 | `errcode`, `errtype` | the provider's error code and type, else the first valid one on its `error` body or `cause` chain | multi-word snake_case (`insufficient_credits`), a Node system code (`ECONNRESET`), an undici code (`UND_ERR_SOCKET`) or a short number; anything else (a single word, mixed case, a secret-shaped token) is logged as `other` |
 
-`provider`, `endpoint` and `model` are logged only when made of `[A-Za-z0-9._:/@-]` (at most 128
-characters) and not shaped like an e-mail or a credential (`sk-…`, `AKIA…`, `AIza…`, a long unbroken
-token); anything else is logged as `other`. Model names are validated against the endpoint's model
-list before a run (`validateAgentModel`), and endpoint names come from `librechat.yaml`. Values with
-quotes would be written quoted (`"..."`).
+`provider` and `model` are logged only when made of `[A-Za-z0-9._:/@-]` (at most 128 characters);
+`endpoint` may also hold single spaces (`Anthropic Direto`). None may be shaped like an e-mail (an
+`@` followed by a letter) or a credential (`sk-`/`sk_`, `pk_`, `rk_`, `AKIA…`, `AIza…`, a long
+unbroken token); anything else is logged as `other`. A Vertex version (`model@20240620`) stays.
+
+Who controls them: endpoint names come from the deployment's `librechat.yaml`
+(`endpoints.custom[].name`, `packages/data-provider/src/config.ts:1739`), which the inventory
+writes; model names are checked against that endpoint's model list before a run
+(`packages/api/src/agents/validation.ts:973-983`). Neither is free text from a user. Values with
+spaces are written quoted (`"..."`).
 
 Never logged: the provider's message, the prompt, the model's answer, request bodies or headers.
 An OpenAI-compatible gateway may echo the prompt in its error message, and the log store is
@@ -37,13 +42,14 @@ prints only the message; with `CONSOLE_JSON=true` the same fields are also JSON 
 
 ## LogQL
 
-Count by provider, model and status over the last day, per tenant. Each value runs up to the next
-space or escape sequence (the console format colorizes the line):
+Count by provider, model and status over the last day, per tenant. An endpoint with spaces is quoted;
+other values run up to the next space or escape sequence (the console format colorizes the line):
 
 ```logql
-sum by (tenant, provider, model, status, errcode) (
+sum by (tenant, endpoint, provider, model, status, errcode) (
   count_over_time(
     {tenant=~".+"} |= "[provider-error]"
+      | regexp `endpoint=(?P<endpoint>"[^"]*"|[^\s"\x1b]+)`
       | regexp `provider=(?P<provider>[^\s"\x1b]+)`
       | regexp `model=(?P<model>[^\s"\x1b]+)`
       | regexp `status=(?P<status>\d+)`

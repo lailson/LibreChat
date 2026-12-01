@@ -1,4 +1,9 @@
-import { readModelLabel, getProviderErrorReport, formatProviderErrorFields } from './report';
+import {
+  readModelLabel,
+  readEndpointLabel,
+  getProviderErrorReport,
+  formatProviderErrorFields,
+} from './report';
 
 describe('getProviderErrorReport', () => {
   it('reads status, provider code and type, never the provider message', () => {
@@ -109,7 +114,11 @@ describe('readModelLabel', () => {
     ['an ANSI escape', '\u001b[31mred'],
     ['too long', 'm'.repeat(129)],
     ['an e-mail', 'someone@example.com'],
+    ['an e-mail without a dotted domain', 'joao@corp'],
     ['an OpenAI-style key', 'sk-live-4eC39HqLyjWDarjtT1zdp7dc'],
+    ['a Stripe-style key', 'sk_live_4eC39HqLyjWDarjtT1'],
+    ['a publishable key', 'pk_test_abc'],
+    ['a restricted key', 'rk_live_abc'],
     ['an AWS access key id', 'AKIAIOSFODNN7EXAMPLE'],
     ['a Google API key', 'AIzaSyD-9tSrke72PouQMnMX-a7eZSW0jkFMBWY'],
     ['a long unbroken token', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'],
@@ -120,6 +129,24 @@ describe('readModelLabel', () => {
 
   it('reports nothing for an absent value', () => {
     expect(readModelLabel(undefined)).toBeUndefined();
+  });
+});
+
+describe('readEndpointLabel', () => {
+  it.each(['Anthropic Direto', 'Open Router', 'OpenRouter', 'azure-east'])('keeps %s', (value) => {
+    expect(readEndpointLabel(value)).toBe(value);
+  });
+
+  it.each([
+    ['two spaces in a row', 'Open  Router'],
+    ['a leading space', ' OpenRouter'],
+    ['multi-line', 'OpenRouter\nPRIVATE'],
+    ['a tab', 'Open\tRouter'],
+    ['an e-mail', 'joao@corp'],
+    ['a key', 'sk_live_abc'],
+    ['too long', `${'a'.repeat(100)} ${'b'.repeat(30)}`],
+  ])('reports an endpoint with %s as other', (_name, value) => {
+    expect(readEndpointLabel(value)).toBe('other');
   });
 });
 
