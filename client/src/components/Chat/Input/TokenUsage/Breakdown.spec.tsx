@@ -558,12 +558,12 @@ describe('TokenUsage Breakdown', () => {
        *  the cache rows above still count the same traffic. */
       const cachedSubagent = {
         ...view,
-        branchUsage: { ...view.branchUsage, cacheRead: 900 },
+        branchUsage: { ...view.branchUsage, cacheRead: 1200 },
         subagentUsage: {
           input: 0,
           output: 0,
-          cacheRead: 900,
-          cacheWrite: 100,
+          cacheRead: 1200,
+          cacheWrite: 300,
           cost: 0,
           costKnown: true,
         },
@@ -572,18 +572,20 @@ describe('TokenUsage Breakdown', () => {
       renderBreakdown({ view: cachedSubagent });
       await userEvent.click(toggle());
 
-      /** 900 cache reads + 100 cache writes. The expected text comes from
-       *  `formatTokens`, which follows the runtime locale on purpose: with
-       *  LANG=pt_BR.UTF-8 it reads "1 mil", and the literal "1K" failed by
-       *  where it ran, not by what it measures (task #638). pt-BR also puts a
-       *  NO-BREAK SPACE before "mil", which `toHaveTextContent` collapses in the
-       *  DOM text but not in the expected string, so it is normalized here. */
-      const subtotal = formatTokens(1000).replace(/\s+/g, ' ');
-      expect(subtotal).toMatch(/1/);
+      /** 1200 cache reads + 300 cache writes = 1500, off the round thousand so a
+       *  wrong sum (1200, 300, 1010) renders differently. The expected text comes
+       *  from `formatTokens`, which follows the runtime locale on purpose: with
+       *  LANG=pt_BR.UTF-8 it reads "1,5 mil", and a literal en-US string failed
+       *  by where it ran, not by what it measures (task #638). pt-BR also puts a
+       *  NO-BREAK SPACE before "mil"; both sides are normalized the same way and
+       *  compared whole, not as a substring. */
+      const normalize = (text: string) => text.replace(/\s+/g, ' ').trim();
+      const subtotal = normalize(formatTokens(1500));
+      expect(subtotal).toMatch(/^1[.,]5\s?\D+$/u);
       const totals = within(screen.getByTestId('token-usage-totals'));
-      expect(
-        totals.getByText('com_ui_context_subagents_all').parentElement?.nextElementSibling,
-      ).toHaveTextContent(subtotal);
+      const cell = totals.getByText('com_ui_context_subagents_all').parentElement
+        ?.nextElementSibling;
+      expect(normalize(cell?.textContent ?? '')).toBe(subtotal);
     });
   });
 

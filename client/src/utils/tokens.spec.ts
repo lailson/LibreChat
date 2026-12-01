@@ -544,6 +544,15 @@ describe('estimateTokens', () => {
     expect(formatTokens(Number.POSITIVE_INFINITY)).toBe('0');
     expect(formatTokens(-10)).toBe('0');
   });
+
+  it('compacts thousands in any locale', () => {
+    /** Property, not a literal: en reads "1K" / "1.5K", pt-BR "1 mil" / "1,5 mil"
+     *  (with a no-break space). Either way the count is compacted, never "1000". */
+    const thousand = formatTokens(1000);
+    expect(thousand).not.toContain('1000');
+    expect(thousand).toMatch(/^1\s?\D+$/u);
+    expect(formatTokens(1500)).toMatch(/^1[.,]5\s?\D+$/u);
+  });
 });
 
 describe('normalizeUsageUnits', () => {
