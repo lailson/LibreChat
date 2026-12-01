@@ -8,10 +8,11 @@ meta:
   staleness_days: 45
   fx:
     BRL:
-      per_usd: 5.938
+      per_usd: 5.5593
       source: https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL
-      # conferido 2026-11-23T03:04Z: a fonte devolveu 5.938 (fixing do BCE de 2026-11-20)
-      checked_at: '2026-11-23'
+      # conferido 2026-12-01T13:10Z: a fonte devolveu 5.5593 (fixing do BCE de 2026-11-30);
+      # antes 5.938 (fixing de 2026-11-20), queda de 6,38%
+      checked_at: '2026-12-01'
       # A idade e conferida pelo sensor semanal (labschat-fx-quote-age.yml), nao pelo
       # spec de PR: vencida, ele abre a issue fx-quote-stale e fica vermelho.
       staleness_days: 7
@@ -22,9 +23,10 @@ meta:
       image_divisor_note:
         'o divisor que a tabela da imagem usa, fixo em codigo. 5,5 e DECISAO COMERCIAL do dono
         (23/11/2026, task #495, opcao B), NAO erro de cambio: o divisor e o preco que o cliente
-        paga no Sabia e nas ferramentas da Maritaca. Repinar para a cotacao (5,9) baixaria esse
-        preco ~6,8% e a margem sobre o custo de ~8% para ~0,6%. Mudar este numero e mudar preco:
-        pede decisao do dono, nao renovacao de cotacao.'
+        paga no Sabia e nas ferramentas da Maritaca. Com a cotacao de 01/12/2026 (5,5593) a margem
+        da tabela BRL sobre o custo caiu de ~7,96% para ~1,07% sem o divisor mexer: o real
+        valorizou. Decisao do dono em 01/12/2026: manter o divisor 5,5 e o preco (margem ~1%).
+        Mudar este numero e mudar preco: pede decisao do dono, nao renovacao de cotacao.'
   served_note:
     'served: false = nenhum spec do inventario aponta para esta chave, entao ela nao esta em
     FLEET_MODELS e o portao de preco nao a alcanca — nao porque um filtro a exclua, mas porque a ANCORA
@@ -35,8 +37,9 @@ meta:
     TETO de 10% asserido no teste (BANDA_TETO_PCT) — nao derivada da deriva, que foi tentado e e
     circular: o desvio medido E a deriva cambial, entao banda calculada dela cobre a si mesma e o portao
     nunca acende. Era 5%; o dono a alargou para 10% em 23/11/2026 (task #495) ao manter o divisor 5,5
-    como preco. Hoje o divisor 5,50 contra cotacao 5,938 da 7,96%; passando de 10% a decisao volta ao
-    dono (repinar o preco ou rever a margem), nao a este numero.'
+    como preco. Em 01/12/2026 o divisor 5,50 contra cotacao 5,5593 da 1,07% (era 7,96% contra
+    5,938); passando de 10% a decisao volta ao dono (repinar o preco ou rever a margem), nao a este
+    numero.'
   share_staleness_days: 90
   share_staleness_note:
     'off_peak_share e uma medicao de TRAFEGO, nao de preco: ela envelhece sem o provedor
@@ -243,6 +246,12 @@ models:
     cache_read: 0.075
     dated_step:
       from: '2027-01-01T00:00:00-08:00'
+      # ultimo anel: sebrae_pi, fiepi e ja passaram a 0.7.20 (>= shipsIn 0.7.18) em 2026-11-19,
+      # labschat-ansible b6d56072; labschat-ai em 0.7.18 desde 2026-11-17 e grupo-ativa em
+      # 0.7.20 desde 2026-11-19. A stack sebrae-pi (no grupo-ativa) nasce em 0.7.22 em
+      # 2026-11-22 (8efd100b), ja acima do shipsIn. Conferido no inventario (master 278c5695)
+      # em 2026-12-01.
+      fleet_since: '2026-11-19'
       prompt: 1.5
       completion: 7.5
       cache_read: 0.15
@@ -264,6 +273,12 @@ models:
     cache_read: 0.075
     dated_step:
       from: '2027-01-01T00:00:00-08:00'
+      # ultimo anel: sebrae_pi, fiepi e ja passaram a 0.7.20 (>= shipsIn 0.7.18) em 2026-11-19,
+      # labschat-ansible b6d56072; labschat-ai em 0.7.18 desde 2026-11-17 e grupo-ativa em
+      # 0.7.20 desde 2026-11-19. A stack sebrae-pi (no grupo-ativa) nasce em 0.7.22 em
+      # 2026-11-22 (8efd100b), ja acima do shipsIn. Conferido no inventario (master 278c5695)
+      # em 2026-12-01.
+      fleet_since: '2026-11-19'
       prompt: 1.5
       completion: 7.5
       cache_read: 0.15
@@ -284,6 +299,12 @@ models:
     cache_read: 0.075
     dated_step:
       from: '2027-01-01T00:00:00-08:00'
+      # ultimo anel: sebrae_pi, fiepi e ja passaram a 0.7.20 (>= shipsIn 0.7.18) em 2026-11-19,
+      # labschat-ansible b6d56072; labschat-ai em 0.7.18 desde 2026-11-17 e grupo-ativa em
+      # 0.7.20 desde 2026-11-19. A stack sebrae-pi (no grupo-ativa) nasce em 0.7.22 em
+      # 2026-11-22 (8efd100b), ja acima do shipsIn. Conferido no inventario (master 278c5695)
+      # em 2026-12-01.
+      fleet_since: '2026-11-19'
       prompt: 1.5
       completion: 7.5
       cache_read: 0.15
@@ -303,6 +324,10 @@ models:
       na tarifa de input como nas linhas 3.x. Preco introdutorio ate 30/11/2026.
     dated_step:
       from: '2026-12-01T00:00:00-08:00'
+      # data do deploy da 0.7.23 (= shipsIn) no canario labschat-ai, labschat-ansible 11131371:
+      # o canario e o unico tenant que serve o modelo (decisao de 23/11/2026, #514; o preflight
+      # impede servi-lo abaixo da 0.7.23). Conferido no inventario (master 278c5695) em 2026-12-01.
+      fleet_since: '2026-11-24'
       prompt: 4
       completion: 20
       cache_read: 0.2
@@ -351,7 +376,7 @@ models:
     checked_at: '2026-12-01'
     checked_note: 'relido em 2026-12-01 na fonte: off-peak 0,15/0,60, peak 0,30/1,20, cache 0,003/0,006, sem mudanca'
     currency: USD
-    weighting: 93,3% fora de pico, medido em 60 dias do razão
+    weighting: 93,3% fora de pico (medido 94,3% em 2026-12-01; ver share_note)
     peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
     served: true
     is_proxy_for: deepseek-flash
@@ -364,8 +389,22 @@ models:
       prompt: 0.3
       completion: 1.2
     off_peak_share: 0.933
-    share_measured_at: '2026-09-10'
-    share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
+    share_measured_at: '2026-12-01'
+    share_source:
+      'razao da producao (transactions do LibreChat do labschat-ai, unico tenant com
+      api.deepseek.com nas configs montadas; leitura pela credencial so-find da sonda),
+      janela de 30 dias 2026-11-01T12:00Z a 2026-12-01T12:00Z, rawAmount < 0, modelos
+      deepseek-flash, deepseek-v4-flash e deepseek-v4-pro, pico = 01-04h e 06-10h UTC seg-sex:
+      26,90M tokens, 94,27% fora de pico (deepseek-flash 97,97% de 8,14M, deepseek-v4-flash
+      92,66% de 18,77M, deepseek-v4-pro sem trafego). Em 60 dias: 70,41M tokens, 94,01%.
+      Medicao anterior: 2026-09-10, 60 dias, 20,14M tokens, 93,3%.'
+    share_note:
+      'a share declarada segue 0,933 apesar da medicao de 94,27%: adotar 0,943 reprecia as
+      tres linhas em -0,93% (Flash 0,15855/0,6342/0,003171, Pro 0,69762/2,09286/0,023254) e
+      exige nova imagem; decisao do dono em 01/12/2026: manter 0.933, sem repreciar (medicao
+      94,27%). Com 0,933 a media declarada fica ~0,9% acima do custo medido, a favor da casa. As
+      duas rotas Flash precisam da mesma share porque deepseek-v4-flash e proxy colado no
+      deepseek-flash.'
     cache_read_inputs:
       off_peak: 0.003
       peak: 0.006
@@ -378,7 +417,7 @@ models:
     source: https://api-docs.deepseek.com/quick_start/pricing
     checked_at: '2026-11-27'
     currency: USD
-    weighting: 93,3% fora de pico, medido em 60 dias do razão
+    weighting: 93,3% fora de pico (herdada das rotas Flash; o Pro nunca foi medido, ver share_note)
     peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
     served: true
     note:
@@ -393,8 +432,25 @@ models:
       prompt: 1.32
       completion: 3.96
     off_peak_share: 0.933
-    share_measured_at: '2026-09-10'
-    share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
+    share_measured_at: '2026-12-01'
+    share_source:
+      'razao da producao (transactions do LibreChat do labschat-ai, unico tenant com
+      api.deepseek.com nas configs montadas; leitura pela credencial so-find da sonda),
+      janela de 30 dias 2026-11-01T12:00Z a 2026-12-01T12:00Z, rawAmount < 0, modelos
+      deepseek-flash, deepseek-v4-flash e deepseek-v4-pro, pico = 01-04h e 06-10h UTC seg-sex:
+      26,90M tokens, 94,27% fora de pico (deepseek-flash 97,97% de 8,14M, deepseek-v4-flash
+      92,66% de 18,77M, deepseek-v4-pro sem trafego). Em 60 dias: 70,41M tokens, 94,01%.
+      Medicao anterior: 2026-09-10, 60 dias, 20,14M tokens, 93,3%.'
+    share_note:
+      'a share declarada segue 0,933 apesar da medicao de 94,27%: adotar 0,943 reprecia as
+      tres linhas em -0,93% (Flash 0,15855/0,6342/0,003171, Pro 0,69762/2,09286/0,023254) e
+      exige nova imagem; decisao do dono em 01/12/2026: manter 0.933, sem repreciar (medicao
+      94,27%). Com 0,933 a media declarada fica ~0,9% acima do custo medido, a favor da casa. As
+      duas rotas Flash precisam da mesma share porque deepseek-v4-flash e proxy colado no
+      deepseek-flash.
+      O Pro NUNCA foi medido: deepseek-v4-pro nao teve trafego na janela, e a share desta linha
+      e herdada das rotas Flash, nao observada. A proxima renovacao (ate 2027-03-01) precisa
+      medir o Pro; sem trafego de novo, registrar que segue herdada.'
     cache_read_inputs:
       off_peak: 0.022
       peak: 0.044
@@ -722,7 +778,7 @@ models:
     checked_at: '2026-12-01'
     checked_note: 'relido em 2026-12-01 na fonte: off-peak 0,15/0,60, peak 0,30/1,20, cache 0,003/0,006, sem mudanca'
     currency: USD
-    weighting: 93,3% fora de pico, medido em 60 dias do razão
+    weighting: 93,3% fora de pico (medido 94,3% em 2026-12-01; ver share_note)
     peak_hours_utc: 01:00-04:00 e 06:00-10:00, seg-sex
     served: true
     off_peak:
@@ -732,8 +788,22 @@ models:
       prompt: 0.3
       completion: 1.2
     off_peak_share: 0.933
-    share_measured_at: '2026-09-10'
-    share_source: 60 dias do razao da producao, 20,14M tokens DeepSeek
+    share_measured_at: '2026-12-01'
+    share_source:
+      'razao da producao (transactions do LibreChat do labschat-ai, unico tenant com
+      api.deepseek.com nas configs montadas; leitura pela credencial so-find da sonda),
+      janela de 30 dias 2026-11-01T12:00Z a 2026-12-01T12:00Z, rawAmount < 0, modelos
+      deepseek-flash, deepseek-v4-flash e deepseek-v4-pro, pico = 01-04h e 06-10h UTC seg-sex:
+      26,90M tokens, 94,27% fora de pico (deepseek-flash 97,97% de 8,14M, deepseek-v4-flash
+      92,66% de 18,77M, deepseek-v4-pro sem trafego). Em 60 dias: 70,41M tokens, 94,01%.
+      Medicao anterior: 2026-09-10, 60 dias, 20,14M tokens, 93,3%.'
+    share_note:
+      'a share declarada segue 0,933 apesar da medicao de 94,27%: adotar 0,943 reprecia as
+      tres linhas em -0,93% (Flash 0,15855/0,6342/0,003171, Pro 0,69762/2,09286/0,023254) e
+      exige nova imagem; decisao do dono em 01/12/2026: manter 0.933, sem repreciar (medicao
+      94,27%). Com 0,933 a media declarada fica ~0,9% acima do custo medido, a favor da casa. As
+      duas rotas Flash precisam da mesma share porque deepseek-v4-flash e proxy colado no
+      deepseek-flash.'
     note: nome canonico do provedor; o spec do menu pede este id e o legado
       deepseek-v4-flash fica servido para conversa restaurada.
     cache_read_inputs:
