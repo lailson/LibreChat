@@ -22,6 +22,11 @@ name: labschat-ci
 # has no docker, so it never got `labschat`) besides ci-1, ci-2 and
 # thereza-wsl. A job that needs docker, a service container or a browser stays
 # on [self-hosted, labschat].
+# Measured on 2026-12-01 (task #655): aws-ci-1..5 also run these jobs (both
+# labels), and the five are ONE machine (ip-172-31-5-207) and one user, work dirs
+# /home/runner/rN/_work under a single HOME. Anything a job keeps in HOME is
+# shared by five concurrent jobs; the mongod binary now lives in each runner's
+# `_work` (see the labschat-ci-setup action).
 # The cost notes below were written for billed minutes. On self-hosted a
 # minute costs queue time, not money. With one runner sharding saved no
 # wall-clock either; with thereza-wsl it can, but only while that machine is
@@ -427,25 +432,40 @@ jobs:
       # do main que roda o setup, e ~10 s de download + o upload uma vez por
       # lockfile. O lockfile acende os dois filtros, então o setup roda nesse
       # push. Um escritor só, como o node_modules.
+      #
+      # O binário mora no `_mongodb-binaries` do `_work` deste runner, o mesmo
+      # diretório que a restauração preenche e que os testes resolvem (task
+      # #655; a causa medida está no labschat-ci-setup e em
+      # scripts/mongod-binary.cjs). O cache viaja por `.ci-mongodb-binaries`,
+      # dentro do workspace: o `path` é o mesmo texto literal nos três passos
+      # (o actions/cache põe o texto na versão da entrada; um path expandido
+      # por runner daria um cache por runner) e não pode ter `..` (o
+      # @actions/glob recusa no save). O selftest do script cobra os três.
+      - name: Per-runner MongoDB binary dir
+        if: github.ref == 'refs/heads/main'
+        run: node scripts/mongod-binary.cjs prepare
       - name: MongoDB binary cached for this lockfile?
         id: mongo-bin
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/restore@v5
         with:
-          path: ~/.cache/mongodb-binaries
+          path: .ci-mongodb-binaries
           key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           lookup-only: true
-      # Mesma resolução dos testes (versão do pacote, ~/.cache/mongodb-binaries);
-      # o postinstall do mongodb-memory-server baixa para node_modules/.cache, não
-      # para cá.
+      # Baixa para o diretório do runner (o getPath() puro se contentaria com
+      # uma cópia em ~/.cache) se ele ainda não tem o binário, confere que a
+      # biblioteca resolve exatamente esse arquivo e copia para o trânsito do
+      # save. Se o runner já tem o binário, não regrava.
       - name: Preload MongoDB binary (cache miss)
         if: github.ref == 'refs/heads/main' && steps.mongo-bin.outputs.cache-hit != 'true'
-        run: node -e "require('mongodb-memory-server-core').MongoBinary.getPath().then((p) => console.log(p))"
+        run: |
+          node scripts/mongod-binary.cjs ensure
+          node scripts/mongod-binary.cjs stage
       - name: Save MongoDB binary
         if: github.ref == 'refs/heads/main' && steps.mongo-bin.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
-          path: ~/.cache/mongodb-binaries
+          path: .ci-mongodb-binaries
           key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Upload package dists
         uses: actions/upload-artifact@v7
@@ -558,6 +578,13 @@ jobs:
       - name: Gate do labschat-image lista os jobs Tests/Build daqui
         if: ${{ !cancelled() }}
         run: node scripts/check-image-gate-jobs.cjs
+      # O mongod de cada runner (task #655): prova que um binário aberto para
+      # escrita por outro processo dá ETXTBSY, que o layout antigo (HOME
+      # compartilhado) cai nisso e o do labschat-ci-setup não, e que os três
+      # passos de cache do mongod usam o mesmo path literal. Sem rede.
+      - name: Prova do mongod por runner
+        if: ${{ !cancelled() }}
+        run: node --test scripts/mongod-binary.selftest.cjs
 
   build:
     name: Build (client)
