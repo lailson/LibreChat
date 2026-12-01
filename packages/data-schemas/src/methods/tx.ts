@@ -596,9 +596,9 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     // endpoint declares a tokenConfig — see the header of this file. It matters
     // more for auto than the rest: LabsChat.Ai is the tenant that serves it
     // AND the tenant that still carries a hand-written card.
-    'deepseek/deepseek-v4-flash': { prompt: 0.091, completion: 0.182 },
+    'deepseek/deepseek-v4-flash': { prompt: 0.09, completion: 0.18 },
     // Wins over the key above for the alias; source and history in pricing/provider-costs.yaml.
-    '~deepseek/deepseek-v4-flash-latest': { prompt: 0.0434, completion: 0.3 },
+    '~deepseek/deepseek-v4-flash-latest': { prompt: 0.0456, completion: 0.27 },
     'deepseek/deepseek-v4-pro': { prompt: 0.95526, completion: 1.91052 },
     // The origin provider's price (Z.AI), not the catalogue's top line: that
     // line is whichever endpoint is cheapest at the moment and moves with it.
@@ -779,9 +779,9 @@ export const cacheTokenValues: Record<string, { write?: number; read: number }> 
   // policy this change follows says earns nothing. read 0.079605: what the
   // inventory bills for or-auto (owner's decision D22).
   'openrouter/auto': { write: 0.95526, read: 0.079605 },
-  'deepseek/deepseek-v4-flash': { write: 0.091, read: 0.0182 },
+  'deepseek/deepseek-v4-flash': { write: 0.09, read: 0.018 },
   // Source and history in pricing/provider-costs.yaml.
-  '~deepseek/deepseek-v4-flash-latest': { write: 0.0434, read: 0.035 },
+  '~deepseek/deepseek-v4-flash-latest': { write: 0.0456, read: 0.035 },
   // Off the menu since 2026-11-28 (D27: only DeepSeek's direct route is served),
   // which voided the 0.20 of D5; kept as the or-auto proxy target and fallback,
   // at the proxy's 0.079605. Source in provider-costs.yaml.

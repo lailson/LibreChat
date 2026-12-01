@@ -427,19 +427,20 @@ models:
   - key: deepseek/deepseek-v4-flash
     endpoint: OpenRouter
     regime: custom
-    prompt: 0.091
-    completion: 0.182
+    prompt: 0.09
+    completion: 0.18
     source: https://openrouter.ai/api/v1/models/deepseek/deepseek-v4-flash/endpoints
-    checked_at: '2026-10-23'
+    checked_at: '2026-12-01'
     served: false
     served_note:
       nenhum spec aponta para esta chave — o catalogo serve o alias ~deepseek/deepseek-v4-flash-latest.
       A tabela da imagem mantem o id, a um rename de distancia do alias.
     note:
-      'valor da decisao do dono (2026-10-20), lido no GMICloud desta lista de endpoints. A DeepSeek
-      nao e provedora deste id no OpenRouter, entao nao ha preco de origem para seguir; a linha e
-      served false e so a imagem a usa, como fallback. Substitui a leitura divergente de 2026-09-11.'
-    cache_read: 0.0182
+      'DeepInfra fp8 desta lista de endpoints, leitura de 2026-12-01 (decisao do dono, 2026-12-01).
+      O GMICloud, de onde vinha o 0,091/0,182/0,0182 da decisao de 2026-10-20, saiu da lista em
+      2026-12-01. A DeepSeek nao e provedora deste id no OpenRouter, entao nao ha preco de origem
+      para seguir; a linha e served false e so a imagem a usa, como fallback.'
+    cache_read: 0.018
   - key: minimax/minimax-m3
     endpoint: OpenRouter
     regime: custom
@@ -649,13 +650,15 @@ models:
   - key: ~deepseek/deepseek-v4-flash-latest
     endpoint: OpenRouter
     regime: custom
-    prompt: 0.0434
-    completion: 0.3
+    prompt: 0.0456
+    completion: 0.27
     source: https://openrouter.ai/api/v1/models
-    checked_at: '2026-11-14'
+    checked_at: '2026-12-01'
     served: true
     note:
-      'alias flutuante, sem lista de endpoints: o preco e a linha do proprio alias no catalogo. Em
+      'alias flutuante, sem lista de endpoints: o preco e a linha do proprio alias no catalogo. Lido
+      em 2026-12-01 (decisao do dono, 2026-12-01): 0,0456/0,27/0,035, ainda resolvendo para
+      deepseek/deepseek-v4-flash-0731; antes, 0,0434/0,30/0,035. Em
       2026-11-10 ele resolve para deepseek/deepseek-v4-flash-0731 (mesmo preco e janela de 1048576
       no catalogo). Lido em 2026-11-10 (labschat-ansible#359): a saida quase dobrou, de 0,1729 para
       0,30; entrada 0,0422 -> 0,0434, cache read 0,0275 -> 0,035. Em 2026-10-23 era
