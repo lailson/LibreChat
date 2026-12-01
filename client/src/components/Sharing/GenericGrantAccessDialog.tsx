@@ -99,7 +99,9 @@ export default function GenericGrantAccessDialog({
   /**
    * A whole-role grant reaches everyone with that role, so while only an ADMIN may share a
    * resource publicly the server refuses it from anyone else (PUBLIC_SHARE_ADMIN_ONLY); the
-   * picker stops offering roles instead of letting the save fail.
+   * picker stops offering roles instead of letting the save fail. An existing role grant is
+   * read-only too: the server would refuse a level change but accept a removal, which would cut
+   * the whole role off a grant an admin made.
    */
   const rolesAdminOnly = shareOffers.publicAdminOnly && !isAdmin;
   const peopleOnlyFilter = rolesAdminOnly ? withoutRoles(peoplePickerTypeFilter) : null;
@@ -526,7 +528,9 @@ export default function GenericGrantAccessDialog({
                           offerMode
                             ? (share) =>
                                 share.type !== PrincipalType.GROUP && !isOfferEditable(share)
-                            : undefined
+                            : rolesAdminOnly
+                              ? (share) => share.type === PrincipalType.ROLE
+                              : undefined
                         }
                         excludeOwnerRole={offerMode}
                         includeInsightsRole={offerMode && isAdmin}

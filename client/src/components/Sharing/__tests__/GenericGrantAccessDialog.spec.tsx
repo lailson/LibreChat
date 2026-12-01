@@ -762,6 +762,29 @@ describe('GenericGrantAccessDialog - public sharing on MCP servers and skills', 
     expect(mockSearchProps.typeFilter).toBeNull();
   });
 
+  it('shows an existing whole-role grant read-only to a user while offers are on', () => {
+    mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
+    mockUseShareOfferMode.mockReturnValue(shareOfferMode(true));
+    mockUseResourcePermissionState.mockReturnValue(publicState(false));
+    renderDialog(ResourceType.MCPSERVER);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    const isLocked = mockListProps.isLocked as (share: { type: string }) => boolean;
+    expect(isLocked({ type: 'role' })).toBe(true);
+    expect(isLocked({ type: 'user' })).toBe(false);
+    expect(isLocked({ type: 'group' })).toBe(false);
+  });
+
+  it('leaves whole-role grants editable for an admin while offers are on', () => {
+    mockUseAuthContext.mockReturnValue({ user: { role: 'ADMIN' } });
+    mockUseShareOfferMode.mockReturnValue(shareOfferMode(true));
+    mockUseResourcePermissionState.mockReturnValue(publicState(false));
+    renderDialog(ResourceType.MCPSERVER);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    expect(mockListProps.isLocked).toBeUndefined();
+  });
+
   it('explains a refused whole-role grant instead of the generic failure', async () => {
     mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
     mockUseShareOfferMode.mockReturnValue(shareOfferMode(true));
