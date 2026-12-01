@@ -15,6 +15,7 @@ import translation from '~/locales/en/translation.json';
 import { ErrorSourceProvider } from '../Error/source';
 import { ChatContext } from '~/Providers/ChatContext';
 import { AuthContext } from '~/hooks/AuthContext';
+import appI18n from '~/locales/i18n';
 import Error from '../Error';
 
 let mockEndpointsData: Record<string, Record<string, unknown>> | undefined = {
@@ -30,8 +31,13 @@ jest.mock('~/hooks', () => ({
   useLocalize:
     () =>
     (key: string, values?: Record<string, unknown>): string => {
-      const template =
-        (jest.requireActual('~/locales/en/translation.json') as Record<string, string>)[key] ?? key;
+      /** The catalog of the app's current language, so a spec can render pt-BR for real. */
+      const language = (jest.requireActual('~/locales/i18n') as { default: { language?: string } })
+        .default.language;
+      const catalogFile = language?.startsWith('pt')
+        ? '~/locales/pt-BR/translation.json'
+        : '~/locales/en/translation.json';
+      const template = (jest.requireActual(catalogFile) as Record<string, string>)[key] ?? key;
       if (!values) {
         return template;
       }
@@ -128,6 +134,14 @@ function localized(key: string, ...values: string[]) {
 }
 
 const numberFormat = new Intl.NumberFormat();
+/** The size as the app's language writes it in `unit`, independent of how the renderer picks it. */
+const sizeIn = (value: number, unit: 'kilobyte' | 'megabyte', digits = 1) =>
+  new Intl.NumberFormat(appI18n.language, {
+    style: 'unit',
+    unit,
+    unitDisplay: 'short',
+    maximumFractionDigits: digits,
+  }).format(value);
 
 /** Mounts the chat surface, the only one whose composer can compact a conversation. */
 const chatConversation: Partial<TConversation> = {
@@ -1331,16 +1345,130 @@ describe('attachment limit errors', () => {
     expectReadable();
   });
 
-  it.each([
-    ['count', 'com_error_attachment_limit_count'],
-    ['bytes', 'com_error_attachment_limit_bytes'],
-  ])('names the %s limit', (limitType, key) => {
-    renderError({ type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED, limitType, observed: 12, limit: 10 });
+  it('names the count limit', () => {
+    renderError({
+      type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED,
+      limitType: 'count',
+      observed: 12,
+      limit: 10,
+    });
 
     expect(
-      screen.getByText(localized(key, numberFormat.format(12), numberFormat.format(10))),
+      screen.getByText(
+        localized(
+          'com_error_attachment_limit_count',
+          numberFormat.format(12),
+          numberFormat.format(10),
+        ),
+      ),
     ).toBeInTheDocument();
     expectReadable();
+  });
+
+  /** Task #584: the failure a user reported, as the server persists it after an OpenAI turn. */
+  it('explains the reported total size failure in megabytes, without the English sentence', () => {
+    renderError(
+      `This turn exceeds the configured total attachment size limit (34142131 > 31457280). Remove some attachments or use smaller files and try again.\n${JSON.stringify(
+        {
+          type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED,
+          limitType: 'bytes',
+          observed: 34142131,
+          limit: 31457280,
+        },
+      )}`,
+      providerMessage,
+    );
+
+    expect(
+      screen.getByText(
+        localized(
+          'com_error_attachment_limit_bytes',
+          sizeIn(32.6, 'megabyte'),
+          sizeIn(30, 'megabyte'),
+        ),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(catalog.com_error_attachment_limit_next_steps)).toBeInTheDocument();
+    expect(screen.queryByText(/This turn exceeds/)).not.toBeInTheDocument();
+    /** The previous copy printed raw byte counts: "34,142,131 bytes, over the 31,457,280-byte". */
+    expect(document.body.textContent).not.toMatch(/bytes?\b|34\D?142\D?131/);
+    expect(
+      screen.queryByText(localized('com_error_provider_failed', 'OpenAI')),
+    ).not.toBeInTheDocument();
+    expectReadable();
+  });
+
+  it.each([
+    [
+      'just over the limit',
+      31_500_000,
+      31_457_280,
+      sizeIn(30.1, 'megabyte'),
+      sizeIn(30, 'megabyte'),
+    ],
+    [
+      'both rounding to the same tenth',
+      31_530_000,
+      31_520_000,
+      sizeIn(30.07, 'megabyte', 2),
+      sizeIn(30.06, 'megabyte', 2),
+    ],
+  ])('never shows a total %s as equal to the limit', (_name, observed, limit, shown, cap) => {
+    renderError({
+      type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED,
+      limitType: 'bytes',
+      observed,
+      limit,
+    });
+
+    expect(
+      screen.getByText(localized('com_error_attachment_limit_bytes', shown, cap)),
+    ).toBeInTheDocument();
+    expect(shown).not.toBe(cap);
+  });
+
+  it('writes the reported failure in Portuguese when the app is in pt-BR', async () => {
+    await appI18n.changeLanguage('pt-BR');
+    try {
+      renderError({
+        type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED,
+        limitType: 'bytes',
+        observed: 34142131,
+        limit: 31457280,
+      });
+
+      expect(
+        screen.getByText(
+          'Os anexos desta mensagem somam 32,6 MB, acima do limite de 30 MB por mensagem.',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Remova anexos antigos ou divida o arquivo em partes menores e tente de novo.',
+        ),
+      ).toBeInTheDocument();
+    } finally {
+      await appI18n.changeLanguage('en');
+    }
+  });
+
+  it('sizes smaller totals in the unit that reads best', () => {
+    renderError({
+      type: ErrorTypes.ATTACHMENT_LIMIT_EXCEEDED,
+      limitType: 'bytes',
+      observed: 1536,
+      limit: 1024,
+    });
+
+    expect(
+      screen.getByText(
+        localized(
+          'com_error_attachment_limit_bytes',
+          sizeIn(1.5, 'kilobyte'),
+          sizeIn(1, 'kilobyte'),
+        ),
+      ),
+    ).toBeInTheDocument();
   });
 
   it('falls back to generic copy when the payload lacks numbers', () => {

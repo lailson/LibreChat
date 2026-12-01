@@ -355,6 +355,49 @@ export function ErrorAction({
 
 export const formatNumber = (value: number): string => new Intl.NumberFormat().format(value);
 
+const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const;
+const BYTES_PER_UNIT = 1024;
+
+const MAX_SIZE_FRACTION_DIGITS = 3;
+
+/**
+ * An attachment total and its limit in the binary unit that reads best for the limit, e.g.
+ * `32.6 MB` over `30 MB`, written for `locale` (the app's language). The total is rounded up and
+ * gains digits until it reads larger than the limit, so a total just over the limit never shows
+ * as equal to it.
+ */
+export const formatByteSizes = (
+  observed: number,
+  limit: number,
+  locale?: string,
+): { observed: string; limit: string } => {
+  let divisor = 1;
+  let unit = 0;
+  while (limit / divisor >= BYTES_PER_UNIT && unit < BYTE_UNITS.length - 1) {
+    divisor *= BYTES_PER_UNIT;
+    unit += 1;
+  }
+  const format = (value: number, digits: number) =>
+    new Intl.NumberFormat(locale, {
+      style: 'unit',
+      unit: BYTE_UNITS[unit],
+      unitDisplay: 'short',
+      maximumFractionDigits: digits,
+    }).format(value);
+  let shown = { observed: '', limit: '' };
+  for (let digits = 1; digits <= MAX_SIZE_FRACTION_DIGITS; digits += 1) {
+    const scale = 10 ** digits;
+    shown = {
+      observed: format(Math.ceil((observed / divisor) * scale) / scale, digits),
+      limit: format(limit / divisor, digits),
+    };
+    if (shown.observed !== shown.limit) {
+      break;
+    }
+  }
+  return shown;
+};
+
 /** Token credits are a float balance; two decimals, matching the balance settings row. */
 export const formatCredits = (value: number): string =>
   new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
