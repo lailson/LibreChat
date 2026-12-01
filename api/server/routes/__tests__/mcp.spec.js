@@ -3110,7 +3110,7 @@ describe('MCP Routes', () => {
         oauthServers: new Set(),
       });
       getServerConnectionStatus.mockResolvedValue({
-        connectionState: 'disconnected',
+        connectionState: 'error',
         requiresOAuth: false,
         authorizationState: 'not_required',
         connectionFailure: 'connection',
@@ -3119,6 +3119,7 @@ describe('MCP Routes', () => {
       const response = await request(app).get('/api/mcp/connection/status/group-server');
 
       expect(response.status).toBe(200);
+      expect(response.body.connectionStatus).toBe('error');
       expect(response.body.connectionFailure).toBe('connection');
       const runtimeContext = getServerConnectionStatus.mock.calls.at(-1)[6];
       expect(runtimeContext.connectionFailures).toBe(connectionFailures);

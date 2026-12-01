@@ -1736,7 +1736,8 @@ async function getServerConnectionStatus(
     requiresOAuth,
     ...(requestScoped && { requestScoped: true }),
     ...(configurationState && { configurationState }),
-    connectionState: finalConnectionState,
+    /** A recorded failure reads as the error it is, across every status surface (#594). */
+    connectionState: connectionFailure ? 'error' : finalConnectionState,
     authorizationState,
     ...(connectionFailure && { connectionFailure }),
   };

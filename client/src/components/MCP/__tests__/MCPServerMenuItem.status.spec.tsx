@@ -54,7 +54,7 @@ describe('MCPServerMenuItem connection status', () => {
   });
 
   it('shows a server that failed on use as an error with a retry button (#594)', () => {
-    renderItem({ ...idle, connectionFailure: 'connection' }, false);
+    renderItem({ ...idle, connectionState: 'error', connectionFailure: 'connection' }, false);
 
     expect(screen.getByRole('menuitemcheckbox')).toHaveAccessibleName(
       expect.stringContaining('com_nav_mcp_status_error'),
@@ -63,7 +63,7 @@ describe('MCPServerMenuItem connection status', () => {
   });
 
   it('shows a server whose startup inspection failed as an error, not as ready', () => {
-    renderItem({ ...idle, connectionFailure: 'inspection' }, false);
+    renderItem({ ...idle, connectionState: 'error', connectionFailure: 'inspection' }, false);
 
     expect(screen.getByRole('menuitemcheckbox')).toHaveAccessibleName(
       expect.stringContaining('com_nav_mcp_status_error'),

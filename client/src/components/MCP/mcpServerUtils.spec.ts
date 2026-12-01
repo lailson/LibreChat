@@ -144,7 +144,8 @@ describe('a server whose last inspection or connection failed (#594)', () => {
   it.each(['connection', 'inspection'] as const)(
     'reads a %s failure as an error with a retry button, not as ready',
     (connectionFailure) => {
-      const failed = { ...idle, connectionFailure };
+      /** The wire shape: the status endpoint reports a recorded failure as `error`. */
+      const failed: MCPServerStatus = { ...idle, connectionState: 'error', connectionFailure };
       const map = { grupo: failed };
 
       expect(connectsOnUse(failed, false)).toBe(false);
@@ -156,7 +157,13 @@ describe('a server whose last inspection or connection failed (#594)', () => {
   );
 
   it('still reads as an error when the caller does not know about user variables', () => {
-    const map = { grupo: { ...idle, connectionFailure: 'connection' as const } };
+    const map = {
+      grupo: {
+        ...idle,
+        connectionState: 'error' as const,
+        connectionFailure: 'connection' as const,
+      },
+    };
     expect(getStatusColor('grupo', map)).toBe('bg-status-error');
     expect(getStatusTextKey('grupo', map)).toBe('com_nav_mcp_status_error');
   });

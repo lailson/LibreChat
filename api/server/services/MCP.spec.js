@@ -597,7 +597,7 @@ describe('tests for the new helper functions used by the MCP connection status e
 
       expect(result).toEqual({
         requiresOAuth: false,
-        connectionState: 'disconnected',
+        connectionState: 'error',
         authorizationState: 'not_required',
         connectionFailure: 'inspection',
       });
@@ -616,9 +616,13 @@ describe('tests for the new helper functions used by the MCP connection status e
           { connectionFailures: new Map([[mockServerName, failedAt]]) },
         );
 
-      expect((await status(updatedAt + 500)).connectionFailure).toBe('connection');
+      const failed = await status(updatedAt + 500);
+      expect(failed.connectionFailure).toBe('connection');
+      expect(failed.connectionState).toBe('error');
       /** An admin who fixes the config clears the red state without waiting for a retry. */
-      expect((await status(updatedAt - 500)).connectionFailure).toBeUndefined();
+      const fixed = await status(updatedAt - 500);
+      expect(fixed.connectionFailure).toBeUndefined();
+      expect(fixed.connectionState).toBe('disconnected');
     });
 
     it('drops the failure once a live connection exists', async () => {

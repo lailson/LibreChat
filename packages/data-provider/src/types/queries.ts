@@ -252,7 +252,7 @@ export interface MCPServerStatus {
     | 'error';
   /** Shared credential/catalog generation observed by the status endpoint. */
   authorizationGeneration?: string;
-  /** Set on a disconnected, non-OAuth server whose last inspection or connection failed. */
+  /** Why a non-OAuth server with no live connection reports `error`: its last inspection or connection failed. */
   connectionFailure?: MCPConnectionFailure;
 }
 

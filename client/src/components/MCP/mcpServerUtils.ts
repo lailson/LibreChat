@@ -61,24 +61,19 @@ export function getSelectedServerIcons(
   return { icons: visibleIcons, overflowCount, defaultServerNames };
 }
 
-/** Disconnected after a failed startup inspection or a failed connection attempt by this user. */
-function hasConnectionFailure(serverStatus: MCPServerStatus): boolean {
-  return serverStatus.connectionState === 'disconnected' && serverStatus.connectionFailure != null;
-}
-
 /**
  * A server that needs nothing from the user (no OAuth, no per-user variables, not request-scoped)
  * and has no live connection yet. It is not off: the chat connects it on first use
  * (`createMCPTools` → `reconnectServer`), with the credential in its own config, such as a group
  * server carrying an admin's key. Only a caller that knows `hasCustomUserVars` can tell; `undefined`
  * keeps the plain "disconnected" reading. A server whose last inspection or connection failed is
- * not ready: it reads as an error, with the retry button.
+ * reported as `error` by the status endpoint (`connectionFailure` says why), so it never lands here.
  */
 export function connectsOnUse(
   serverStatus: MCPServerStatus | undefined,
   hasCustomUserVars: boolean | undefined,
 ): boolean {
-  if (!serverStatus || hasCustomUserVars !== false || hasConnectionFailure(serverStatus)) {
+  if (!serverStatus || hasCustomUserVars !== false) {
     return false;
   }
   const { connectionState, requiresOAuth, requestScoped } = serverStatus;
@@ -133,8 +128,8 @@ export function getStatusColor(
     return 'bg-status-success';
   }
 
-  // Error, or the last inspection/connection failed: red
-  if (connectionState === 'error' || hasConnectionFailure(status)) {
+  // Error: red
+  if (connectionState === 'error') {
     return 'bg-status-error';
   }
 
@@ -180,10 +175,6 @@ export function getStatusTextKey(
     return 'com_nav_mcp_status_connects_on_use';
   }
 
-  if (hasConnectionFailure(status)) {
-    return 'com_nav_mcp_status_error';
-  }
-
   // Special case: disconnected but needs OAuth shows different text
   if (connectionState === 'disconnected' && requiresOAuth) {
     return 'com_nav_mcp_status_needs_auth';
@@ -215,8 +206,8 @@ export function serverNeedsAction(
   // Needs OAuth authentication
   if (connectionState === 'disconnected' && requiresOAuth) return true;
 
-  // Has error, or the last inspection/connection failed - needs retry
-  if (connectionState === 'error' || hasConnectionFailure(serverStatus)) return true;
+  // Has error - needs retry
+  if (connectionState === 'error') return true;
 
   return false;
 }
