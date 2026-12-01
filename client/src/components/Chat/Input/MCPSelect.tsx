@@ -8,6 +8,7 @@ import MCPServerMenuItem from '~/components/MCP/MCPServerMenuItem';
 import MCPConfigDialog from '~/components/MCP/MCPConfigDialog';
 import StackedMCPIcons from '~/components/MCP/StackedMCPIcons';
 import { useMCPRefresh } from '~/hooks/MCP/useMCPRefresh';
+import { MCP_MENU_WIDTH } from '~/components/MCP/menu';
 import { useHasAccess, useLocalize } from '~/hooks';
 import { useBadgeRowContext } from '~/Providers';
 import { cn } from '~/utils';
@@ -99,6 +100,8 @@ function MCPSelectContent() {
           disabled={isOpen}
           render={
             <Ariakit.MenuButton
+              /** The label text is hidden below md; the button keeps its name for screen readers. */
+              aria-label={displayText || placeholderText}
               className={cn(
                 composerControlClasses(),
                 'min-w-theme-control px-2.5 md:w-fit md:justify-start md:px-theme-normal',
@@ -126,7 +129,8 @@ function MCPSelectContent() {
           unmountOnHide={true}
           aria-label={localize('com_ui_mcp_servers')}
           className={cn(
-            'z-50 flex min-w-[260px] max-w-[320px] flex-col rounded-xl',
+            'z-50 flex flex-col rounded-xl',
+            MCP_MENU_WIDTH,
             'border border-border-light bg-presentation p-1.5 shadow-lg',
             'origin-top opacity-0 transition-[opacity,transform] duration-200 ease-out',
             'data-[enter]:scale-100 data-[enter]:opacity-100',
