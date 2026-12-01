@@ -9,7 +9,7 @@ const mockUseResourcePermissionState = jest.fn();
 const mockUseAuthContext = jest.fn(() => ({ user: { role: 'ADMIN' } }));
 const mockUsePeoplePickerPermissions = jest.fn(() => ({
   hasPeoplePickerAccess: true,
-  peoplePickerTypeFilter: '' as string | null,
+  peoplePickerTypeFilter: '' as string | string[] | null,
 }));
 const mockUseCanSharePublic = jest.fn(() => true);
 const mockSaveOffers = jest.fn();
@@ -696,6 +696,126 @@ describe('GenericGrantAccessDialog - public sharing on MCP servers and skills', 
       expect(screen.queryByTestId('share-public-direct-access')).not.toBeInTheDocument();
     },
   );
+
+  it.each([ResourceType.MCPSERVER, ResourceType.SKILL])(
+    'does not offer roles in the %s picker to a user while offers are on',
+    (resourceType) => {
+      mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
+      mockUseShareOfferMode.mockReturnValue(shareOfferMode(true));
+      mockUseResourcePermissionState.mockReturnValue(publicState(false));
+      renderDialog(resourceType);
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+      expect(mockSearchProps.typeFilter).toEqual(['user', 'group']);
+    },
+  );
+
+  it('keeps only the people types a user may see when roles are dropped', () => {
+    mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
+    mockUsePeoplePickerPermissions.mockReturnValue({
+      hasPeoplePickerAccess: true,
+      peoplePickerTypeFilter: ['user', 'role'],
+    });
+    mockUseShareOfferMode.mockReturnValue(shareOfferMode(true));
+    mockUseResourcePermissionState.mockReturnValue(publicState(false));
+    renderDialog(ResourceType.MCPSERVER);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    expect(mockSearchProps.typeFilter).toEqual(['user']);
+  });
+
+  it('hides the picker when roles were the only type a user could search', () => {
+    mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
+    mockUsePeoplePickerPermissions.mockReturnValue({
+      hasPeoplePickerAccess: true,
+      peoplePickerTypeFilter: ['role'],
+    });
+    mockUseShareOfferMode.mockReturnValue(shareOfferMode(true));
+    mockUseResourcePermissionState.mockReturnValue(publicState(false));
+    renderDialog(ResourceType.MCPSERVER);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    expect(screen.queryByTestId('unified-people-search')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('share-offer-no-users')).not.toBeInTheDocument();
+  });
+
+  it.each([ResourceType.MCPSERVER, ResourceType.SKILL])(
+    'keeps roles in the %s picker for an admin while offers are on',
+    (resourceType) => {
+      mockUseAuthContext.mockReturnValue({ user: { role: 'ADMIN' } });
+      mockUseShareOfferMode.mockReturnValue(shareOfferMode(true));
+      mockUseResourcePermissionState.mockReturnValue(publicState(false));
+      renderDialog(resourceType);
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+      expect(mockSearchProps.typeFilter).toBeNull();
+    },
+  );
+
+  it('keeps roles in the picker for a user when offers are off', () => {
+    mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
+    mockUseShareOfferMode.mockReturnValue(shareOfferMode(false));
+    mockUseResourcePermissionState.mockReturnValue(publicState(false));
+    renderDialog(ResourceType.MCPSERVER);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    expect(mockSearchProps.typeFilter).toBeNull();
+  });
+
+  it('shows an existing whole-role grant read-only to a user while offers are on', () => {
+    mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
+    mockUseShareOfferMode.mockReturnValue(shareOfferMode(true));
+    mockUseResourcePermissionState.mockReturnValue(publicState(false));
+    renderDialog(ResourceType.MCPSERVER);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    const isLocked = mockListProps.isLocked as (share: { type: string }) => boolean;
+    expect(isLocked({ type: 'role' })).toBe(true);
+    expect(isLocked({ type: 'user' })).toBe(false);
+    expect(isLocked({ type: 'group' })).toBe(false);
+  });
+
+  it('leaves whole-role grants editable for an admin while offers are on', () => {
+    mockUseAuthContext.mockReturnValue({ user: { role: 'ADMIN' } });
+    mockUseShareOfferMode.mockReturnValue(shareOfferMode(true));
+    mockUseResourcePermissionState.mockReturnValue(publicState(false));
+    renderDialog(ResourceType.MCPSERVER);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    expect(mockListProps.isLocked).toBeUndefined();
+  });
+
+  it('explains a refused whole-role grant instead of the generic failure', async () => {
+    mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
+    mockUseShareOfferMode.mockReturnValue(shareOfferMode(true));
+    const role = { type: 'role', id: 'USER', name: 'USER', accessRoleId: 'mcpServer_viewer' };
+    const updatePermissions = jest.fn().mockRejectedValue({
+      response: { status: 403, data: { error: 'PUBLIC_SHARE_ADMIN_ONLY', message: 'raw' } },
+    });
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({
+        permissionsData: { principals: [owner], public: false },
+        currentShares: [owner],
+        updatePermissionsMutation: { isLoading: false, mutateAsync: updatePermissions },
+      }),
+    );
+    renderDialog(ResourceType.MCPSERVER);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+    act(() => {
+      (mockSearchProps.onAddPeople as (shares: unknown[]) => void)([role]);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+
+    await waitFor(() =>
+      expect(mockShowToast).toHaveBeenCalledWith({
+        message: 'com_ui_share_admin_only',
+        status: 'error',
+      }),
+    );
+    expect(mockShowToast).not.toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'com_ui_permissions_failed_update' }),
+    );
+  });
 
   it.each([ResourceType.MCPSERVER, ResourceType.SKILL])(
     'keeps the public toggle on a %s for a user when offers are off',
