@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { logger } = require('@librechat/data-schemas');
+const { logger, runAsSystem } = require('@librechat/data-schemas');
 const {
   logAgentMigrationWarning,
   logPromptMigrationWarning,
@@ -26,10 +26,15 @@ async function ensureGlobalProjectIntegrity() {
 
 /**
  * Check if permissions migrations are needed for shared resources
- * This runs at the end to ensure all systems are initialized
+ * This runs at the end to ensure all systems are initialized.
+ * The checks are read-only and count every tenant, so they run as system.
  */
 async function checkMigrations() {
   await ensureGlobalProjectIntegrity();
+  await runAsSystem(checkPermissionsMigrations);
+}
+
+async function checkPermissionsMigrations() {
   try {
     const agentMigrationResult = await checkAgentPermissionsMigration({
       mongoose,
