@@ -15,10 +15,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   ISSUE_LABEL,
+  MARGIN_ISSUE_LABEL,
   FOLGA_SENSOR_DIAS,
+  MARGEM_PISO_PADRAO_PCT,
   readFx,
   staleQuotes,
+  marginAlerts,
   reportIssue,
+  reportMarginIssue,
 } = require('./fx-quote-age.cjs');
 
 const TABELA = path.join(__dirname, '..', 'pricing', 'provider-costs.yaml');
@@ -26,6 +30,9 @@ const WORKFLOW = path.join(__dirname, '..', '.github', 'workflows', 'labschat-fx
 const REPO = 'acme/repo';
 const BASE = `https://api.github.com/repos/${REPO}`;
 const LISTA = `GET ${BASE}/issues?state=open&labels=${ISSUE_LABEL}&per_page=10`;
+const MARGEM_LISTA = `GET ${BASE}/issues?state=open&labels=${MARGIN_ISSUE_LABEL}&per_page=10`;
+/** Só os campos da margem: a régua da margem não lê data, então nenhum relógio entra aqui. */
+const cambio = (per_usd, extra = {}) => ({ BRL: { per_usd, image_divisor: 5.5, ...extra } });
 const linha = (checked_at) => ({ BRL: { per_usd: 5.9, checked_at, staleness_days: 7 } });
 
 /** fetch falso: `rotas` mapeia "MÉTODO url" → [status, corpo]; registra as chamadas. */
@@ -156,5 +163,92 @@ test('erro da API sobe — o job tem de ficar vermelho', async () => {
   await assert.rejects(
     reportIssue({ vencidas: ['BRL: x'], repo: REPO, token: 't', fetchImpl: impl }),
     /POST \/labels: HTTP 403/,
+  );
+});
+
+// --- Margem da tabela BRL (task #648) ---------------------------------------
+// A banda do spec (fallback_band_pct, 10%) é simétrica: com a cotação entre
+// 5,50 e ~5,00 a tabela BRL vende abaixo do custo e o gate fica verde. Margem =
+// cotação / divisor - 1 (o cliente paga preço/divisor em crédito; o custo é
+// preço/cotação).
+
+test('lê o divisor e o piso de margem do yaml real', () => {
+  const fx = readFx(fs.readFileSync(TABELA, 'utf8'));
+  assert.equal(fx.BRL.image_divisor, 5.5);
+  assert.equal(fx.BRL.margin_floor_pct, 2);
+  assert.equal(MARGEM_PISO_PADRAO_PCT, 2);
+});
+
+test('cotação 5,49 contra divisor 5,5: margem negativa é vermelho', () => {
+  const { vermelhos, amarelos } = marginAlerts(cambio(5.49));
+  assert.deepEqual(amarelos, []);
+  assert.deepEqual(vermelhos, [
+    'BRL: cotação 5.49 <= divisor da imagem 5.5 — a tabela BRL vende abaixo do custo (margem -0.18%)',
+  ]);
+});
+
+// Pelo parser, no texto do yaml real: o divisor e o piso vêm DEPOIS de blocos
+// `note:` multilinha, e um corte de moeda sem âncora os perdia em silêncio.
+test('yaml real com a cotação trocada para 5,49 fica vermelho; com 5,5593 não', () => {
+  const real = fs.readFileSync(TABELA, 'utf8');
+  const com = (cotacao) =>
+    marginAlerts(readFx(real.replace(/^( {6}per_usd:\s*)[0-9.]+/m, `$1${cotacao}`)));
+  assert.equal(com(5.49).vermelhos.length, 1);
+  assert.deepEqual(com(5.5593).vermelhos, []);
+});
+
+test('cotação igual ao divisor: margem zero também é vermelho', () => {
+  assert.equal(marginAlerts(cambio(5.5)).vermelhos.length, 1);
+});
+
+test('cotação 5,5593 (decisão de 01/12, margem ~1,08%): sem vermelho, amarelo abaixo do piso', () => {
+  const { vermelhos, amarelos } = marginAlerts(cambio(5.5593));
+  assert.deepEqual(vermelhos, []);
+  assert.deepEqual(amarelos, [
+    'BRL: margem da tabela BRL de 1.08% (cotação 5.5593, divisor 5.5), abaixo do piso de 2%',
+  ]);
+});
+
+test('o piso vem do yaml, com padrão de 2% se faltar', () => {
+  assert.deepEqual(marginAlerts(cambio(5.5593, { margin_floor_pct: 1 })).amarelos, []);
+  assert.equal(marginAlerts(cambio(5.6)).amarelos.length, 1); // 1,82% < 2% padrão
+  assert.deepEqual(marginAlerts(cambio(5.7)), { vermelhos: [], amarelos: [] }); // 3,64%
+});
+
+test('moeda sem image_divisor não tem margem a vigiar', () => {
+  assert.deepEqual(marginAlerts({ EUR: { per_usd: 0.9 } }), { vermelhos: [], amarelos: [] });
+});
+
+test('divisor, cotação ou piso ilegível é vermelho, não silêncio', () => {
+  assert.equal(marginAlerts(cambio(Number.NaN)).vermelhos.length, 1);
+  assert.equal(marginAlerts(cambio(5.6, { image_divisor: Number.NaN })).vermelhos.length, 1);
+  assert.equal(marginAlerts(cambio(5.6, { margin_floor_pct: Number.NaN })).vermelhos.length, 1);
+});
+
+test('margem negativa e sem issue aberta: abre a issue com rótulo próprio', async () => {
+  const { impl, chamadas } = fakeFetch({
+    [MARGEM_LISTA]: [200, []],
+    [`POST ${BASE}/labels`]: [201, {}],
+    [`POST ${BASE}/issues`]: [201, { number: 11 }],
+  });
+  const vermelhos = marginAlerts(cambio(5.49)).vermelhos;
+  const r = await reportMarginIssue({ vermelhos, repo: REPO, token: 't', fetchImpl: impl });
+  assert.equal(r, 'abriu #11');
+  assert.equal(chamadas[1].body.name, MARGIN_ISSUE_LABEL);
+  assert.notEqual(MARGIN_ISSUE_LABEL, ISSUE_LABEL);
+  assert.deepEqual(chamadas.at(-1).body.labels, [MARGIN_ISSUE_LABEL]);
+  assert.match(chamadas.at(-1).body.body, /vende abaixo do custo/);
+});
+
+test('margem de volta acima de zero com issue aberta: comenta e fecha', async () => {
+  const { impl } = fakeFetch({
+    [MARGEM_LISTA]: [200, [{ number: 11 }]],
+    [`POST ${BASE}/issues/11/comments`]: [201, {}],
+    [`PATCH ${BASE}/issues/11`]: [200, {}],
+  });
+  const vermelhos = marginAlerts(cambio(5.5593)).vermelhos;
+  assert.equal(
+    await reportMarginIssue({ vermelhos, repo: REPO, token: 't', fetchImpl: impl }),
+    'fechou #11',
   );
 });

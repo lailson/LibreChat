@@ -10,6 +10,15 @@
  * (labschat-fx-quote-age.yml) e, se a cotação venceu, falha E abre (ou comenta) uma issue com o rótulo ISSUE_LABEL. Com a
  * cotação renovada, fecha a issue aberta.
  *
+ * Também vigia a MARGEM da tabela BRL (task #648): a imagem cobra o preço BRL
+ * dividido por `image_divisor` e o provedor custa o preço BRL dividido pela
+ * cotação, então a margem é `per_usd / image_divisor - 1`. A banda de 10% do
+ * spec é simétrica e só acende com a cotação ~10% abaixo do divisor; entre os
+ * dois a tabela vende abaixo do custo com o gate verde. Aqui, cotação <=
+ * divisor (margem <= 0) é vermelho e abre a issue MARGIN_ISSUE_LABEL; margem
+ * abaixo de `margin_floor_pct` (yaml, padrão MARGEM_PISO_PADRAO_PCT) só avisa
+ * no log. O alarme não muda divisor, banda nem preço: isso é decisão do dono.
+ *
  * `staleQuotes` é a regra; o spec a importa para provar que cotação velha não
  * reprova o PR mas é pega aqui. Sem dependência (o job não instala nada): o
  * yaml é lido por regex, como no pricing-watch.
@@ -23,6 +32,15 @@ const path = require('path');
 const TABELA = path.join(__dirname, '..', 'pricing', 'provider-costs.yaml');
 const ISSUE_LABEL = 'fx-quote-stale';
 const ISSUE_TITLE = 'Cotação de câmbio vencida em pricing/provider-costs.yaml';
+const MARGIN_ISSUE_LABEL = 'fx-margin-negative';
+const MARGIN_ISSUE_TITLE = 'Tabela BRL vendendo abaixo do custo: cotação <= divisor da imagem';
+/**
+ * Piso da margem da tabela BRL, em %, quando o yaml não traz
+ * `meta.fx.<moeda>.margin_floor_pct`. Abaixo dele o sensor avisa no log, sem
+ * issue e sem vermelho: com a decisão de 01/12/2026 (margem ~1,08%) o aviso é
+ * verdadeiro e deliberado, e uma issue aberta por semanas ensinaria a ignorá-la.
+ */
+const MARGEM_PISO_PADRAO_PCT = 2;
 const DIA_MS = 86400000;
 /**
  * Dias que o SENSOR tolera além de `staleness_days`. O cron é semanal (7d) e
@@ -39,7 +57,7 @@ function readFx(texto) {
   const bloco = texto.match(/^ {2}fx:\n((?: {4}\w+:\n(?: {6}[^\n]*\n)+)+)/m);
   if (!bloco) throw new Error('meta.fx não encontrado no yaml');
   const fx = {};
-  for (const moeda of bloco[1].split(/(?= {4}\w+:\n)/)) {
+  for (const moeda of bloco[1].split(/^(?= {4}\w+:\n)/m)) {
     const nome = (moeda.match(/^ {4}(\w+):/) || [])[1];
     if (!nome || !/^ {6}per_usd:/m.test(moeda)) continue;
     fx[nome] = {
@@ -47,6 +65,10 @@ function readFx(texto) {
       checked_at: (moeda.match(/^ {6}checked_at:\s*'?([^'\n]+)'?/m) || [])[1],
       staleness_days: Number((moeda.match(/^ {6}staleness_days:\s*(\d+)/m) || [])[1]),
     };
+    const divisor = moeda.match(/^ {6}image_divisor:\s*(\S+)/m);
+    if (divisor) fx[nome].image_divisor = Number(divisor[1]);
+    const piso = moeda.match(/^ {6}margin_floor_pct:\s*(\S+)/m);
+    if (piso) fx[nome].margin_floor_pct = Number(piso[1]);
   }
   return fx;
 }
@@ -77,6 +99,40 @@ function staleQuotes(fx, now) {
   return vencidas;
 }
 
+const pct = (x) => `${(x * 100).toFixed(2)}%`;
+
+/**
+ * Margem da tabela de cada moeda com `image_divisor`: `vermelhos` quando a
+ * cotação é <= divisor (vende abaixo do custo) ou algum número é ilegível;
+ * `amarelos` quando a margem fica abaixo do piso. Não lê data nem relógio.
+ */
+function marginAlerts(fx) {
+  const vermelhos = [];
+  const amarelos = [];
+  for (const [moeda, linha] of Object.entries(fx)) {
+    if (!('image_divisor' in linha)) continue;
+    const { per_usd: cotacao, image_divisor: divisor } = linha;
+    const piso = 'margin_floor_pct' in linha ? linha.margin_floor_pct : MARGEM_PISO_PADRAO_PCT;
+    if (!(cotacao > 0) || !(divisor > 0) || !(piso >= 0)) {
+      vermelhos.push(
+        `${moeda}: per_usd/image_divisor/margin_floor_pct ilegível — o sensor não sabe a margem`,
+      );
+      continue;
+    }
+    const margem = cotacao / divisor - 1;
+    if (cotacao <= divisor) {
+      vermelhos.push(
+        `${moeda}: cotação ${cotacao} <= divisor da imagem ${divisor} — a tabela ${moeda} vende abaixo do custo (margem ${pct(margem)})`,
+      );
+    } else if (margem * 100 < piso) {
+      amarelos.push(
+        `${moeda}: margem da tabela ${moeda} de ${pct(margem)} (cotação ${cotacao}, divisor ${divisor}), abaixo do piso de ${piso}%`,
+      );
+    }
+  }
+  return { vermelhos, amarelos };
+}
+
 function issueBody(vencidas, runUrl) {
   return [
     'O sensor semanal da cotação de câmbio encontrou:',
@@ -90,12 +146,54 @@ function issueBody(vencidas, runUrl) {
   ].join('\n');
 }
 
+function marginIssueBody(vermelhos, runUrl) {
+  return [
+    'O sensor da cotação de câmbio encontrou a tabela BRL abaixo do custo:',
+    '',
+    ...vermelhos.map((v) => `- ${v}`),
+    '',
+    'A banda de 10% do spec (fallback_band_pct) é simétrica e não acende aqui.',
+    'O divisor 5,5 é o preço que o cliente paga (decisão do dono, task #495; mantido',
+    'em 01/12/2026 com margem ~1%): repinar o preço ou rever a margem é decisão do dono,',
+    'não deste alarme. Conferir antes se a cotação no yaml é a da fonte.',
+    runUrl ? `\nRun: ${runUrl}` : '',
+  ].join('\n');
+}
+
+const SENSOR_IDADE = {
+  label: ISSUE_LABEL,
+  title: ISSUE_TITLE,
+  color: 'd93f0b',
+  description: 'Sensor semanal: cotação de câmbio vencida no provider-costs.yaml',
+  body: issueBody,
+  resolvido: 'Cotação renovada; o sensor não encontrou nada vencido.',
+};
+
+const SENSOR_MARGEM = {
+  label: MARGIN_ISSUE_LABEL,
+  title: MARGIN_ISSUE_TITLE,
+  color: 'b60205',
+  description: 'Sensor de câmbio: cotação <= divisor da tabela BRL (margem <= 0)',
+  body: marginIssueBody,
+  resolvido: 'A cotação voltou acima do divisor; a tabela BRL não vende mais abaixo do custo.',
+};
+
+/** Abre ou comenta a issue de `vencidas`; fecha a aberta quando não há. */
+function reportIssue({ vencidas, ...resto }) {
+  return syncIssue({ sensor: SENSOR_IDADE, achados: vencidas, ...resto });
+}
+
+/** Abre ou comenta a issue de margem negativa; fecha a aberta quando a margem volta. */
+function reportMarginIssue({ vermelhos, ...resto }) {
+  return syncIssue({ sensor: SENSOR_MARGEM, achados: vermelhos, ...resto });
+}
+
 /**
- * Abre ou comenta a issue com ISSUE_LABEL quando há cotação vencida; fecha a
+ * Abre ou comenta a issue com o rótulo do sensor quando há achado; fecha a
  * aberta quando não há. Erro da API sobe: o job tem de ficar vermelho se o
  * aviso não chegou.
  */
-async function reportIssue({ vencidas, repo, token, runUrl, fetchImpl = fetch }) {
+async function syncIssue({ sensor, achados, repo, token, runUrl, fetchImpl = fetch }) {
   const base = `https://api.github.com/repos/${repo}`;
   const api = async (metodo, rota, corpo) => {
     const r = await fetchImpl(`${base}${rota}`, {
@@ -114,46 +212,61 @@ async function reportIssue({ vencidas, repo, token, runUrl, fetchImpl = fetch })
     return r.status === 204 ? null : r.json();
   };
 
-  const abertas = await api('GET', `/issues?state=open&labels=${ISSUE_LABEL}&per_page=10`);
+  const abertas = await api('GET', `/issues?state=open&labels=${sensor.label}&per_page=10`);
   const aberta = (abertas || []).find((i) => !i.pull_request);
-  if (vencidas.length === 0) {
+  if (achados.length === 0) {
     if (!aberta) return 'nada a fazer';
     await api('POST', `/issues/${aberta.number}/comments`, {
-      body: `Cotação renovada; o sensor não encontrou nada vencido.${runUrl ? `\n\nRun: ${runUrl}` : ''}`,
+      body: `${sensor.resolvido}${runUrl ? `\n\nRun: ${runUrl}` : ''}`,
     });
     await api('PATCH', `/issues/${aberta.number}`, { state: 'closed' });
     return `fechou #${aberta.number}`;
   }
   if (aberta) {
-    await api('POST', `/issues/${aberta.number}/comments`, { body: issueBody(vencidas, runUrl) });
+    await api('POST', `/issues/${aberta.number}/comments`, { body: sensor.body(achados, runUrl) });
     return `comentou #${aberta.number}`;
   }
   // 422 = o rótulo já existe; qualquer outro erro sobe.
   await api('POST', '/labels', {
-    name: ISSUE_LABEL,
-    color: 'd93f0b',
-    description: 'Sensor semanal: cotação de câmbio vencida no provider-costs.yaml',
+    name: sensor.label,
+    color: sensor.color,
+    description: sensor.description,
   });
   const nova = await api('POST', '/issues', {
-    title: ISSUE_TITLE,
-    body: issueBody(vencidas, runUrl),
-    labels: [ISSUE_LABEL],
+    title: sensor.title,
+    body: sensor.body(achados, runUrl),
+    labels: [sensor.label],
   });
   return `abriu #${nova.number}`;
 }
 
 async function main() {
-  const vencidas = staleQuotes(readFx(fs.readFileSync(TABELA, 'utf8')), Date.now());
+  const fx = readFx(fs.readFileSync(TABELA, 'utf8'));
+  const vencidas = staleQuotes(fx, Date.now());
+  const { vermelhos, amarelos } = marginAlerts(fx);
   for (const v of vencidas) console.error(`VENCIDA: ${v}`);
+  for (const v of vermelhos) console.error(`MARGEM: ${v}`);
+  for (const a of amarelos) console.warn(`AVISO: ${a}`);
   const { GITHUB_TOKEN: token, REPO: repo, RUN_URL: runUrl } = process.env;
   if (token && repo) {
-    console.log(`issue: ${await reportIssue({ vencidas, repo, token, runUrl })}`);
+    console.log(`issue idade: ${await reportIssue({ vencidas, repo, token, runUrl })}`);
+    console.log(`issue margem: ${await reportMarginIssue({ vermelhos, repo, token, runUrl })}`);
   }
-  if (vencidas.length > 0) process.exit(1);
-  console.log('fx-quote-age: nenhuma cotação vencida');
+  if (vencidas.length > 0 || vermelhos.length > 0) process.exit(1);
+  console.log('fx-quote-age: nenhuma cotação vencida e nenhuma margem negativa');
 }
 
-module.exports = { ISSUE_LABEL, FOLGA_SENSOR_DIAS, readFx, staleQuotes, reportIssue };
+module.exports = {
+  ISSUE_LABEL,
+  MARGIN_ISSUE_LABEL,
+  FOLGA_SENSOR_DIAS,
+  MARGEM_PISO_PADRAO_PCT,
+  readFx,
+  staleQuotes,
+  marginAlerts,
+  reportIssue,
+  reportMarginIssue,
+};
 
 if (require.main === module) {
   main().catch((e) => {
