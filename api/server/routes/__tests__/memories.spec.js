@@ -1,12 +1,18 @@
 const express = require('express');
 const request = require('supertest');
 
+/** Every role check a request passed through, as its permission set ("USE+UPDATE"). */
+const mockAccessChecks = [];
+
 jest.mock('@librechat/api', () => ({
   ...jest.requireActual('@librechat/api'),
   Tokenizer: {
     getTokenCount: jest.fn().mockReturnValue(5),
   },
-  generateCheckAccess: jest.fn(() => (req, res, next) => next()),
+  generateCheckAccess: jest.fn(({ permissions }) => (req, res, next) => {
+    mockAccessChecks.push(permissions.join('+'));
+    next();
+  }),
 }));
 
 jest.mock('librechat-data-provider', () => ({
@@ -35,7 +41,13 @@ jest.mock('~/server/middleware', () => ({
   configMiddleware: (req, res, next) => next(),
 }));
 
-const { createMemory, getUserMemories, setMemory, setMemoryById } = require('~/models');
+const {
+  createMemory,
+  setMemory,
+  setMemoryById,
+  getUserMemories,
+  toggleUserMemories,
+} = require('~/models');
 
 describe('memories routes', () => {
   let app;
@@ -54,6 +66,7 @@ describe('memories routes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockAccessChecks.length = 0;
   });
 
   describe('POST /', () => {
@@ -209,6 +222,66 @@ describe('memories routes', () => {
       expect(JSON.stringify(response.body)).not.toContain(body.value);
       expect(setMemory).not.toHaveBeenCalled();
       expect(createMemory).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('PATCH /preferences', () => {
+    it('updates the memory whose key is "preferences" when the body carries a value', async () => {
+      getUserMemories
+        .mockResolvedValueOnce([{ key: 'preferences', value: 'old value', tokenCount: 5 }])
+        .mockResolvedValueOnce([{ key: 'preferences', value: 'updated value', tokenCount: 5 }]);
+      setMemory.mockResolvedValue({ ok: true });
+
+      const response = await request(app)
+        .patch('/api/memories/preferences')
+        .send({ key: 'preferences', value: 'updated value' });
+
+      expect(response.status).toBe(200);
+      expect(response.body.updated).toBe(true);
+      expect(setMemory).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'user-1', key: 'preferences', value: 'updated value' }),
+      );
+      expect(toggleUserMemories).not.toHaveBeenCalled();
+      expect(mockAccessChecks).toEqual(['USE+UPDATE']);
+    });
+
+    it('still toggles memory usage when the body carries a boolean "memories"', async () => {
+      toggleUserMemories.mockResolvedValue({ personalization: { memories: false } });
+
+      const response = await request(app)
+        .patch('/api/memories/preferences')
+        .send({ memories: false });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ updated: true, preferences: { memories: false } });
+      expect(toggleUserMemories).toHaveBeenCalledWith('user-1', false);
+      expect(setMemory).not.toHaveBeenCalled();
+      expect(mockAccessChecks).toEqual(['USE+OPT_OUT']);
+    });
+
+    it('treats a body with both "memories" and "value" as the toggle', async () => {
+      toggleUserMemories.mockResolvedValue({ personalization: { memories: true } });
+
+      const response = await request(app)
+        .patch('/api/memories/preferences')
+        .send({ memories: true, value: 'x' });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ updated: true, preferences: { memories: true } });
+      expect(toggleUserMemories).toHaveBeenCalledWith('user-1', true);
+      expect(setMemory).not.toHaveBeenCalled();
+      expect(mockAccessChecks).toEqual(['USE+OPT_OUT']);
+    });
+
+    it('keeps rejecting a toggle body without a boolean "memories"', async () => {
+      const response = await request(app)
+        .patch('/api/memories/preferences')
+        .send({ memories: 'no' });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toBe('memories must be a boolean value.');
+      expect(toggleUserMemories).not.toHaveBeenCalled();
+      expect(setMemory).not.toHaveBeenCalled();
     });
   });
 
