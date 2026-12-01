@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { requireExistingConversation } from './existing';
+import { getConversationTarget, requireExistingConversation } from './existing';
 
 const run = (req: Partial<Request> & { resolvedConversation?: unknown }) => {
   const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
@@ -29,5 +29,24 @@ describe('requireExistingConversation', () => {
   it('continues when access came from the cache and nothing was resolved', () => {
     const { next } = run({});
     expect(next).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('getConversationTarget', () => {
+  it.each([
+    [{ conversationId: 'c1' }, 'c1'],
+    [{ arg: { conversationId: 'c1' } }, 'c1'],
+    [{ conversationId: 'c1', arg: { conversationId: 'c1' } }, 'c1'],
+    [{}, undefined],
+    [undefined, undefined],
+    [{ conversationId: 42 }, undefined],
+  ])('reads %p as %p', (body, expected) => {
+    expect(getConversationTarget(body)).toEqual({ ok: true, conversationId: expected });
+  });
+
+  it('refuses a body that names two different conversations', () => {
+    expect(
+      getConversationTarget({ conversationId: 'mine', arg: { conversationId: 'theirs' } }),
+    ).toEqual({ ok: false, code: 'CONVERSATION_ID_MISMATCH' });
   });
 });

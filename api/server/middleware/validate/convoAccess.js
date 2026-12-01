@@ -1,4 +1,4 @@
-const { isEnabled } = require('@librechat/api');
+const { isEnabled, getConversationTarget } = require('@librechat/api');
 const { logger } = require('@librechat/data-schemas');
 const { Constants, ViolationTypes, Time } = require('librechat-data-provider');
 const denyRequest = require('~/server/middleware/denyRequest');
@@ -6,15 +6,6 @@ const { logViolation, getLogStores } = require('~/cache');
 const { searchConversation } = require('~/models');
 
 const { USE_REDIS, CONVO_ACCESS_VIOLATION_SCORE: score = 0 } = process.env ?? {};
-
-/**
- * Helper function to get conversationId from different request body structures.
- * @param {Object} body - The request body.
- * @returns {string|undefined} The conversationId.
- */
-const getConversationId = (body) => {
-  return body.conversationId ?? body.arg?.conversationId;
-};
 
 /**
  * Middleware to validate user's authorization for a conversation.
@@ -34,7 +25,14 @@ const validateConvoAccess = async (req, res, next) => {
   const namespace = ViolationTypes.CONVO_ACCESS;
   const cache = getLogStores(namespace);
 
-  const conversationId = getConversationId(req.body);
+  const target = getConversationTarget(req.body);
+  if (!target.ok) {
+    return res.status(400).json({
+      error: target.code,
+      message: 'conversationId and arg.conversationId must match',
+    });
+  }
+  const { conversationId } = target;
 
   if (!conversationId || conversationId === Constants.NEW_CONVO) {
     req.resolvedConversation = null;

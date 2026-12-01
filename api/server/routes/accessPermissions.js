@@ -81,6 +81,13 @@ router.get('/:resourceType/roles', getResourceRoles);
 /** What a capability bypass looks up before acting on an ObjectId target (see canAccessResource). */
 const agentById = byObjectId((filter) => db.getAgent(filter));
 const promptGroupById = byObjectId((filter) => db.getPromptGroup(filter));
+const codeEnvironmentById = byObjectId(async ({ _id }) => {
+  const [environment] = await db.findCodeEnvironmentsByIds([_id]);
+  return environment ?? null;
+});
+const sharedLinkById = byObjectId(({ _id }) =>
+  mongoose.models.SharedLink.findById(_id, '_id').lean(),
+);
 
 const checkResourcePermissionAccess = (requiredPermission) =>
   createAgentAdminPermissionAccess({
@@ -129,12 +136,14 @@ const checkResourcePermissionAccess = (requiredPermission) =>
           resourceType: ResourceType.CODE_ENVIRONMENT,
           requiredPermission,
           resourceIdParam: 'resourceId',
+          bypassResolver: codeEnvironmentById,
         });
       } else if (resourceType === ResourceType.SHARED_LINK) {
         middleware = canAccessResource({
           resourceType: ResourceType.SHARED_LINK,
           requiredPermission,
           resourceIdParam: 'resourceId',
+          bypassResolver: sharedLinkById,
         });
       } else {
         return res.status(400).json({

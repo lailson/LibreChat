@@ -78,6 +78,22 @@ describe('validateConvoAccess', () => {
     expect(req.resolvedConversation).not.toHaveProperty('messages');
   });
 
+  it('refuses a body whose two conversation ids differ, before any lookup', async () => {
+    const req = {
+      user: { id: OWNER_ID },
+      body: { conversationId: CONVERSATION_ID, arg: { conversationId: 'someone-else' } },
+    };
+
+    await validateConvoAccess(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ error: 'CONVERSATION_ID_MISMATCH' }),
+    );
+    expect(next).not.toHaveBeenCalled();
+    expect(mockCache.get).not.toHaveBeenCalled();
+  });
+
   it('stashes null when the conversation does not exist so later readers skip their own lookup', async () => {
     const req = createRequest(OWNER_ID, 'never-created');
 

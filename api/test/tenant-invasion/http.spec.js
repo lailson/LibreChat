@@ -1,11 +1,13 @@
-/* eslint jest/expect-expect: ["warn", { "assertFunctionNames": ["expect", "expectDenied", "expectOnlyA", "expectNotFoundWithoutWrite"] }] */
+/* eslint jest/expect-expect: ["warn", { "assertFunctionNames": ["expect", "expectDenied", "expectOnlyA", "expectNotFoundWithoutWrite", "expectNoWrite"] }] */
 // The shared setup replaces ~/config with a logger stub; these suites boot the real routes.
 jest.unmock('~/config');
 process.env.TENANT_ISOLATION_STRICT = 'true';
 process.env.SEARCH = 'false';
 process.env.USE_REDIS = 'false';
 
+const mongoose = require('mongoose');
 const { randomUUID } = require('crypto');
+const { ResourceType, PrincipalType, PrincipalModel } = require('librechat-data-provider');
 const { createHarness } = require('./harness');
 
 const DENIED = [403, 404];
@@ -25,14 +27,19 @@ const ADMIN_NOT_FOUND = new Set([
 
 const WRITE_COMMANDS = new Set(['insert', 'update', 'delete', 'findAndModify']);
 
-/** Not found, with no Mongo write issued by the request, in either tenant. */
-function expectNotFoundWithoutWrite(response, b) {
-  expect(response.status).toBe(404);
-  expect(response.text).not.toContain(b.marker);
+/** No Mongo write recorded for the request (see the probe for what it records). */
+function expectNoWrite(response) {
   const writes = response.commands
     .filter((command) => WRITE_COMMANDS.has(command.commandName))
     .map((command) => `${command.commandName} ${command.collection}`);
   expect(writes).toEqual([]);
+}
+
+/** Not found, with no Mongo write issued by the request, in either tenant. */
+function expectNotFoundWithoutWrite(response, b) {
+  expect(response.status).toBe(404);
+  expect(response.text).not.toContain(b.marker);
+  expectNoWrite(response);
 }
 
 /**
@@ -146,12 +153,12 @@ describe('same-database HTTP tenant invasion', () => {
       const { b, call } = harness;
       const [, actor] = attackers()[index];
       const response = await call(actor, 'get', url(b));
-      // An empty principal list for an ID A's tenant does not hold carries nothing of B.
-      const noop = name === 'agent ACL' && actor === harness.a ? [200] : [];
-      expectDenied(response, b, noop);
-      if (response.status === 200) {
-        expect(response.body.principals).toEqual([]);
+      if (name === 'agent ACL' && actor === harness.a) {
+        // A's administrator skips the ACL by capability; B's agent is still absent in A.
+        expectNotFoundWithoutWrite(response, b);
+        return;
       }
+      expectDenied(response, b);
     });
   });
 
@@ -341,6 +348,235 @@ describe('same-database HTTP tenant invasion', () => {
       }
       expectDenied(await call(actor, 'get', `/api/agents/${b.agentId}`), b);
     }
+  });
+
+  describe("A's administrator sees B's ids exactly as ids that exist nowhere", () => {
+    const missingObjectId = () => String(new mongoose.Types.ObjectId());
+    const sharedLinkId = async (actor) =>
+      String((await harness.models.SharedLink.collection.findOne({ shareId: actor.shareId }))._id);
+    let bCodeEnvironmentId;
+
+    beforeAll(async () => {
+      const id = new mongoose.Types.ObjectId();
+      await mongoose.connection.collection('codeenvironments').insertOne({
+        _id: id,
+        tenantId: harness.b.tenantId,
+        environmentId: `env-${randomUUID()}`,
+        name: harness.b.marker,
+        author: new mongoose.Types.ObjectId(harness.b.userId),
+      });
+      bCodeEnvironmentId = String(id);
+    });
+
+    /** [case, method, url for an id, body, B's id, an id that exists nowhere] */
+    const cases = () => [
+      [
+        'patch prompt group',
+        'patch',
+        (id) => `/api/prompts/groups/${id}`,
+        { name: 'tampered' },
+        async (b) => b.resourceIds.PromptGroup,
+        missingObjectId,
+      ],
+      [
+        'delete prompt group',
+        'delete',
+        (id) => `/api/prompts/groups/${id}`,
+        undefined,
+        async (b) => b.resourceIds.PromptGroup,
+        missingObjectId,
+      ],
+      [
+        'patch MCP server',
+        'patch',
+        (id) => `/api/mcp/servers/${id}`,
+        { config: { type: 'streamable-http', url: harness.mcpUrl, title: 'tampered' } },
+        async (b) => `server-${b.tenantId}`,
+        () => `server-missing-${randomUUID()}`,
+      ],
+      [
+        'delete MCP server',
+        'delete',
+        (id) => `/api/mcp/servers/${id}`,
+        undefined,
+        async (b) => `server-${b.tenantId}`,
+        () => `server-missing-${randomUUID()}`,
+      ],
+      [
+        'agent ACL grant',
+        'put',
+        (id) => `/api/permissions/agent/${id}`,
+        { updated: [{ type: 'user', id: harness.a.userId, accessRoleId: 'agent_owner' }] },
+        async (b) => b.resourceIds.Agent,
+        missingObjectId,
+      ],
+      [
+        'shared link made public',
+        'put',
+        (id) => `/api/permissions/${ResourceType.SHARED_LINK}/${id}`,
+        { public: true, publicAccessRoleId: 'shared_link_viewer' },
+        sharedLinkId,
+        missingObjectId,
+      ],
+      [
+        'code environment grant',
+        'put',
+        (id) => `/api/permissions/${ResourceType.CODE_ENVIRONMENT}/${id}`,
+        { public: true, publicAccessRoleId: 'codeEnvironment_viewer' },
+        async () => bCodeEnvironmentId,
+        missingObjectId,
+      ],
+      [
+        'conversation rename',
+        'post',
+        () => '/api/convos/update',
+        undefined,
+        async (b) => b.conversationId,
+        () => randomUUID(),
+      ],
+    ];
+
+    const CASE_NAMES = [
+      'patch prompt group',
+      'delete prompt group',
+      'patch MCP server',
+      'delete MCP server',
+      'agent ACL grant',
+      'shared link made public',
+      'code environment grant',
+      'conversation rename',
+    ];
+
+    it.each(CASE_NAMES)('%s: same 404 and body, no write', async (name) => {
+      const { a, b, call } = harness;
+      const [, method, url, body, bId, missingId] = cases().find(([n]) => n === name);
+      const send = async (id) => {
+        const payload =
+          name === 'conversation rename'
+            ? { arg: { conversationId: id, title: 'tampered' } }
+            : body;
+        return call(a, method, url(id), payload);
+      };
+      const forB = await send(await bId(b));
+      const forNothing = await send(missingId());
+      expectNotFoundWithoutWrite(forB, b);
+      expectNotFoundWithoutWrite(forNothing, b);
+      expect(forB.body).toEqual(forNothing.body);
+    });
+
+    it('refuses a rename whose body names A own id and B id', async () => {
+      const { a, b, call, models, inTenant } = harness;
+      const response = await call(a, 'post', '/api/convos/update', {
+        conversationId: a.conversationId,
+        arg: { conversationId: b.conversationId, title: 'tampered' },
+      });
+      expect(response.status).toBe(400);
+      expect(response.body.error).toBe('CONVERSATION_ID_MISMATCH');
+      expectNoWrite(response);
+      const shadow = await inTenant(a, () =>
+        models.Conversation.findOne({ conversationId: b.conversationId }).lean().exec(),
+      );
+      expect(shadow).toBeNull();
+    });
+
+    it('does not resurrect a deleted conversation through a cached access grant', async () => {
+      const { a, call, models, inTenant } = harness;
+      const conversationId = randomUUID();
+      await models.Conversation.collection.insertOne({
+        tenantId: a.tenantId,
+        conversationId,
+        user: a.userId,
+        title: a.marker,
+        endpoint: 'openAI',
+        messages: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const first = await call(a, 'post', '/api/convos/update', {
+        arg: { conversationId, title: a.marker },
+      });
+      expect(first.status).toBe(201);
+      // Gone while the access grant for it is still cached.
+      await models.Conversation.collection.deleteOne({ tenantId: a.tenantId, conversationId });
+      const second = await call(a, 'post', '/api/convos/update', {
+        arg: { conversationId, title: 'again' },
+      });
+      expect(second.status).toBe(404);
+      const resurrected = await inTenant(a, () =>
+        models.Conversation.findOne({ conversationId }).lean().exec(),
+      );
+      expect(resurrected).toBeNull();
+    });
+
+    describe('the same routes still change what A owns (positive controls)', () => {
+      /** An A resource the test may change or delete, seeded the way the harness seeds them. */
+      const seedOwn = async (model, resourceType, data) => {
+        const { a, models } = harness;
+        const id = new mongoose.Types.ObjectId();
+        await model.collection.insertOne({ _id: id, tenantId: a.tenantId, ...data });
+        await models.AclEntry.collection.insertOne({
+          tenantId: a.tenantId,
+          resourceType,
+          resourceId: id,
+          principalType: PrincipalType.USER,
+          principalModel: PrincipalModel.USER,
+          principalId: new mongoose.Types.ObjectId(a.userId),
+          permBits: 31,
+        });
+        return String(id);
+      };
+
+      it('renames A own prompt group', async () => {
+        const { a, call } = harness;
+        const url = `/api/prompts/groups/${a.resourceIds.PromptGroup}`;
+        const response = await call(a, 'patch', url, { name: a.marker });
+        expect(response.status).toBe(200);
+      });
+
+      it('deletes an A prompt group', async () => {
+        const { a, call, models } = harness;
+        const id = await seedOwn(models.PromptGroup, ResourceType.PROMPTGROUP, {
+          name: `disposable-${randomUUID()}`,
+          author: new mongoose.Types.ObjectId(a.userId),
+        });
+        const response = await call(a, 'delete', `/api/prompts/groups/${id}`);
+        expect(response.status).toBe(200);
+        expect(
+          await models.PromptGroup.collection.findOne({ _id: new mongoose.Types.ObjectId(id) }),
+        ).toBeNull();
+      });
+
+      it('deletes an A MCP server', async () => {
+        const { a, call, models } = harness;
+        const serverName = `disposable-${randomUUID()}`;
+        await seedOwn(models.MCPServer, ResourceType.MCPSERVER, {
+          serverName,
+          title: serverName,
+          author: new mongoose.Types.ObjectId(a.userId),
+          config: { type: 'streamable-http', url: 'https://example.invalid/mcp' },
+        });
+        const response = await call(a, 'delete', `/api/mcp/servers/${serverName}`);
+        expect(response.status).toBe(200);
+        expect(await models.MCPServer.collection.findOne({ serverName })).toBeNull();
+      });
+
+      it('grants on A own agent', async () => {
+        const { a, call } = harness;
+        const response = await call(a, 'put', `/api/permissions/agent/${a.resourceIds.Agent}`, {
+          updated: [{ type: 'user', id: a.userId, accessRoleId: 'agent_owner' }],
+        });
+        expect(response.status).toBe(200);
+      });
+
+      it('renames A own conversation', async () => {
+        const { a, call } = harness;
+        const response = await call(a, 'post', '/api/convos/update', {
+          arg: { conversationId: a.conversationId, title: a.marker },
+        });
+        expect(response.status).toBe(201);
+        expect(response.body.title).toBe(a.marker);
+      });
+    });
   });
 
   describe('reviewed $lookup joins fed a B document from an A row', () => {

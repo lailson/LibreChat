@@ -746,8 +746,15 @@ router.post(
           interfaceConfig: req?.config?.interfaceConfig,
         },
         { conversationId, title: sanitizedTitle },
-        { context: `POST /api/convos/update ${conversationId}` },
+        {
+          context: `POST /api/convos/update ${conversationId}`,
+          /** A rename never creates: a cached access grant can outlive the conversation. */
+          noUpsert: true,
+        },
       );
+      if (!dbResponse) {
+        return res.status(404).json({ error: 'Conversation not found' });
+      }
       res.status(201).json(dbResponse);
     } catch (error) {
       logger.error('Error updating conversation', error);
