@@ -12,6 +12,9 @@
  * - a changed index setting, or `config/reset-meili-sync.js` (which calls `batchResetMeiliFlags`),
  *   followed by a boot reindexes every tenant;
  * - a message removed by the TTL monitor (no hook runs) leaves the index on the next full sync;
+ * - the direct fallback without a flows cache, and the delayed index-creation retry after a
+ *   "not found" error, also index every tenant: the retry runs in a timer, so it only works if
+ *   the system context wraps the whole of `indexSync`, not just `performSync`;
  * - no write crosses tenants: the purge of a tenant-A message leaves tenant B's documents in the
  *   index and marked as indexed, and every document keeps its own `tenantId`.
  *
@@ -82,13 +85,26 @@ jest.mock('meilisearch', () => {
   };
 });
 
+/** Set to false to boot without a flows cache, which takes the direct `performSync` fallback. */
+let mockFlowsAvailable = true;
+
 jest.mock('~/cache', () => {
   const { Keyv } = require('keyv');
   const flows = new Keyv();
-  return { getLogStores: () => flows };
+  return { getLogStores: () => (mockFlowsAvailable ? flows : undefined) };
 });
 
 const TENANTS = ['tenant-a', 'tenant-b'];
+const RETRY_WAIT_MS = 5000;
+const POLL_MS = 50;
+
+/** Polls until `check` resolves true or the wait runs out; the caller's expectations then decide. */
+const waitFor = async (check) => {
+  const deadline = Date.now() + RETRY_WAIT_MS;
+  while (Date.now() < deadline && !(await check())) {
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+};
 
 describe('indexSync at boot under TENANT_ISOLATION_STRICT', () => {
   const OLD_ENV = process.env;
@@ -120,6 +136,10 @@ describe('indexSync at boot under TENANT_ISOLATION_STRICT', () => {
     messages = mongoose.connection.db.collection('messages');
     convos = mongoose.connection.db.collection('conversations');
   }, 60000);
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
 
   afterAll(async () => {
     process.env = OLD_ENV;
@@ -170,6 +190,7 @@ describe('indexSync at boot under TENANT_ISOLATION_STRICT', () => {
   };
 
   beforeEach(async () => {
+    mockFlowsAvailable = true;
     await messages.deleteMany({});
     await convos.deleteMany({});
     for (const state of mockMeiliIndexes.values()) {
@@ -260,6 +281,36 @@ describe('indexSync at boot under TENANT_ISOLATION_STRICT', () => {
       expect.objectContaining({ messageId: 'msg-tenant-b', tenantId: 'tenant-b' }),
       expect.objectContaining({ messageId: 'msg-tenant-b-pending', tenantId: 'tenant-b' }),
     ]);
+    await expectTenantsIntact();
+  });
+
+  it('indexes every tenant through the direct fallback when the flows cache is missing', async () => {
+    await seed();
+    mockFlowsAvailable = false;
+
+    await indexSync();
+
+    expect(indexedIds('messages')).toEqual(['msg-tenant-a', 'msg-tenant-b']);
+    expect(indexedIds('convos')).toEqual(['convo-tenant-a', 'convo-tenant-b']);
+    expect(await messages.countDocuments({ _meiliIndex: true })).toBe(2);
+    await expectTenantsIntact();
+  });
+
+  it('indexes every tenant in the delayed index-creation retry after a "not found" error', async () => {
+    await seed();
+    const { FlowStateManager } = require('@librechat/api');
+    jest
+      .spyOn(FlowStateManager.prototype, 'createFlowWithHandler')
+      .mockRejectedValueOnce(new Error('Index `messages` not found.'));
+
+    await indexSync();
+    /* The retry is scheduled 750 ms later, outside the awaited call. */
+    expect(indexedIds('messages')).toEqual([]);
+    await waitFor(async () => (await convos.countDocuments({ _meiliIndex: true })) === 2);
+
+    expect(indexedIds('messages')).toEqual(['msg-tenant-a', 'msg-tenant-b']);
+    expect(indexedIds('convos')).toEqual(['convo-tenant-a', 'convo-tenant-b']);
+    expect(await messages.countDocuments({ _meiliIndex: true })).toBe(2);
     await expectTenantsIntact();
   });
 });
