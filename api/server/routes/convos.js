@@ -34,6 +34,7 @@ const {
   extractStoredMessageContent,
   GenerationJobManager,
   isStopConfirmed,
+  requireExistingConversation,
 } = require('@librechat/api');
 const { logger } = require('@librechat/data-schemas');
 const { getAppConfig } = require('~/server/services/Config/app');
@@ -706,48 +707,54 @@ const MAX_CONVO_TITLE_LENGTH = 1024;
  * @param {string} req.body.arg.title - The new title for the conversation.
  * @returns {object} 201 - The updated conversation object.
  */
-router.post('/update', validateConvoAccess, configMiddleware, async (req, res) => {
-  const { conversationId, title } = req.body?.arg ?? {};
+router.post(
+  '/update',
+  validateConvoAccess,
+  requireExistingConversation,
+  configMiddleware,
+  async (req, res) => {
+    const { conversationId, title } = req.body?.arg ?? {};
 
-  if (!conversationId) {
-    return res.status(400).json({ error: 'conversationId is required' });
-  }
-
-  if (title === undefined) {
-    return res.status(400).json({ error: 'title is required' });
-  }
-
-  if (typeof title !== 'string') {
-    return res.status(400).json({ error: 'title must be a string' });
-  }
-
-  const sanitizedTitle = title.trim().slice(0, MAX_CONVO_TITLE_LENGTH);
-  if (req.config?.filters != null) {
-    const finding = inspectContent(extractConversationTitleContent({ title: sanitizedTitle }), {
-      filters: req.config.filters,
-    });
-    if (finding != null) {
-      return res.status(400).json(contentFilterBlockResponse(finding));
+    if (!conversationId) {
+      return res.status(400).json({ error: 'conversationId is required' });
     }
-  }
 
-  try {
-    const dbResponse = await db.saveConvo(
-      {
-        userId: req?.user?.id,
-        isTemporary: req?.resolvedConversation?.isTemporary,
-        expiredAt: req?.resolvedConversation?.expiredAt,
-        interfaceConfig: req?.config?.interfaceConfig,
-      },
-      { conversationId, title: sanitizedTitle },
-      { context: `POST /api/convos/update ${conversationId}` },
-    );
-    res.status(201).json(dbResponse);
-  } catch (error) {
-    logger.error('Error updating conversation', error);
-    res.status(500).send('Error updating conversation');
-  }
-});
+    if (title === undefined) {
+      return res.status(400).json({ error: 'title is required' });
+    }
+
+    if (typeof title !== 'string') {
+      return res.status(400).json({ error: 'title must be a string' });
+    }
+
+    const sanitizedTitle = title.trim().slice(0, MAX_CONVO_TITLE_LENGTH);
+    if (req.config?.filters != null) {
+      const finding = inspectContent(extractConversationTitleContent({ title: sanitizedTitle }), {
+        filters: req.config.filters,
+      });
+      if (finding != null) {
+        return res.status(400).json(contentFilterBlockResponse(finding));
+      }
+    }
+
+    try {
+      const dbResponse = await db.saveConvo(
+        {
+          userId: req?.user?.id,
+          isTemporary: req?.resolvedConversation?.isTemporary,
+          expiredAt: req?.resolvedConversation?.expiredAt,
+          interfaceConfig: req?.config?.interfaceConfig,
+        },
+        { conversationId, title: sanitizedTitle },
+        { context: `POST /api/convos/update ${conversationId}` },
+      );
+      res.status(201).json(dbResponse);
+    } catch (error) {
+      logger.error('Error updating conversation', error);
+      res.status(500).send('Error updating conversation');
+    }
+  },
+);
 
 /** Title regeneration triggers an LLM call per request, so it is rate-limited (IP + user). */
 const { titleIpLimiter, titleUserLimiter } = createTitleLimiters();

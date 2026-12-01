@@ -7,6 +7,7 @@ const {
   PermissionBits,
 } = require('librechat-data-provider');
 const {
+  byObjectId,
   createAgentAdminPermissionAccess,
   isAgentPermissionsAdmin,
   enforceShareOfferPolicy,
@@ -77,6 +78,10 @@ router.get('/:resourceType/roles', getResourceRoles);
  * @param {string} requiredPermission - The permission bit required (e.g., SHARE)
  * @returns Express middleware function
  */
+/** What a capability bypass looks up before acting on an ObjectId target (see canAccessResource). */
+const agentById = byObjectId((filter) => db.getAgent(filter));
+const promptGroupById = byObjectId((filter) => db.getPromptGroup(filter));
+
 const checkResourcePermissionAccess = (requiredPermission) =>
   createAgentAdminPermissionAccess({
     getAgent: db.getAgent,
@@ -89,18 +94,21 @@ const checkResourcePermissionAccess = (requiredPermission) =>
           resourceType: ResourceType.AGENT,
           requiredPermission,
           resourceIdParam: 'resourceId',
+          bypassResolver: agentById,
         });
       } else if (resourceType === ResourceType.REMOTE_AGENT) {
         middleware = canAccessResource({
           resourceType: ResourceType.REMOTE_AGENT,
           requiredPermission,
           resourceIdParam: 'resourceId',
+          bypassResolver: agentById,
         });
       } else if (resourceType === ResourceType.PROMPTGROUP) {
         middleware = canAccessResource({
           resourceType: ResourceType.PROMPTGROUP,
           requiredPermission,
           resourceIdParam: 'resourceId',
+          bypassResolver: promptGroupById,
         });
       } else if (resourceType === ResourceType.MCPSERVER) {
         middleware = canAccessResource({

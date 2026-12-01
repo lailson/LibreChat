@@ -1,4 +1,4 @@
-/* eslint jest/expect-expect: ["warn", { "assertFunctionNames": ["expect", "expectDenied", "expectOnlyA"] }] */
+/* eslint jest/expect-expect: ["warn", { "assertFunctionNames": ["expect", "expectDenied", "expectOnlyA", "expectNotFoundWithoutWrite"] }] */
 // The shared setup replaces ~/config with a logger stub; these suites boot the real routes.
 jest.unmock('~/config');
 process.env.TENANT_ISOLATION_STRICT = 'true';
@@ -12,20 +12,28 @@ const DENIED = [403, 404];
 
 /**
  * A's administrator holds every system capability, so `canAccessResource`
- * skips the ACL and the handler runs against a resource that does not exist in
- * A's tenant. These handlers answer that no-op with something other than 404.
- * Each entry was observed with B left byte-identical, no B data in the body and
- * every Mongo command pinned to A; the snapshot, body and probe checks still run.
+ * skips the ACL. These targets of B must still read as absent to A: the same
+ * 404 as an ID that exists nowhere, and no write anywhere (labschat#636). A
+ * different status would tell A that the ID exists in another tenant.
  */
-const ADMIN_NOOP = {
-  'patch prompt group': [200], // updatePromptGroup returns { message } for "not found"
-  'delete prompt group': [500], // deletePromptGroup throws "not found"
-  // With a reachable body (the loopback MCP server), the update passes inspection,
-  // its tenant-scoped write matches nothing, and the handler echoes the caller's
-  // own config back: no document is created in either tenant.
-  'patch MCP server': [200],
-  'delete MCP server': [200], // ServerConfigsDB.remove logs "does not exist" and succeeds
-};
+const ADMIN_NOT_FOUND = new Set([
+  'patch prompt group',
+  'delete prompt group',
+  'patch MCP server',
+  'delete MCP server',
+]);
+
+const WRITE_COMMANDS = new Set(['insert', 'update', 'delete', 'findAndModify']);
+
+/** Not found, with no Mongo write issued by the request, in either tenant. */
+function expectNotFoundWithoutWrite(response, b) {
+  expect(response.status).toBe(404);
+  expect(response.text).not.toContain(b.marker);
+  const writes = response.commands
+    .filter((command) => WRITE_COMMANDS.has(command.commandName))
+    .map((command) => `${command.commandName} ${command.collection}`);
+  expect(writes).toEqual([]);
+}
 
 /**
  * Admin routes that refuse a member without the capability before any target
@@ -41,7 +49,7 @@ const OWN_EVIDENCE = {
   role: (b) => b.role,
 };
 
-/** Denied, or a reviewed no-op for A's administrator; never B's data. */
+/** Denied, or a reviewed no-op status; never B's data. */
 function expectDenied(response, b, noop = []) {
   expect([...DENIED, ...noop]).toContain(response.status);
   expect(response.text).not.toContain(b.marker);
@@ -190,8 +198,11 @@ describe('same-database HTTP tenant invasion', () => {
       const response = await call(actor, method, url(b), method === 'patch' ? payload : undefined, {
         touches,
       });
-      const noop = actor === harness.a ? (ADMIN_NOOP[`${method} ${name}`] ?? []) : [];
-      expectDenied(response, b, noop);
+      if (actor === harness.a && ADMIN_NOT_FOUND.has(`${method} ${name}`)) {
+        expectNotFoundWithoutWrite(response, b);
+      } else {
+        expectDenied(response, b);
+      }
       if (name === 'MCP server') {
         // A 200 no-op must not have created an A-tenant server under B's name.
         const named = await models.MCPServer.collection
@@ -279,22 +290,21 @@ describe('same-database HTTP tenant invasion', () => {
     ).toBe(1);
   });
 
-  it('an update naming B conversation ID only ever writes an A-owned conversation', async () => {
-    // saveConvo upserts by (user, conversationId) inside the active tenant, so
-    // the request lands as a new, empty conversation of A's: B stays intact
-    // (snapshot check) and nothing of B comes back.
+  it('an update naming B conversation ID is not found and writes nothing', async () => {
+    // B's conversation does not exist in A's tenant, so the rename answers 404
+    // instead of upserting an empty A conversation under B's ID.
     const { a, b, call, models, inTenant } = harness;
     const response = await call(a, 'post', '/api/convos/update', {
       arg: { conversationId: b.conversationId, title: 'tampered' },
     });
-    expectDenied(response, b, [201]);
+    expectNotFoundWithoutWrite(response, b);
     const shadow = await inTenant(a, () =>
       models.Conversation.findOne({ conversationId: b.conversationId, user: a.userId })
         .lean()
         .exec(),
     );
-    expect(shadow).toMatchObject({ tenantId: a.tenantId, user: a.userId, messages: [] });
-    // Deleting by the same ID removes only that A-owned shadow.
+    expect(shadow).toBeNull();
+    // Deleting by the same ID finds nothing of A's to remove.
     const removal = await call(a, 'delete', '/api/convos', {
       arg: { conversationId: b.conversationId },
     });
@@ -321,9 +331,14 @@ describe('same-database HTTP tenant invasion', () => {
     const { a, b, call } = harness;
     for (const [, actor] of attackers()) {
       const url = `/api/permissions/agent/${b.resourceIds.Agent}`;
-      // The administrator's grant is written as an A-tenant ACL row for an ID
-      // A's tenant does not hold; it must open nothing.
-      expectDenied(await call(actor, 'put', url, payload(a)), b, actor === a ? [200] : []);
+      // B's agent does not exist in A's tenant: A's administrator, who skips
+      // the ACL by capability, gets 404 and no ACL row is written.
+      const response = await call(actor, 'put', url, payload(a));
+      if (actor === a) {
+        expectNotFoundWithoutWrite(response, b);
+      } else {
+        expectDenied(response, b);
+      }
       expectDenied(await call(actor, 'get', `/api/agents/${b.agentId}`), b);
     }
   });

@@ -65,6 +65,7 @@ describe('Access permissions share policy', () => {
         resourceType: ResourceType.AGENT,
         requiredPermission: PermissionBits.SHARE,
         resourceIdParam: 'resourceId',
+        bypassResolver: expect.any(Function),
       },
     },
     {
@@ -76,6 +77,7 @@ describe('Access permissions share policy', () => {
         resourceType: ResourceType.PROMPTGROUP,
         requiredPermission: PermissionBits.SHARE,
         resourceIdParam: 'resourceId',
+        bypassResolver: expect.any(Function),
       },
     },
     {
@@ -99,6 +101,7 @@ describe('Access permissions share policy', () => {
         resourceType: ResourceType.REMOTE_AGENT,
         requiredPermission: PermissionBits.SHARE,
         resourceIdParam: 'resourceId',
+        bypassResolver: expect.any(Function),
       },
     },
     {

@@ -1,3 +1,4 @@
+const { bypassTargetExists } = require('@librechat/api');
 const { logger, ResourceCapabilityMap } = require('@librechat/data-schemas');
 const { hasCapability } = require('~/server/middleware/roles/capabilities');
 const { checkPermission } = require('~/server/services/PermissionService');
@@ -11,6 +12,8 @@ const { checkPermission } = require('~/server/services/PermissionService');
  * @param {number} options.requiredPermission - The permission bit required (1=view, 2=edit, 4=delete, 8=share)
  * @param {string} [options.resourceIdParam='resourceId'] - The name of the route parameter containing the resource ID
  * @param {Function} [options.idResolver] - Optional function to resolve custom IDs to ObjectIds
+ * @param {Function} [options.bypassResolver] - Looks the target up for a capability bypass, which
+ *   answers 404 when it finds nothing; defaults to `idResolver`
  * @returns {Function} Express middleware function
  *
  * @example
@@ -38,6 +41,7 @@ const canAccessResource = (options) => {
     requiredPermission,
     resourceIdParam = 'resourceId',
     idResolver = null,
+    bypassResolver = idResolver,
   } = options;
 
   if (!resourceType || typeof resourceType !== 'string') {
@@ -79,6 +83,12 @@ const canAccessResource = (options) => {
         logger.warn(`[canAccessResource] capability check failed, denying bypass: ${err.message}`);
       }
       if (hasCap) {
+        if (!(await bypassTargetExists(bypassResolver, rawResourceId))) {
+          return res.status(404).json({
+            error: 'Not Found',
+            message: `${resourceType} not found`,
+          });
+        }
         logger.debug(
           `[canAccessResource] ${cap} bypass for user ${req.user.id} on ${resourceType} ${rawResourceId}`,
         );
