@@ -369,22 +369,16 @@ export const FLEET_MODELS: FleetModel[] = [
   // proxy for prompt and completion and refusing it for the cache read would
   // have billed cached tokens at the full input rate through the fallback — 12x —
   // while the commit that introduced it argues that overcharging earns nothing.
-  // Served again 2026-11-27. Prompt and completion sit above today's cost; the
-  // cache read did not — Relace, the account's ZDR route, charges 0.20 for it
-  // and the pin billed 0.079605. Raised to 0.20 by the owner (D5, 2026-11-27).
-  {
-    model: 'deepseek/deepseek-v4-pro',
-    endpoint: 'OpenRouter',
-    prompt: 0.95526,
-    completion: 1.91052,
-    cache: { write: 0.95526, read: 0.2 },
-  },
+  // `deepseek/deepseek-v4-pro` itself left the menu on 2026-11-28 (owner's
+  // decision D27: only DeepSeek's direct route is served), so it is not in this
+  // list; the router keeps its price as the proxy. The cache read is 0.079605,
+  // the value the inventory bills for or-auto (D22); D27 voided the 0.20 of D5.
   {
     model: 'openrouter/auto',
     endpoint: 'OpenRouter',
     prompt: 0.95526,
     completion: 1.91052,
-    cache: { write: 0.95526, read: 0.2 },
+    cache: { write: 0.95526, read: 0.079605 },
   },
 
   // Served by the LabsChat.Ai endpoint and absent from its menu, so a restored
