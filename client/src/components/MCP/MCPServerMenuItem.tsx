@@ -34,8 +34,19 @@ export default function MCPServerMenuItem({
 }: MCPServerMenuItemProps) {
   const localize = useLocalize();
   const displayName = server.config?.title || server.serverName;
-  const statusColor = getStatusColor(server.serverName, connectionStatus, isInitializing);
-  const statusTextKey = getStatusTextKey(server.serverName, connectionStatus, isInitializing);
+  const hasCustomUserVars = statusIconProps?.hasCustomUserVars;
+  const statusColor = getStatusColor(
+    server.serverName,
+    connectionStatus,
+    isInitializing,
+    hasCustomUserVars,
+  );
+  const statusTextKey = getStatusTextKey(
+    server.serverName,
+    connectionStatus,
+    isInitializing,
+    hasCustomUserVars,
+  );
   const statusText = localize(statusTextKey as Parameters<typeof localize>[0]);
   const showActionButton = shouldShowActionButton(statusIconProps);
 

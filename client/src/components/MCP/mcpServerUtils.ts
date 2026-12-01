@@ -62,6 +62,24 @@ export function getSelectedServerIcons(
 }
 
 /**
+ * A server that needs nothing from the user (no OAuth, no per-user variables, not request-scoped)
+ * and has no live connection yet. It is not off: the chat connects it on first use
+ * (`createMCPTools` → `reconnectServer`), with the credential in its own config, such as a group
+ * server carrying an admin's key. Only a caller that knows `hasCustomUserVars` can tell; `undefined`
+ * keeps the plain "disconnected" reading.
+ */
+export function connectsOnUse(
+  serverStatus: MCPServerStatus | undefined,
+  hasCustomUserVars: boolean | undefined,
+): boolean {
+  if (!serverStatus || hasCustomUserVars !== false) {
+    return false;
+  }
+  const { connectionState, requiresOAuth, requestScoped } = serverStatus;
+  return connectionState === 'disconnected' && !requiresOAuth && requestScoped !== true;
+}
+
+/**
  * Unified status color system following UX best practices:
  * - Green: Connected/Active (success)
  * - Blue: Connecting/In-progress or request-scoped on-demand
@@ -76,6 +94,7 @@ export function getStatusColor(
   serverName: string,
   connectionStatus?: ConnectionStatusMap,
   isInitializing?: (serverName: string) => boolean,
+  hasCustomUserVars?: boolean,
 ): string {
   // In-progress states: blue
   if (isInitializing?.(serverName)) {
@@ -88,6 +107,11 @@ export function getStatusColor(
   }
 
   const { connectionState, requiresOAuth, requestScoped } = status;
+
+  // Ready, connects on first use: blue, like a request-scoped server
+  if (connectsOnUse(status, hasCustomUserVars)) {
+    return 'bg-status-info';
+  }
 
   // Connecting: blue (in progress)
   if (connectionState === 'connecting') {
@@ -125,6 +149,7 @@ export function getStatusTextKey(
   serverName: string,
   connectionStatus?: ConnectionStatusMap,
   isInitializing?: (serverName: string) => boolean,
+  hasCustomUserVars?: boolean,
 ): string {
   if (isInitializing?.(serverName)) {
     return 'com_nav_mcp_status_initializing';
@@ -143,6 +168,10 @@ export function getStatusTextKey(
 
   if (requestScoped) {
     return 'com_nav_mcp_status_on_demand';
+  }
+
+  if (connectsOnUse(status, hasCustomUserVars)) {
+    return 'com_nav_mcp_status_connects_on_use';
   }
 
   // Special case: disconnected but needs OAuth shows different text
@@ -223,6 +252,9 @@ export function shouldShowActionButton(statusIconProps?: MCPServerStatusIconProp
 
   if (!serverStatus) return false;
   const { connectionState, requiresOAuth, requestScoped } = serverStatus;
+
+  // Nothing for the user to do: a connect button would read as "switch it on" (#594)
+  if (connectsOnUse(serverStatus, hasCustomUserVars)) return false;
 
   // Request-scoped servers can only be initialized with an active MCP request context,
   // but their per-user variables must remain configurable while idle.

@@ -15,6 +15,9 @@ const mockReinitialize = jest.fn();
 const mockUseMCPToolsQuery = jest.fn((_options?: unknown): { data?: MCPServersResponse } => ({
   data: undefined,
 }));
+const mockUseMCPServersQuery = jest.fn(
+  (): { data: Record<string, unknown>; isLoading: boolean } => ({ data: {}, isLoading: false }),
+);
 const mockUseMCPConnectionStatus = jest.fn((_options?: unknown) => ({ connectionStatus: {} }));
 
 jest.mock('@librechat/client', () => ({
@@ -31,7 +34,7 @@ jest.mock('~/hooks', () => ({
 
 jest.mock('~/data-provider', () => ({
   useGetStartupConfig: () => ({ data: {} }),
-  useMCPServersQuery: () => ({ data: {}, isLoading: false }),
+  useMCPServersQuery: () => mockUseMCPServersQuery(),
   useMCPToolsQuery: (options: unknown) => mockUseMCPToolsQuery(options),
 }));
 
@@ -277,6 +280,38 @@ describe('useMCPServerManager initialization', () => {
       jest.useRealTimers();
       mockUseMCPConnectionStatus.mockImplementation(() => ({ connectionStatus: {} }));
       mockUseMCPToolsQuery.mockImplementation(() => ({ data: undefined }));
+    }
+  });
+});
+
+describe('getServerStatusIconProps: per-user variables', () => {
+  afterEach(() => {
+    mockUseMCPServersQuery.mockImplementation(() => ({ data: {}, isLoading: false }));
+  });
+
+  it('says false when a loaded server declares none, true when it does, and nothing when unknown', () => {
+    mockUseMCPServersQuery.mockImplementation(() => ({
+      data: {
+        grupo: { title: 'Grupo' },
+        pessoal: { title: 'Pessoal', customUserVars: { API_KEY: { title: 'Chave' } } },
+      },
+      isLoading: false,
+    }));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <Provider>
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      </Provider>
+    );
+    const { result, unmount } = renderHook(() => useMCPServerManager(), { wrapper });
+
+    try {
+      expect(result.current.getServerStatusIconProps('grupo')?.hasCustomUserVars).toBe(false);
+      expect(result.current.getServerStatusIconProps('pessoal')?.hasCustomUserVars).toBe(true);
+      expect(result.current.getServerStatusIconProps('ausente')?.hasCustomUserVars).toBeUndefined();
+    } finally {
+      unmount();
+      queryClient.clear();
     }
   });
 });
