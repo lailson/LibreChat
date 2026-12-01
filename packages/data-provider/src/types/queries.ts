@@ -234,6 +234,9 @@ export type ListRolesResponse = {
   offset?: number;
 };
 
+/** Why an idle server is known to have failed: startup inspection, or this user's last attempt. */
+export type MCPConnectionFailure = 'inspection' | 'connection';
+
 export interface MCPServerStatus {
   requiresOAuth: boolean;
   /** The server connects only inside a chat request because its config reads BODY placeholders. */
@@ -249,6 +252,8 @@ export interface MCPServerStatus {
     | 'error';
   /** Shared credential/catalog generation observed by the status endpoint. */
   authorizationGeneration?: string;
+  /** Set on a disconnected, non-OAuth server whose last inspection or connection failed. */
+  connectionFailure?: MCPConnectionFailure;
 }
 
 export interface MCPConnectionStatusResponse {
@@ -267,6 +272,7 @@ export interface MCPServerConnectionStatusResponse {
   connectionStatus: 'disconnected' | 'connecting' | 'connected' | 'error';
   authorizationState?: MCPServerStatus['authorizationState'];
   authorizationGeneration?: string;
+  connectionFailure?: MCPConnectionFailure;
 }
 
 export interface MCPAuthValuesResponse {

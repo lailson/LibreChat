@@ -288,8 +288,25 @@ describe('tests for the new helper functions used by the MCP connection status e
         mcpConfig: mockConfig,
         appConnections: new Map(),
         userConnections: new Map(),
+        connectionFailures: new Map(),
         oauthServers: new Set(),
       });
+    });
+
+    it("returns the user's recorded connection failures for the status endpoint (#594)", async () => {
+      mockRegistryInstance.getAllServerConfigs.mockResolvedValue(mockConfig);
+      const connectionFailures = new Map([['server1', Date.now()]]);
+      const mockMCPManager = {
+        appConnections: { getLoaded: jest.fn(() => Promise.resolve(new Map())) },
+        getUserConnections: jest.fn(() => new Map()),
+        getConnectionFailures: jest.fn(() => connectionFailures),
+      };
+      mockGetMCPManager.mockReturnValue(mockMCPManager);
+
+      const result = await getMCPSetupData(mockUserId);
+
+      expect(mockMCPManager.getConnectionFailures).toHaveBeenCalledWith(mockUserId);
+      expect(result.connectionFailures).toBe(connectionFailures);
     });
   });
 
@@ -566,6 +583,75 @@ describe('tests for the new helper functions used by the MCP connection status e
         connectionState: 'disconnected',
         authorizationState: 'not_required',
       });
+    });
+
+    it('reports a failed inspection for an idle server stub (#594)', async () => {
+      const result = await getServerConnectionStatus(
+        mockUserId,
+        mockServerName,
+        { ...mockConfig, inspectionFailed: true },
+        new Map(),
+        new Map(),
+        new Set(),
+      );
+
+      expect(result).toEqual({
+        requiresOAuth: false,
+        connectionState: 'disconnected',
+        authorizationState: 'not_required',
+        connectionFailure: 'inspection',
+      });
+    });
+
+    it('reports a failed user connection recorded after the config was last updated', async () => {
+      const updatedAt = Date.now() - 1000;
+      const status = (failedAt) =>
+        getServerConnectionStatus(
+          mockUserId,
+          mockServerName,
+          { updatedAt },
+          new Map(),
+          new Map(),
+          new Set(),
+          { connectionFailures: new Map([[mockServerName, failedAt]]) },
+        );
+
+      expect((await status(updatedAt + 500)).connectionFailure).toBe('connection');
+      /** An admin who fixes the config clears the red state without waiting for a retry. */
+      expect((await status(updatedAt - 500)).connectionFailure).toBeUndefined();
+    });
+
+    it('drops the failure once a live connection exists', async () => {
+      const result = await getServerConnectionStatus(
+        mockUserId,
+        mockServerName,
+        { ...mockConfig, inspectionFailed: true },
+        new Map(),
+        new Map([
+          [mockServerName, { connectionState: 'connected', isStale: jest.fn(() => false) }],
+        ]),
+        new Set(),
+        { connectionFailures: new Map([[mockServerName, Date.now()]]) },
+      );
+
+      expect(result.connectionState).toBe('connected');
+      expect(result).not.toHaveProperty('connectionFailure');
+    });
+
+    it('leaves OAuth servers to their own authorization states', async () => {
+      mockGetOAuthReconnectionManager.mockReturnValue({ isReconnecting: jest.fn(() => false) });
+      const result = await getServerConnectionStatus(
+        mockUserId,
+        mockServerName,
+        { ...mockConfig, inspectionFailed: true },
+        new Map(),
+        new Map(),
+        new Set([mockServerName]),
+        { connectionFailures: new Map([[mockServerName, Date.now()]]) },
+      );
+
+      expect(result.requiresOAuth).toBe(true);
+      expect(result).not.toHaveProperty('connectionFailure');
     });
 
     it('marks BODY placeholder servers as request-scoped while they are idle', async () => {

@@ -2436,6 +2436,60 @@ describe('MCPManager', () => {
       );
     });
 
+    it('records a failed connection for the status endpoint and clears it on success (#594)', async () => {
+      mockAppConnections({
+        has: jest.fn().mockResolvedValue(false),
+      });
+      const connection = {
+        isConnected: jest.fn().mockResolvedValue(true),
+        refreshToolList: jest.fn().mockResolvedValue({ tools: [] }),
+        on: jest.fn(),
+      } as unknown as MCPConnection;
+      (MCPConnectionFactory.create as jest.Mock)
+        .mockRejectedValueOnce(new Error('401 from upstream'))
+        .mockResolvedValueOnce(connection);
+      const manager = await MCPManager.createInstance(newMCPServersConfig());
+      const options = {
+        serverName,
+        user: mockUser,
+        serverConfig,
+        flowManager: {} as Parameters<typeof manager.getUserConnection>[0]['flowManager'],
+      };
+
+      expect(manager.getConnectionFailures(mockUser.id)).toBeUndefined();
+      await expect(manager.getUserConnection(options)).rejects.toThrow('401 from upstream');
+
+      const failedAt = manager.getConnectionFailures(mockUser.id)?.get(serverName);
+      expect(typeof failedAt).toBe('number');
+      expect(manager.getConnectionFailures('another-user')).toBeUndefined();
+
+      await manager.getUserConnection(options);
+      expect(manager.getConnectionFailures(mockUser.id)?.get(serverName)).toBeUndefined();
+    });
+
+    it('does not record an aborted connection attempt as a failure', async () => {
+      mockAppConnections({
+        has: jest.fn().mockResolvedValue(false),
+      });
+      const controller = new AbortController();
+      (MCPConnectionFactory.create as jest.Mock).mockImplementationOnce(async () => {
+        controller.abort();
+        throw new Error('aborted');
+      });
+      const manager = await MCPManager.createInstance(newMCPServersConfig());
+
+      await expect(
+        manager.getUserConnection({
+          serverName,
+          user: mockUser,
+          serverConfig,
+          signal: controller.signal,
+          flowManager: {} as Parameters<typeof manager.getUserConnection>[0]['flowManager'],
+        }),
+      ).rejects.toThrow();
+      expect(manager.getConnectionFailures(mockUser.id)?.get(serverName)).toBeUndefined();
+    });
+
     it('detects direct-bearer mode when the Authorization template lives in requestHeaders', async () => {
       mockAppConnections({
         has: jest.fn().mockResolvedValue(false),

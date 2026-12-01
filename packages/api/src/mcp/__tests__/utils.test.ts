@@ -1,6 +1,7 @@
 import type { ParsedServerConfig } from '~/mcp/types';
 import {
   buildOAuthToolCallName,
+  getMCPConnectionFailure,
   normalizeServerName,
   normalizeAgentToolKeys,
   findShadowedServerNames,
@@ -1668,3 +1669,22 @@ describe.each(['MCP_API_KEY', `MCP_API_KEY_${'a'.repeat(64)}`])(
     });
   },
 );
+
+describe('getMCPConnectionFailure', () => {
+  it('reports nothing for a server that never failed', () => {
+    expect(getMCPConnectionFailure({ updatedAt: 100 }, undefined)).toBeUndefined();
+  });
+
+  it('reports a failed startup inspection', () => {
+    expect(getMCPConnectionFailure({ inspectionFailed: true }, undefined)).toBe('inspection');
+  });
+
+  it('reports a user connection that failed after the last config change', () => {
+    expect(getMCPConnectionFailure({ updatedAt: 100 }, 150)).toBe('connection');
+    expect(getMCPConnectionFailure({}, 150)).toBe('connection');
+  });
+
+  it('forgets a failure that predates the current config', () => {
+    expect(getMCPConnectionFailure({ updatedAt: 200 }, 150)).toBeUndefined();
+  });
+});

@@ -3,6 +3,7 @@ import {
   connectsOnUse,
   getStatusColor,
   getStatusTextKey,
+  serverNeedsAction,
   shouldShowActionButton,
   isMCPServerReadyForAgent,
 } from './mcpServerUtils';
@@ -121,5 +122,42 @@ describe('a server that connects on its own when used', () => {
     expect(shouldShowActionButton(props(idle, true))).toBe(true);
     expect(shouldShowActionButton(props({ ...idle, requiresOAuth: true }, false))).toBe(true);
     expect(shouldShowActionButton(props({ ...idle, connectionState: 'error' }, false))).toBe(true);
+  });
+});
+
+describe('a server whose last inspection or connection failed (#594)', () => {
+  const idle: MCPServerStatus = {
+    connectionState: 'disconnected',
+    authorizationState: 'not_required',
+    requiresOAuth: false,
+  };
+  const props = (serverStatus: MCPServerStatus) => ({
+    serverName: 'grupo',
+    serverStatus,
+    hasCustomUserVars: false,
+    isInitializing: false,
+    canCancel: false,
+    onCancel: jest.fn(),
+    onConfigClick: jest.fn(),
+  });
+
+  it.each(['connection', 'inspection'] as const)(
+    'reads a %s failure as an error with a retry button, not as ready',
+    (connectionFailure) => {
+      const failed = { ...idle, connectionFailure };
+      const map = { grupo: failed };
+
+      expect(connectsOnUse(failed, false)).toBe(false);
+      expect(getStatusColor('grupo', map, undefined, false)).toBe('bg-status-error');
+      expect(getStatusTextKey('grupo', map, undefined, false)).toBe('com_nav_mcp_status_error');
+      expect(serverNeedsAction(failed, false)).toBe(true);
+      expect(shouldShowActionButton(props(failed))).toBe(true);
+    },
+  );
+
+  it('still reads as an error when the caller does not know about user variables', () => {
+    const map = { grupo: { ...idle, connectionFailure: 'connection' as const } };
+    expect(getStatusColor('grupo', map)).toBe('bg-status-error');
+    expect(getStatusTextKey('grupo', map)).toBe('com_nav_mcp_status_error');
   });
 });

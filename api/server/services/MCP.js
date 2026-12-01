@@ -37,6 +37,7 @@ const {
   requiresEphemeralUserConnection,
   requiresOAuthMachinery,
   hasRuntimeUrlPlaceholders,
+  getMCPConnectionFailure,
   containsGraphTokenPlaceholder,
   createAuthIdentityContext,
   isOAuthServer,
@@ -1499,6 +1500,7 @@ async function getMCPSetupData(userId, options = {}) {
     logger.error(`[MCP][User: ${userId}] Error getting app connections:`, error);
   }
   const userConnections = mcpManager.getUserConnections(userId) || new Map();
+  const connectionFailures = mcpManager.getConnectionFailures?.(userId) || new Map();
   const oauthServers = new Set(
     Object.entries(mcpConfig)
       .filter(([, config]) => isOAuthServer(config))
@@ -1510,6 +1512,7 @@ async function getMCPSetupData(userId, options = {}) {
     oauthServers,
     appConnections,
     userConnections,
+    connectionFailures,
   };
 }
 
@@ -1660,7 +1663,7 @@ function canDetectMCPRuntimeOAuth(config) {
  * @param {Map<string, import('@librechat/api').MCPConnection>} appConnections - App-level connections
  * @param {Map<string, import('@librechat/api').MCPConnection>} userConnections - User-level connections
  * @param {Set} oauthServers - Set of OAuth servers
- * @param {{ user?: Partial<IUser>, userMCPAuthMap?: Record<string, Record<string, string>>, loadUserMCPAuthMap?: () => Promise<Record<string, Record<string, string>> | undefined>, loadMCPAllowlists?: () => Promise<{ allowedDomains?: string[] | null, allowedAddresses?: string[] | null }> }} [runtimeContext]
+ * @param {{ user?: Partial<IUser>, connectionFailures?: ReadonlyMap<string, number>, userMCPAuthMap?: Record<string, Record<string, string>>, loadUserMCPAuthMap?: () => Promise<Record<string, Record<string, string>> | undefined>, loadMCPAllowlists?: () => Promise<{ allowedDomains?: string[] | null, allowedAddresses?: string[] | null }> }} [runtimeContext]
  * @returns {Object} Object containing requiresOAuth, requestScoped, connectionState, and authorizationState
  */
 async function getServerConnectionStatus(
@@ -1724,12 +1727,18 @@ async function getServerConnectionStatus(
     }
   }
 
+  const connectionFailure =
+    finalConnectionState === 'disconnected' && !requiresOAuth && !requestScoped
+      ? getMCPConnectionFailure(config, runtimeContext.connectionFailures?.get(serverName))
+      : undefined;
+
   return {
     requiresOAuth,
     ...(requestScoped && { requestScoped: true }),
     ...(configurationState && { configurationState }),
     connectionState: finalConnectionState,
     authorizationState,
+    ...(connectionFailure && { connectionFailure }),
   };
 }
 

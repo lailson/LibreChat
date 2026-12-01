@@ -7,7 +7,7 @@ import {
   normalizeMCPToolKey,
   buildServerNameAliases,
 } from 'librechat-data-provider';
-import type { AgentToolOptions, MCPOptions } from 'librechat-data-provider';
+import type { MCPOptions, AgentToolOptions, MCPConnectionFailure } from 'librechat-data-provider';
 import type { ParsedServerConfig } from '~/mcp/types';
 import type { RequestBody } from '~/types';
 import { isApiKeyHeaderOverridden, isGeneratedUserApiKeyVariable } from './headers';
@@ -612,6 +612,21 @@ export function requiresUserScopedConnection(config: UserScopedConnectionConfig)
  */
 function hasChatOnlyHeaders(config: UserScopedConnectionConfig): boolean {
   return !!config.requestHeaders && Object.keys(config.requestHeaders).length > 0;
+}
+
+/**
+ * Why a server with no live connection last failed: its startup inspection (`inspectionFailed`
+ * stub) or this user's own connection attempt at `failedAt`. A connection failure older than the
+ * config's `updatedAt` is forgotten, so fixing the config clears it without a retry.
+ */
+export function getMCPConnectionFailure(
+  config: Pick<ParsedServerConfig, 'inspectionFailed' | 'updatedAt'>,
+  failedAt: number | undefined,
+): MCPConnectionFailure | undefined {
+  if (failedAt != null && failedAt >= (config.updatedAt ?? 0)) {
+    return 'connection';
+  }
+  return config.inspectionFailed === true ? 'inspection' : undefined;
 }
 
 /** Whether a server can share one operator-owned connection across all users. */

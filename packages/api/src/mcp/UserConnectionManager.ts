@@ -86,6 +86,9 @@ export abstract class UserConnectionManager {
   public appConnections: ConnectionsRepository | null = null;
   // Connections per userId -> serverName -> connection
   protected userConnections: Map<string, Map<string, MCPConnection>> = new Map();
+  /** When each user's last persistent connection attempt failed, per server; cleared on success.
+   *  A failed attempt never enters `userConnections`, so this is what lets status say "failed". */
+  protected connectionFailures: Map<string, Map<string, number>> = new Map();
   /** Last activity timestamp for users (not per server) */
   protected userLastActivity: Map<string, number> = new Map();
   /** In-flight connection promises keyed by `userId:serverName` — coalesces concurrent attempts */
@@ -983,6 +986,7 @@ export abstract class UserConnectionManager {
           this.userConnections.set(userId, new Map());
         }
         this.userConnections.get(userId)?.set(serverName, connection);
+        this.clearConnectionFailure(userId, serverName);
       }
 
       logger.info(`[MCP][User: ${userId}][${serverName}] Connection successfully established`);
@@ -1005,6 +1009,13 @@ export abstract class UserConnectionManager {
       // Ensure cleanup even if connection attempt fails
       if (connection && this.userConnections.get(userId)?.get(serverName) === connection) {
         this.removeUserConnection(userId, serverName);
+      }
+      if (
+        !ephemeralConnection &&
+        !signal?.aborted &&
+        !(error instanceof ConnectionCreationCancelledError)
+      ) {
+        this.recordConnectionFailure(userId, serverName);
       }
       throw error; // Re-throw the error to the caller
     }
@@ -1225,6 +1236,25 @@ export abstract class UserConnectionManager {
   /** Returns all connections for a specific user */
   public getUserConnections(userId: string): Map<string, MCPConnection> | undefined {
     return this.userConnections.get(userId);
+  }
+
+  /** When each server last failed to connect for this user (epoch ms), if it has not connected since */
+  public getConnectionFailures(userId: string): ReadonlyMap<string, number> | undefined {
+    return this.connectionFailures.get(userId);
+  }
+
+  private recordConnectionFailure(userId: string, serverName: string): void {
+    const failures = this.connectionFailures.get(userId) ?? new Map<string, number>();
+    failures.set(serverName, Date.now());
+    this.connectionFailures.set(userId, failures);
+  }
+
+  private clearConnectionFailure(userId: string, serverName: string): void {
+    const failures = this.connectionFailures.get(userId);
+    if (!failures?.delete(serverName) || failures.size > 0) {
+      return;
+    }
+    this.connectionFailures.delete(userId);
   }
 
   /** Removes a specific user connection entry */

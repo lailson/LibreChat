@@ -3100,6 +3100,30 @@ describe('MCP Routes', () => {
       });
     });
 
+    it('passes recorded connection failures to the status check and returns the failure (#594)', async () => {
+      const connectionFailures = new Map([['group-server', Date.now()]]);
+      getMCPSetupData.mockResolvedValue({
+        mcpConfig: { 'group-server': { url: 'https://mcp.example.com' } },
+        appConnections: new Map(),
+        userConnections: new Map(),
+        connectionFailures,
+        oauthServers: new Set(),
+      });
+      getServerConnectionStatus.mockResolvedValue({
+        connectionState: 'disconnected',
+        requiresOAuth: false,
+        authorizationState: 'not_required',
+        connectionFailure: 'connection',
+      });
+
+      const response = await request(app).get('/api/mcp/connection/status/group-server');
+
+      expect(response.status).toBe(200);
+      expect(response.body.connectionFailure).toBe('connection');
+      const runtimeContext = getServerConnectionStatus.mock.calls.at(-1)[6];
+      expect(runtimeContext.connectionFailures).toBe(connectionFailures);
+    });
+
     it('keeps connection status available when the shared generation cache is unavailable', async () => {
       getMCPSetupData.mockResolvedValue({
         mcpConfig: { 'oauth-server': { endpoint: 'http://oauth-server.com' } },
