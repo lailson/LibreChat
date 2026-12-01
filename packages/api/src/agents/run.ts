@@ -2323,7 +2323,7 @@ export async function createRun({
   /** Admin kill switch for the ask tool — see {@link isAskUserQuestionAdminDisabled}. */
   const askToolAdminDisabled = isAskUserQuestionAdminDisabled(appConfig);
 
-  /** One handler per run: its single extra attempt is shared by every agent and fallback. */
+  /** One handler per run (this `createRun`): its single extra attempt is shared by every agent and fallback. */
   const transientRetryHandler =
     appConfig?.endpoints?.agents?.retryTransientProviderErrors === true
       ? createTransientRetryHandler({
@@ -2417,6 +2417,10 @@ export async function createRun({
         modelCallbacks,
       ),
       transientRetryHandler,
+      () =>
+        logger.warn(
+          '[provider-retry] retryTransientProviderErrors is on, but this model allows no retries (maxRetries: 0); the extra attempt is disabled for it',
+        ),
     ) as t.RunLLMConfig;
 
     const joinInstructionMap = (map?: Record<string, unknown>) =>

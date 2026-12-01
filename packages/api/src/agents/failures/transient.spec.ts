@@ -7,12 +7,7 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { BaseChatModelParams } from '@langchain/core/language_models/chat_models';
 import type { ChatResult } from '@langchain/core/outputs';
 import type { UsageMetadata } from '../../stream/interfaces/IJobStore';
-import {
-  withTransientRetry,
-  isCreditCheckTimeout,
-  classifyProviderFailure,
-  createTransientRetryHandler,
-} from './transient';
+import { withTransientRetry, isCreditCheckTimeout, createTransientRetryHandler } from './transient';
 import { recordCollectedUsage } from '../usage';
 
 const CREDIT_CHECK_TIMEOUT =
@@ -22,15 +17,13 @@ function providerError(status: number, message: string, extra: object = {}): Err
   return Object.assign(new Error(message), { status, ...extra });
 }
 
-describe('classifyProviderFailure', () => {
+describe('isCreditCheckTimeout', () => {
   it.each([
-    ['the OpenRouter credit check timeout', providerError(400, CREDIT_CHECK_TIMEOUT)],
-    ['429', providerError(429, 'Too many requests')],
-    ['502', providerError(502, 'Bad gateway')],
-    ['503', providerError(503, 'Service unavailable')],
-    ['504', providerError(504, 'Gateway timeout')],
-  ])('classifies %s as transient', (_name, error) => {
-    expect(classifyProviderFailure(error)).toBe('transient');
+    ['as a 400', providerError(400, CREDIT_CHECK_TIMEOUT)],
+    ['as a 503', providerError(503, CREDIT_CHECK_TIMEOUT)],
+    ['without a status', new Error(CREDIT_CHECK_TIMEOUT)],
+  ])('recognizes the OpenRouter credit check timeout %s', (_name, error) => {
+    expect(isCreditCheckTimeout(error)).toBe(true);
   });
 
   it.each([
@@ -48,18 +41,22 @@ describe('classifyProviderFailure', () => {
       providerError(400, `Insufficient credits. ${CREDIT_CHECK_TIMEOUT}`),
     ],
     [
+      'out of credits with the credit check text',
+      providerError(429, `Out of credits. ${CREDIT_CHECK_TIMEOUT}`),
+    ],
+    [
+      'quota exhausted with the credit check text',
+      providerError(429, `Quota exhausted. ${CREDIT_CHECK_TIMEOUT}`),
+    ],
+    [
       'a content rejection with the credit check text',
       providerError(400, CREDIT_CHECK_TIMEOUT, { code: 'content_filter' }),
     ],
-  ])('classifies %s as definitive', (_name, error) => {
-    expect(classifyProviderFailure(error)).toBe('definitive');
+    ['429', providerError(429, 'Too many requests')],
+    ['503', providerError(503, 'Service unavailable')],
+    ['not an error', 'nope'],
+  ])('does not take %s for the credit check timeout', (_name, error) => {
     expect(isCreditCheckTimeout(error)).toBe(false);
-  });
-
-  it('leaves other failures unclassified', () => {
-    expect(classifyProviderFailure(providerError(500, 'Internal error'))).toBe('unknown');
-    expect(classifyProviderFailure(new Error('socket hang up'))).toBe('unknown');
-    expect(classifyProviderFailure('nope')).toBe('unknown');
   });
 });
 
@@ -120,6 +117,56 @@ describe('createTransientRetryHandler', () => {
     expect(attempt).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['Out of credits', providerError(429, `Out of credits. ${CREDIT_CHECK_TIMEOUT}`)],
+    ['Quota exhausted', providerError(429, `Quota exhausted. ${CREDIT_CHECK_TIMEOUT}`)],
+  ])('keeps the default stop on a 429 saying %s, even with the sentence', async (_name, error) => {
+    const onRetry = jest.fn();
+    const attempt = jest.fn().mockRejectedValueOnce(error).mockResolvedValueOnce('never');
+
+    await expect(
+      callerWith(createTransientRetryHandler({ onRetry })).call(attempt),
+    ).rejects.toBeDefined();
+
+    expect(attempt).toHaveBeenCalledTimes(1);
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a 429', 429],
+    ['a 400', 400],
+  ])('keeps the refusal of %s whose Retry-After is long', async (_name, status) => {
+    const onRetry = jest.fn();
+    const error = providerError(status, CREDIT_CHECK_TIMEOUT, {
+      headers: { 'retry-after': '120' },
+    });
+    const attempt = jest.fn().mockRejectedValueOnce(error).mockResolvedValueOnce('never');
+
+    await expect(
+      callerWith(createTransientRetryHandler({ onRetry })).call(attempt),
+    ).rejects.toBeDefined();
+
+    expect(attempt).toHaveBeenCalledTimes(1);
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
+  it('still retries the credit check timeout once with a short Retry-After', async () => {
+    const onRetry = jest.fn();
+    const attempt = jest
+      .fn()
+      .mockRejectedValueOnce(
+        providerError(400, CREDIT_CHECK_TIMEOUT, { headers: { 'retry-after': '2' } }),
+      )
+      .mockResolvedValueOnce('ok');
+
+    await expect(callerWith(createTransientRetryHandler({ onRetry })).call(attempt)).resolves.toBe(
+      'ok',
+    );
+
+    expect(attempt).toHaveBeenCalledTimes(2);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves already-transient failures to the default policy, without spending the budget', async () => {
     const onRetry = jest.fn();
     const attempt = jest
@@ -138,7 +185,9 @@ describe('createTransientRetryHandler', () => {
 
   /** Pins @langchain/core's default: a pure 5xx or a 429 with a short Retry-After is retried. */
   it.each([
+    ['a pure 502', providerError(502, 'Bad gateway')],
     ['a pure 503', providerError(503, 'Service unavailable')],
+    ['a pure 504', providerError(504, 'Gateway timeout')],
     [
       'a 429 with a short Retry-After',
       providerError(429, 'Slow down', { headers: { 'retry-after': '1' } }),
@@ -234,7 +283,7 @@ describe('transient retry inside a model call', () => {
     expect(openResponse).toHaveBeenCalledTimes(1);
   });
 
-  it('admits, reserves and settles the balance once for a retried request', async () => {
+  it('starts the model once and collects one usage entry for a retried request', async () => {
     const openResponse = jest
       .fn<Promise<AsyncGenerator<string>>, []>()
       .mockRejectedValueOnce(providerError(400, CREDIT_CHECK_TIMEOUT))
@@ -350,6 +399,79 @@ describe('the agents OpenRouter client', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
+  function sseResponse(events: Array<object | string>): Response {
+    const body = events
+      .map((event) => `data: ${typeof event === 'string' ? event : JSON.stringify(event)}\n\n`)
+      .join('');
+    return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+  }
+
+  const chunk = (content: string) => ({
+    id: 'gen-1',
+    object: 'chat.completion.chunk',
+    created: 1,
+    model: 'openai/gpt-test',
+    choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason: null }],
+  });
+
+  function streamingClient(fetchImpl: jest.Mock) {
+    const ChatOpenRouter = getChatModelClass(Providers.OPENROUTER);
+    return new ChatOpenRouter(
+      withTransientRetry(
+        {
+          model: 'openai/gpt-test',
+          apiKey: 'test-key',
+          streaming: true,
+          configuration: { baseURL: 'https://openrouter.test/api/v1', fetch: fetchImpl },
+        },
+        createTransientRetryHandler(),
+      ) as ConstructorParameters<typeof ChatOpenRouter>[0],
+    );
+  }
+
+  async function collect(stream: AsyncIterable<{ content: unknown }>): Promise<string> {
+    let text = '';
+    for await (const part of stream) {
+      text += String(part.content);
+    }
+    return text;
+  }
+
+  it('streaming: a credit check timeout before the first chunk costs exactly one extra request', async () => {
+    const fetchImpl = jest
+      .fn()
+      .mockResolvedValueOnce(creditCheckTimeout(400))
+      .mockResolvedValueOnce(sseResponse([chunk('Hel'), chunk('lo'), '[DONE]']));
+
+    const text = await collect(await streamingClient(fetchImpl).stream([new HumanMessage('hi')]));
+
+    expect(text).toBe('Hello');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('streaming: an error after the first chunk is not retried', async () => {
+    const fetchImpl = jest
+      .fn()
+      .mockResolvedValueOnce(
+        sseResponse([chunk('Hel'), { error: { message: CREDIT_CHECK_TIMEOUT, code: 400 } }]),
+      )
+      .mockResolvedValue(sseResponse([chunk('never'), '[DONE]']));
+
+    const received: string[] = [];
+    await expect(
+      (async () => {
+        for await (const part of await streamingClient(fetchImpl).stream([
+          new HumanMessage('hi'),
+        ])) {
+          received.push(String(part.content));
+        }
+      })(),
+    ).rejects.toThrow();
+
+    expect(received[0]).toBe('Hel');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('does not retry a 402 that carries the same sentence', async () => {
     const fetchImpl = jest.fn().mockImplementation(async () => creditCheckTimeout(402));
 
@@ -371,11 +493,24 @@ describe('withTransientRetry', () => {
     expect(options.fallbacks?.[0]?.clientOptions?.onFailedAttempt).toBe(handler);
   });
 
-  it('keeps a handler the configuration already set', () => {
+  it('keeps a handler the configuration already set, on the client and its fallbacks', () => {
     const own = jest.fn();
-    const options = withTransientRetry({ onFailedAttempt: own }, createTransientRetryHandler());
+    const options = withTransientRetry(
+      { onFailedAttempt: own, fallbacks: [{ clientOptions: { model: 'b' } }] },
+      createTransientRetryHandler(),
+    );
 
     expect(options.onFailedAttempt).toBe(own);
+    expect(options.fallbacks?.[0]?.clientOptions?.onFailedAttempt).toBeUndefined();
+  });
+
+  it('reports a client that allows no retries, where the handler cannot grant one', () => {
+    const onInert = jest.fn();
+
+    withTransientRetry({ maxRetries: 0 }, createTransientRetryHandler(), onInert);
+    withTransientRetry({ maxRetries: 2 }, createTransientRetryHandler(), onInert);
+
+    expect(onInert).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the options untouched when the retry is off', () => {

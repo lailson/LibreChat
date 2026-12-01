@@ -636,7 +636,7 @@ endpoints:
   #   recursionLimit: 50
   #   # Maximum provider error characters retained without content protection (0 hides detail).
   #   maxProviderErrorChars: 2000
-  #   # One extra attempt per request, before any token streams, for OpenRouter's credit check
+  #   # One extra attempt per run, before any token streams, for OpenRouter's credit check
   #   # timeout ("could not verify available credits ... Retry shortly"). Billed once. Defaults to false.
   #   retryTransientProviderErrors: true
   #   # (optional) Max recursion depth for agents, defaults to 25
