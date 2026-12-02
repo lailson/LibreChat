@@ -279,6 +279,7 @@ describe('o preço da frota contra o custo do provedor', () => {
       texto.replace(/^( {6}image_divisor:)/m, '\n    # nota\n$1'),
       texto.replace(/^( {6}margin_floor_pct:)/m, '\n# nota\n\n$1'),
       texto.replace(/\n/g, '\r\n'),
+      texto.replace(/^( {6}checked_at: '[^']*')$/m, '$1 # fixing do BCE'),
     ];
     for (const variante of variantes) {
       const fxYaml = (yaml.load(variante) as typeof custo).meta.fx;

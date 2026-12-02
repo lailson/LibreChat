@@ -57,23 +57,55 @@ const DIA_MS = 86400000;
  */
 const FOLGA_SENSOR_DIAS = 1;
 
-/** Valor escalar de uma linha `chave: valor`, sem comentário de fim de linha. */
-const semComentario = (bruto) => bruto.replace(/\s+#.*$/, '').trim();
-
 /**
- * Número de um campo lido por INTEIRO: decimal simples (`5.5`, `6`). Qualquer
- * outra coisa (`1e999`, `.inf`, `5.5abc`, aspas, sinal, valor na linha de
- * baixo) é NaN, e a regra a trata como ilegível. `undefined` se o campo falta.
+ * Escalar de UMA linha, respeitando aspas: `{ valor, aspas }`, ou `null` se a
+ * linha não fecha (aspas abertas, lixo depois delas). O `#` só abre comentário
+ * fora de aspas e depois de espaço: `'2026-12-01 # x'` é a string inteira, não
+ * a data com comentário — cortar ali transformava texto em data válida.
  */
-function decimal(bruto) {
-  if (bruto === undefined) return undefined;
-  const valor = semComentario(bruto);
-  return /^\d+(?:\.\d+)?$/.test(valor) ? Number(valor) : NaN;
+function escalar(bruto) {
+  const v = bruto.trim();
+  const resto = (r) => /^(?:\s+#.*)?$/.test(r);
+  if (v.startsWith("'")) {
+    const m = v.match(/^'((?:[^']|'')*)'(.*)$/);
+    return m && resto(m[2]) ? { valor: m[1].replace(/''/g, "'"), aspas: true } : null;
+  }
+  if (v.startsWith('"')) {
+    const m = v.match(/^"((?:[^"\\]|\\.)*)"(.*)$/);
+    return m && resto(m[2]) ? { valor: m[1], aspas: true } : null;
+  }
+  if (v.startsWith('#')) return { valor: '', aspas: false };
+  return { valor: v.replace(/\s+#.*$/, ''), aspas: false };
 }
 
-/** Data entre aspas simples ou duplas, ou nua. */
-const textoEscalar = (bruto) =>
-  bruto === undefined ? undefined : semComentario(bruto).replace(/^(['"])(.*)\1$/, '$2');
+/**
+ * Número de um campo lido por INTEIRO e sem aspas: decimal simples (`5.5`,
+ * `6`). Qualquer outra coisa (`1e999`, `.inf`, `+5.5`, `.5`, `5.5abc`, aspas,
+ * sinal) é NaN, e a regra a trata como ilegível. `undefined` se o campo falta.
+ */
+function decimal(bruto, inteiro = false) {
+  if (bruto === undefined) return undefined;
+  const e = escalar(bruto);
+  const forma = inteiro ? /^\d+$/ : /^\d+(?:\.\d+)?$/;
+  return e && !e.aspas && forma.test(e.valor) ? Number(e.valor) : NaN;
+}
+
+/** O texto de um escalar (com ou sem aspas); a linha crua se não fecha. */
+function textoEscalar(bruto) {
+  if (bruto === undefined) return undefined;
+  const e = escalar(bruto);
+  return e ? e.valor : bruto.trim();
+}
+
+/**
+ * Campos que a regra lê: têm de ser escalares de uma linha. Continuação depois
+ * deles muda o valor no YAML (`per_usd: 5.5593` + `suffix` é a string
+ * '5.5593 suffix') e uma chave deles com recuo errado sumiria numa nota.
+ */
+const VIGIADOS = ['per_usd', 'checked_at', 'staleness_days', 'image_divisor', 'margin_floor_pct'];
+const VIGIADO_SOLTO = new RegExp(`^ +(?:${VIGIADOS.join('|')})\\s*:`);
+/** Recuo das continuações das notas no arquivo. */
+const RECUO_CONTINUACAO = 8;
 
 const FX = /^ {2}fx:\s*(?:#.*)?$/;
 const MOEDA = /^ {4}([A-Za-z_]\w*):\s*(?:#.*)?$/;
@@ -85,8 +117,11 @@ const CAMPO = /^ {6}([A-Za-z_]\w*):(?:\s+(.*))?$/;
  * Linha vazia e comentário (em qualquer coluna) são separadores de YAML e não
  * encerram nada: o recorte por regex de antes parava na primeira linha vazia e
  * perdia image_divisor e margin_floor_pct em silêncio (Astra, #387). O bloco
- * acaba na primeira linha de conteúdo com 2 espaços ou menos. Linha com mais de
- * 6 espaços é continuação do valor anterior (as notas multilinha).
+ * acaba na primeira linha de conteúdo com 2 espaços ou menos. Linha com 8 ou
+ * mais espaços é continuação do valor anterior (as notas multilinha), MAS só
+ * de campo que a regra não lê, e nunca uma chave vigiada com recuo errado.
+ * Bloco vazio e moeda sem per_usd também são recusados: o spec exige per_usd
+ * em toda moeda, e {} fecharia as issues como se tudo estivesse em dia.
  *
  * O job não instala nada, então não há js-yaml aqui; o leitor aceita só a forma
  * que o arquivo usa e RECUSA o resto (tab, indentação torta, chave entre aspas,
@@ -126,28 +161,44 @@ function fxEntries(yaml) {
       if (m[1] in moeda) recusa('campo duplicado');
       moeda[m[1]] = m[2] ?? '';
       campo = m[1];
-    } else if (recuo <= 6 || !campo) {
+    } else if (recuo < RECUO_CONTINUACAO || !campo) {
       recusa('indentação inesperada');
+    } else if (VIGIADO_SOLTO.test(linha)) {
+      recusa('campo vigiado com recuo errado');
+    } else if (VIGIADOS.includes(campo)) {
+      recusa(`continuação de ${campo}, que tem de caber numa linha`);
     }
+  }
+  if (Object.keys(fx).length === 0) throw new Error('meta.fx: bloco sem nenhuma moeda');
+  for (const [nome, campos] of Object.entries(fx)) {
+    if (!('per_usd' in campos)) throw new Error(`meta.fx.${nome}: moeda sem per_usd`);
   }
   return fx;
 }
 
-/** As linhas de `meta.fx` que têm `per_usd`, com os campos que a regra lê. */
+/** As moedas de `meta.fx`, com os campos que a regra lê. */
 function readFx(yaml) {
   const fx = {};
   for (const [nome, campos] of Object.entries(fxEntries(yaml))) {
-    if (!('per_usd' in campos)) continue;
-    const dias = semComentario(campos.staleness_days ?? '');
     fx[nome] = {
       per_usd: decimal(campos.per_usd),
       checked_at: textoEscalar(campos.checked_at),
-      staleness_days: /^\d+$/.test(dias) ? Number(dias) : NaN,
+      staleness_days: decimal(campos.staleness_days ?? '', true),
     };
     if ('image_divisor' in campos) fx[nome].image_divisor = decimal(campos.image_divisor);
     if ('margin_floor_pct' in campos) fx[nome].margin_floor_pct = decimal(campos.margin_floor_pct);
   }
   return fx;
+}
+
+/**
+ * `AAAA-MM-DD` de calendário real, em ms UTC; NaN para o resto. O Date.parse
+ * sozinho aceita formatos frouxos e normaliza 30/02 para março.
+ */
+function dataIso(texto) {
+  if (typeof texto !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(texto)) return NaN;
+  const em = Date.parse(`${texto}T00:00:00Z`);
+  return Number.isFinite(em) && new Date(em).toISOString().startsWith(texto) ? em : NaN;
 }
 
 /**
@@ -161,7 +212,7 @@ function staleQuotes(fx, now) {
   const fimDoDia = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 59, 59);
   const vencidas = [];
   for (const [moeda, linha] of Object.entries(fx)) {
-    const em = Date.parse(linha.checked_at);
+    const em = dataIso(linha.checked_at);
     if (!Number.isFinite(em) || !Number.isFinite(linha.staleness_days)) {
       vencidas.push(`${moeda}: checked_at/staleness_days ilegível — o sensor não sabe a idade`);
       continue;

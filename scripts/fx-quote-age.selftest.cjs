@@ -639,3 +639,105 @@ test("'+5.5', '.5' e '5.' são recusados de propósito (vermelho)", () => {
     assert.match(comPiso(v, 5.52).vermelhos[0], /margin_floor_pct deve ser número finito e > 0/, v);
   }
 });
+
+// --- Astra, rodada 4 na #387 --------------------------------------------------
+// (1) Linha com recuo > 6 era aceita como continuação de QUALQUER campo: um
+// image_divisor a 8 espaços sumia dentro da nota anterior, um piso a 7 caía no
+// padrão, e 'per_usd: 5.5593' seguido de continuação (no YAML, a string
+// '5.5593 suffix') era lido como 5,5593. (2) Moeda com divisor e sem per_usd, e
+// fx vazio, viravam {} e fechavam as issues. (3) O corte do comentário ignorava
+// aspas: '2026-12-01 # x' virava a data '2026-12-01 e a cotação "renovada".
+const ESTRUTURA_RUIM = {
+  'image_divisor a 8 espaços': (t) => noBRL(t, /^ {6}image_divisor:/m, '        image_divisor:'),
+  'margin_floor_pct 2 a 7 espaços': (t) =>
+    noBRL(t, /^ {6}margin_floor_pct:[^\n]*/m, '       margin_floor_pct: 2'),
+  'per_usd seguido de continuação': (t) => noBRL(t, /^( {6}per_usd:[^\n]*)/m, '$1\n        suffix'),
+  'checked_at seguido de continuação': (t) =>
+    noBRL(t, /^( {6}checked_at:[^\n]*)/m, '$1\n        suffix'),
+  'nota com continuação a 7 espaços': (t) => noBRL(t, /^( {6}note:\n)/m, '$1       solta\n'),
+  'BRL sem per_usd': (t) => noBRL(t, /^ {6}per_usd:[^\n]*\n/m, ''),
+  'EUR válido antes e BRL sem per_usd': (t) =>
+    noBRL(
+      t.replace(
+        /^( {2}fx:\n)/m,
+        "$1    EUR:\n      per_usd: 0.9\n      checked_at: '2026-12-01'\n      staleness_days: 7\n",
+      ),
+      /^ {6}per_usd:[^\n]*\n/m,
+      '',
+    ),
+  'fx vazio': (t) => t.replace(/^( {2}fx:\n)(?:(?: {4,}[^\n]*)?\n)*/m, '$1'),
+  'fx só com comentários': (t) =>
+    t.replace(/^( {2}fx:\n)(?:(?: {4,}[^\n]*)?\n)*/m, '$1    # nada aqui\n\n'),
+};
+
+for (const [nome, quebra] of Object.entries(ESTRUTURA_RUIM)) {
+  test(`${nome}: o leitor recusa (sensor sai com 2, nenhuma issue mexida)`, async () => {
+    assert.throws(() => readFx(quebra(a549)), /meta\.fx/);
+    const { impl, chamadas } = fakeFetch({});
+    await assert.rejects(
+      run({ texto: quebra(REAL), now: 0, env, fetchImpl: impl, log: calado }),
+      /meta\.fx/,
+    );
+    assert.equal(chamadas.length, 0);
+  });
+}
+
+test('EUR sem image_divisor é opcional por contrato (controle)', () => {
+  const eur =
+    "    EUR:\n      per_usd: 0.9\n      checked_at: '2026-12-01'\n      staleness_days: 7\n";
+  const fx = readFx(REAL.replace(/^( {2}fx:\n)/m, `$1${eur}`));
+  assert.equal(fx.EUR.per_usd, 0.9);
+  assert.ok(!('image_divisor' in fx.EUR));
+  assert.deepEqual(marginAlerts({ EUR: fx.EUR }), { vermelhos: [], amarelos: [] });
+});
+
+test('nota multilinha a 8 espaços continua aceita (controle do yaml real)', () => {
+  assert.match(REAL, /^ {6}note:\n {8}'/m);
+  assert.equal(readFx(REAL).BRL.image_divisor, 5.5);
+});
+
+const NOVO_DIA = Date.parse('2026-12-01T12:00:00Z');
+const idade = (v) => staleQuotes(readFx(valor('checked_at', v)), NOVO_DIA);
+
+for (const v of [
+  "'2026-12-01 # not a comment'",
+  '"2026-12-01 # not a comment"',
+  "'2026-12-01",
+  "'2026-12-01' junk",
+  "'2026-02-30'",
+  "'2026-12-01T00:00:00Z'",
+  "'01/12/2026'",
+]) {
+  test(`checked_at ${v} é ilegível e vence`, () => {
+    assert.match(idade(v)[0], /ilegível/);
+  });
+}
+
+for (const v of [
+  "'2026-12-01'",
+  '"2026-12-01"',
+  '2026-12-01',
+  "'2026-12-01' # BCE",
+  '2026-12-01 # BCE',
+]) {
+  test(`checked_at ${v} é a data de 01/12 (controle)`, () => {
+    assert.deepEqual(idade(v), []);
+  });
+}
+
+test("aspas no número continuam ilegíveis, mesmo com '#' dentro", () => {
+  assert.match(comCampo('per_usd', "'5.49 # x'").vermelhos[0], ILEGIVEL);
+  assert.match(comCampo('image_divisor', '"5.5"').vermelhos[0], ILEGIVEL);
+});
+
+test('checked_at com # entre aspas e issue de idade aberta: comenta, NÃO fecha, exit 1', async () => {
+  const texto = valor('checked_at', "'2026-12-01 # not a comment'");
+  const { impl, chamadas } = fakeFetch({
+    [LISTA]: [200, [{ number: 4 }]],
+    [`POST ${BASE}/issues/4/comments`]: [201, {}],
+    [MARGEM_LISTA]: [200, []],
+    [MARGEM_BAIXA_LISTA]: [200, []],
+  });
+  assert.equal(await run({ texto, now: NOVO_DIA, env, fetchImpl: impl, log: calado }), 1);
+  assert.ok(!chamadas.some((c) => c.chave.startsWith('PATCH')));
+});
