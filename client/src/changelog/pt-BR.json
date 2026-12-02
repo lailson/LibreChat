@@ -2,6 +2,19 @@
   "lang": "pt-BR",
   "releases": [
     {
+      "version": "0.7.29",
+      "novidades": [
+        "O menu de Serviços Extras (MCP) ficou mais largo: o nome do serviço aparece inteiro, em até duas linhas, e, ao passar o mouse, aparece também a descrição do serviço.",
+        "Um serviço extra (MCP) que não precisa de nada seu aparece como \"Conecta ao usar\", em vez de \"Desconectado\"; se a conexão falhar, ele aparece com erro."
+      ],
+      "correcoes": [
+        "Abrir uma conversa nova não mostra mais, por um instante, \"Selecionar um modelo\" quando o modelo já está escolhido.",
+        "Uma memória chamada \"preferences\" agora pode ser editada, sem precisar apagá-la e criá-la de novo.",
+        "Quando só administradores podem compartilhar com todos, o compartilhamento de serviços extras (MCP) e skills deixa de oferecer papéis a quem não é administrador, em vez de falhar ao salvar.",
+        "A mensagem de limite de anexos mostra os tamanhos em MB, por exemplo \"32,6 MB, acima do limite de 30 MB\", em vez de números em bytes."
+      ]
+    },
+    {
       "version": "0.7.28",
       "novidades": [
         "Em conversas sem agente, a Calculadora pode já vir ligada no modelo escolhido, para contas exatas; se não quiser, desligue-a pelo selo Calculadora ou pelo menu de ferramentas.",
