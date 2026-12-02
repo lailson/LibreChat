@@ -1,12 +1,14 @@
 import { Types } from 'mongoose';
+import { getTenantId, permissionBitSupersets } from '@librechat/data-schemas';
 import {
   ResourceType,
   PrincipalType,
   PermissionBits,
   AccessRoleIds,
 } from 'librechat-data-provider';
-import { SYSTEM_TENANT_ID, getTenantId, permissionBitSupersets } from '@librechat/data-schemas';
 import type { PipelineStage, AnyBulkWriteOperation } from 'mongoose';
+import type { TenantStamped } from '~/acl/joins';
+import { joinedInTenant } from '~/acl/joins';
 
 export interface Principal {
   type: string;
@@ -35,13 +37,6 @@ export interface EnricherDependencies {
 export interface EnrichResult {
   principals: Principal[];
   entriesToBackfill: Types.ObjectId[];
-}
-
-function matchesCurrentTenant(principal: Record<string, unknown>, tenantId?: string): boolean {
-  if (!tenantId || tenantId === SYSTEM_TENANT_ID) {
-    return true;
-  }
-  return principal.tenantId === tenantId;
 }
 
 /** Enriches REMOTE_AGENT principals with implicit AGENT owners */
@@ -95,7 +90,7 @@ export async function enrichRemoteAgentPrincipals(
     }
 
     const userInfo = entry.userInfo as Record<string, unknown>;
-    if (!matchesCurrentTenant(userInfo, tenantId)) {
+    if (!joinedInTenant(userInfo as TenantStamped, tenantId)) {
       continue;
     }
 

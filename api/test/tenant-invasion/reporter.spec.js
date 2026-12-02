@@ -64,6 +64,17 @@ describe('tenant invasion reporter', () => {
     expect(written.headCommit).toBe('head-sha');
     expect(written.testedCommit).toMatch(/^[0-9a-f]{40}$/);
     expect(written.belowMinimum).toEqual([]);
+    expect(written.aboveFloor).toEqual([]);
+  });
+
+  it('fails a suite that grew past its floor, so the floor must rise with it', () => {
+    const passing = REQUIRED_SUITES['surface.spec.js'] + 1;
+    const written = report(results({ 'surface.spec.js': passing }));
+    expect(written.result).toBe('failed');
+    expect(written.belowMinimum).toEqual([]);
+    expect(written.aboveFloor).toEqual([
+      { suite: 'surface.spec.js', passed: passing, floor: REQUIRED_SUITES['surface.spec.js'] },
+    ]);
   });
 
   it('fails a suite emptied below its floor even though the file ran', () => {

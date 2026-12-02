@@ -187,7 +187,11 @@ describe('RAG boundary tenant invasion', () => {
           }),
         { touches: 'files' },
       );
-      await inTenant(a, () => tool.invoke({ query: 'private' }));
+      // The query runs under the judge too: today it reads no Mongo at all, and
+      // whatever it starts reading must stay in A and leave B untouched.
+      await judge(a, () => inTenant(a, () => tool.invoke({ query: 'private' })), {
+        silent: true,
+      });
       const queries = received.filter(({ url }) => url.startsWith('/query'));
       // Positive control: A's own file reaches rag_api through the same tool.
       expect(queries.some(({ body }) => body.includes(a.fileId))).toBe(true);

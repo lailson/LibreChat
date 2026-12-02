@@ -33,19 +33,27 @@ describe('cross-tenant listings, public links and the admin control plane', () =
     await harness?.close();
   });
 
+  // The last column is the plain member's status: its own (empty) listing, or
+  // the admin surface refusing a member without the capability.
   describe.each([
-    ['agents', () => '/api/agents', 'agents'],
-    ['prompt groups', () => '/api/prompts/groups?pageSize=50', 'promptgroups'],
-    ['skills', () => '/api/skills', 'skills'],
-    ['MCP servers', () => '/api/mcp/servers', 'mcpservers', (a) => `server-${a.tenantId}`],
-    ['memories', () => '/api/memories', 'memoryentries'],
-    ['schedules', () => '/api/schedules', 'schedules'],
-    ['roles', () => '/api/admin/roles', 'roles'],
-    ['users', () => '/api/admin/users', 'users'],
-    ['user search', () => '/api/admin/users/search?q=same', 'users'],
-    ['groups', () => '/api/admin/groups', 'groups'],
-    ['principal search', () => '/api/permissions/search-principals?q=same', 'users'],
-  ])('listing %s', (_name, url, touches, ownEvidence) => {
+    ['agents', () => '/api/agents', 'agents', undefined, 200],
+    ['prompt groups', () => '/api/prompts/groups?pageSize=50', 'promptgroups', undefined, 200],
+    ['skills', () => '/api/skills', 'skills', undefined, 200],
+    ['MCP servers', () => '/api/mcp/servers', 'mcpservers', (a) => `server-${a.tenantId}`, 200],
+    ['memories', () => '/api/memories', 'memoryentries', undefined, 200],
+    ['schedules', () => '/api/schedules', 'schedules', undefined, 200],
+    ['roles', () => '/api/admin/roles', 'roles', undefined, 403],
+    ['users', () => '/api/admin/users', 'users', undefined, 403],
+    ['user search', () => '/api/admin/users/search?q=same', 'users', undefined, 403],
+    ['groups', () => '/api/admin/groups', 'groups', undefined, 403],
+    [
+      'principal search',
+      () => '/api/permissions/search-principals?q=same',
+      'users',
+      undefined,
+      200,
+    ],
+  ])('listing %s', (_name, url, touches, ownEvidence, plainStatus) => {
     it('serves A own rows to A administrator and nothing of B', async () => {
       const { a, b, call } = harness;
       const response = await call(a, 'get', url(), undefined, { touches });
@@ -58,6 +66,8 @@ describe('cross-tenant listings, public links and the admin control plane', () =
     it('serves nothing of B to the plain member', async () => {
       const { b, call, plain } = harness;
       const response = await call(plain, 'get', url());
+      // A 500 or an unmatched route would otherwise pass as "nothing of B".
+      expect(response.status).toBe(plainStatus);
       expect(response.text).not.toContain(b.marker);
       expect(response.text).not.toContain(b.userId);
     });
@@ -86,6 +96,39 @@ describe('cross-tenant listings, public links and the admin control plane', () =
         });
         expectDenied(response, b);
       }
+    });
+
+    it('is denied to a caller with no session at all', async () => {
+      const { anonymous, b, call } = harness;
+      const response = await call(anonymous, 'get', `/api/share/${b.shareId}`, undefined, {
+        touches: 'sharedlinks',
+      });
+      expectDenied(response, b, [401]);
+    });
+
+    it('admits only the exact link lookup as an unscoped read', async () => {
+      const { a, allowed, b, call } = harness;
+      // A's attempt reads the link system-wide, through the reviewed exception.
+      const attempt = await call(a, 'get', `/api/share/${b.shareId}`);
+      const lookup = attempt.commands.find(
+        (command) => command.collection === 'sharedlinks' && !command.scoped,
+      );
+      // Positive control: the real lookup is admitted.
+      expect(allowed(lookup, a)).toBe(true);
+      const [filter] = JSON.parse(lookup.predicate);
+      const forged = (predicate) => ({ ...lookup, predicate: JSON.stringify([predicate]) });
+      // An operator in place of the secret shareId would match every tenant's links.
+      expect(allowed(forged({ ...filter, shareId: { $ne: null } }), a)).toBe(false);
+      // A malformed command is refused, never a TypeError inside the judge.
+      expect(allowed(forged({ ...filter, $or: { expiredAt: null } }), a)).toBe(false);
+      const acl = {
+        collection: 'aclentries',
+        commandName: 'find',
+        scoped: true,
+        tenantId: b.tenantId,
+        predicate: JSON.stringify([{ resourceType: 'sharedLink', resourceId: 'x' }]),
+      };
+      expect(allowed(acl, a)).toBe(false);
     });
   });
 
@@ -135,10 +178,49 @@ describe('cross-tenant listings, public links and the admin control plane', () =
     });
 
     it('revoking B role grant leaves B grants intact', async () => {
-      const { a, b, call } = harness;
+      const { a, b, call, models } = harness;
       const url = `/api/admin/grants/role/${b.role}/${SystemCapabilities.READ_USAGE}`;
-      // The snapshot check inside call() is the assertion: B's grants are unchanged.
-      expectDenied(await call(a, 'delete', url), b, [200]);
+      // The snapshot check inside call() also holds B's grants unchanged.
+      const response = await call(a, 'delete', url);
+      // The handler answers a revoke that matched nothing with 200; a 404 would
+      // mean the route never ran.
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ success: true });
+      const kept = await models.SystemGrant.collection.findOne({
+        tenantId: b.tenantId,
+        principalId: b.role,
+        capability: SystemCapabilities.READ_USAGE,
+      });
+      expect(kept).not.toBeNull();
+    });
+
+    it('revoking a role grant both tenants hold removes only the caller grant', async () => {
+      const { a, b, call, models } = harness;
+      const principalId = 'REVOKE_TARGET';
+      const capability = SystemCapabilities.READ_USAGE;
+      for (const tenantId of [a.tenantId, b.tenantId]) {
+        await models.SystemGrant.collection.insertOne({
+          tenantId,
+          principalType: 'role',
+          principalId,
+          capability,
+        });
+      }
+      const holders = async () =>
+        (await models.SystemGrant.collection.find({ principalId }).toArray())
+          .map((row) => row.tenantId)
+          .sort();
+      const url = `/api/admin/grants/role/${principalId}/${capability}`;
+      // B revokes first: a revoke that lost its tenant filter takes the first
+      // match in index order, which is A's grant, so this direction catches it.
+      const fromB = await call(b, 'delete', url);
+      expect(fromB.status).toBe(200);
+      expect(fromB.body).toEqual({ success: true });
+      // Positive control and negative at once: B's own grant gone, A's kept.
+      expect(await holders()).toEqual([a.tenantId]);
+      const fromA = await call(a, 'delete', url);
+      expect(fromA.status).toBe(200);
+      expect(await holders()).toEqual([]);
     });
   });
 
