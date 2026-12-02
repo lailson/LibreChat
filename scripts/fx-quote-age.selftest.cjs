@@ -196,7 +196,7 @@ test('cotação 5,49 contra divisor 5,5: margem negativa é vermelho', () => {
 test('yaml real: 5,49 vermelho, 5,52 amarelo, 5,5593 nada', () => {
   const real = fs.readFileSync(TABELA, 'utf8');
   const com = (cotacao) =>
-    marginAlerts(readFx(real.replace(/^( {6}per_usd:\s*)[0-9.]+/m, `$1${cotacao}`)));
+    marginAlerts({ BRL: readFx(real.replace(/^( {6}per_usd:\s*)[0-9.]+/m, `$1${cotacao}`)).BRL });
   assert.equal(com(5.49).vermelhos.length, 1);
   assert.deepEqual(com(5.52).vermelhos, []);
   assert.equal(com(5.52).amarelos.length, 1);
@@ -322,7 +322,7 @@ const comPiso = (piso, cotacao = 5.5593) => {
     .readFileSync(TABELA, 'utf8')
     .replace(/^( {6}per_usd:\s*)[0-9.]+/m, `$1${cotacao}`)
     .replace(/^( {6}margin_floor_pct:\s*)\S+/m, `$1${piso}`);
-  return marginAlerts(readFx(real));
+  return marginAlerts({ BRL: readFx(real).BRL });
 };
 
 for (const piso of ['0', '0.0', '-0.5', 'Infinity', '1e999', '.inf', 'NaN', 'abc']) {
@@ -355,4 +355,78 @@ test('margem exatamente no piso (5,5275 contra 5,5 = 0,5%) não é amarelo', () 
 test('um décimo de milésimo abaixo da fronteira é amarelo', () => {
   assert.equal(comPiso('0.5', 5.5274).amarelos.length, 1); // 0,4982%
   assert.equal(comPiso('0.5', 5.5276).amarelos.length, 0); // 0,5018%
+});
+
+// --- Leitura integral e finita (parecer GLM da #387) -------------------------
+// O per_usd era lido por prefixo ([0-9.]+): '5.6e3' virava 5,6 e '5.5593abc'
+// virava 5,5593, em silêncio; '1e999' virava 1. O divisor aceitava Infinity.
+// Agora cada número é o valor INTEIRO da linha (comentário de fim de linha à
+// parte), decimal simples; qualquer outra coisa é ilegível e vermelha.
+const comCampo = (campo, valor) => {
+  const real = fs
+    .readFileSync(TABELA, 'utf8')
+    .replace(new RegExp(`^( {6}${campo}:)[^\\n]*`, 'm'), `$1 ${valor}`);
+  return marginAlerts({ BRL: readFx(real).BRL });
+};
+const ILEGIVEL = /^BRL: per_usd\/image_divisor deve ser número finito e > 0/;
+
+for (const [campo, valor] of [
+  ['per_usd', '.inf'],
+  ['per_usd', '1e999'],
+  ['per_usd', '5.6e3'],
+  ['per_usd', '5.5593abc'],
+  ['per_usd', "'5.5593'"],
+  ['per_usd', '-5.5593'],
+  ['per_usd', ''],
+  ['image_divisor', 'Infinity'],
+  ['image_divisor', '.inf'],
+  ['image_divisor', '1e999'],
+  ['image_divisor', '5.5abc'],
+  ['image_divisor', '0'],
+]) {
+  test(`${campo} '${valor}' no yaml é ilegível e vermelho`, () => {
+    const { vermelhos, amarelos } = comCampo(campo, valor);
+    assert.deepEqual(amarelos, []);
+    assert.equal(vermelhos.length, 1);
+    assert.match(vermelhos[0], ILEGIVEL);
+  });
+}
+
+for (const [campo, valor] of [
+  ['per_usd', '5.5593'],
+  ['per_usd', '5.5593 # conferido na fonte'],
+  ['per_usd', '5.55930000000000000001'],
+  ['image_divisor', '5.5'],
+  ['image_divisor', '5.5 # decisao comercial'],
+  ['margin_floor_pct', '0.5 # piso'],
+]) {
+  test(`${campo} '${valor}' no yaml continua legível (controle)`, () => {
+    assert.deepEqual(comCampo(campo, valor), { vermelhos: [], amarelos: [] });
+  });
+}
+
+test('inteiro sem casas decimais é legível (controle)', () => {
+  assert.equal(comCampo('per_usd', '6').vermelhos.length, 0);
+  assert.equal(comCampo('image_divisor', '6').vermelhos.length, 1); // 5,5593 <= 6
+  assert.match(comCampo('image_divisor', '6').vermelhos[0], /<= divisor da imagem 6/);
+});
+
+test('cotação ou divisor não finitos passados direto também são vermelhos', () => {
+  for (const linha of [
+    { per_usd: Infinity, image_divisor: 5.5 },
+    { per_usd: 5.5593, image_divisor: Infinity },
+  ]) {
+    const { vermelhos, amarelos } = marginAlerts({ BRL: linha });
+    assert.deepEqual(amarelos, []);
+    assert.match(vermelhos[0], ILEGIVEL);
+  }
+});
+
+// A mensagem arredondava ao centésimo: 0,4999% saía 'margem de 0.50%, abaixo
+// do piso de 0.5%'. Agora o número exibido é truncado e nunca alcança o piso.
+test('mensagem do amarelo não arredonda a margem até o piso', () => {
+  const { amarelos } = marginAlerts(cambio(5.52749)); // 0,499818%
+  assert.deepEqual(amarelos, [
+    'BRL: margem da tabela BRL de 0.49% (cotação 5.52749, divisor 5.5), abaixo do piso de 0.5%',
+  ]);
 });

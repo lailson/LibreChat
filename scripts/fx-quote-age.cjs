@@ -57,6 +57,20 @@ const DIA_MS = 86400000;
  */
 const FOLGA_SENSOR_DIAS = 1;
 
+/**
+ * O número de `campo` na linha da moeda, lido por INTEIRO: decimal simples
+ * (`5.5`, `6`), com comentário de fim de linha à parte. Qualquer outra coisa
+ * (`1e999`, `.inf`, `5.5abc`, aspas, sinal) é NaN, e a regra a trata como
+ * ilegível. Antes o per_usd era lido por prefixo e `5.6e3` virava 5,6.
+ * `undefined` quando o campo não existe.
+ */
+function decimal(moeda, campo) {
+  const linha = moeda.match(new RegExp(`^ {6}${campo}:(.*)$`, 'm'));
+  if (!linha) return undefined;
+  const valor = linha[1].replace(/\s+#.*$/, '').trim();
+  return /^\d+(?:\.\d+)?$/.test(valor) ? Number(valor) : NaN;
+}
+
 /** As linhas de `meta.fx` que têm `per_usd`, com os campos que a regra lê. */
 function readFx(texto) {
   const bloco = texto.match(/^ {2}fx:\n((?: {4}\w+:\n(?: {6}[^\n]*\n)+)+)/m);
@@ -66,14 +80,14 @@ function readFx(texto) {
     const nome = (moeda.match(/^ {4}(\w+):/) || [])[1];
     if (!nome || !/^ {6}per_usd:/m.test(moeda)) continue;
     fx[nome] = {
-      per_usd: Number((moeda.match(/^ {6}per_usd:\s*([0-9.]+)/m) || [])[1]),
+      per_usd: decimal(moeda, 'per_usd'),
       checked_at: (moeda.match(/^ {6}checked_at:\s*'?([^'\n]+)'?/m) || [])[1],
       staleness_days: Number((moeda.match(/^ {6}staleness_days:\s*(\d+)/m) || [])[1]),
     };
-    const divisor = moeda.match(/^ {6}image_divisor:\s*(\S+)/m);
-    if (divisor) fx[nome].image_divisor = Number(divisor[1]);
-    const piso = moeda.match(/^ {6}margin_floor_pct:\s*(\S+)/m);
-    if (piso) fx[nome].margin_floor_pct = Number(piso[1]);
+    const divisor = decimal(moeda, 'image_divisor');
+    if (divisor !== undefined) fx[nome].image_divisor = divisor;
+    const piso = decimal(moeda, 'margin_floor_pct');
+    if (piso !== undefined) fx[nome].margin_floor_pct = piso;
   }
   return fx;
 }
@@ -113,6 +127,12 @@ function staleQuotes(fx, now) {
 const MARGEM_CASAS = 6;
 const margemPct = (cotacao, divisor) =>
   Number(((cotacao / divisor - 1) * 100).toFixed(MARGEM_CASAS));
+/**
+ * Margem positiva exibida com 2 casas TRUNCADAS: arredondar mostrava 0,4999%
+ * como "0.50%, abaixo do piso de 0.5%". Pelo texto, não por Math.floor, que
+ * erra em 0,29 * 100 = 28,999….
+ */
+const truncado = (margem) => margem.toFixed(MARGEM_CASAS).replace(/(\.\d{2})\d*$/, '$1');
 
 /**
  * Margem da tabela de cada moeda com `image_divisor`: `vermelhos` quando a
@@ -126,8 +146,10 @@ function marginAlerts(fx) {
     if (!('image_divisor' in linha)) continue;
     const { per_usd: cotacao, image_divisor: divisor } = linha;
     const piso = 'margin_floor_pct' in linha ? linha.margin_floor_pct : MARGEM_PISO_PADRAO_PCT;
-    if (!(cotacao > 0) || !(divisor > 0)) {
-      vermelhos.push(`${moeda}: per_usd/image_divisor ilegível — o sensor não sabe a margem`);
+    if (![cotacao, divisor].every((n) => Number.isFinite(n) && n > 0)) {
+      vermelhos.push(
+        `${moeda}: per_usd/image_divisor deve ser número finito e > 0 (lido: ${cotacao}/${divisor}) — o sensor não sabe a margem`,
+      );
       continue;
     }
     // Piso 0 calaria o amarelo e fecharia a issue; Infinity o deixaria eterno.
@@ -144,7 +166,7 @@ function marginAlerts(fx) {
       );
     } else if (margem < piso) {
       amarelos.push(
-        `${moeda}: margem da tabela ${moeda} de ${margem.toFixed(2)}% (cotação ${cotacao}, divisor ${divisor}), abaixo do piso de ${piso}%`,
+        `${moeda}: margem da tabela ${moeda} de ${truncado(margem)}% (cotação ${cotacao}, divisor ${divisor}), abaixo do piso de ${piso}%`,
       );
     }
   }
