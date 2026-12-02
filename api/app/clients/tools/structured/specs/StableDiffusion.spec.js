@@ -2,27 +2,19 @@ const axios = require('axios');
 
 const mockApplySSRFSafeAgentIfDirect = jest.fn();
 
-jest.mock('axios', () => ({ post: jest.fn() }), { virtual: true });
-jest.mock('sharp', () => jest.fn(), { virtual: true });
-jest.mock('uuid', () => ({ v4: jest.fn() }), { virtual: true });
+jest.mock('axios', () => ({ post: jest.fn() }));
+jest.mock('sharp', () => jest.fn());
+jest.mock('uuid', () => ({ v4: jest.fn() }));
 jest.mock('@librechat/data-schemas', () => ({
   logger: { error: jest.fn() },
 }));
-jest.mock(
-  '@librechat/agents/langchain/tools',
-  () => ({
-    Tool: class {},
-  }),
-  { virtual: true },
-);
-jest.mock(
-  'librechat-data-provider',
-  () => ({
-    ContentTypes: {},
-    FileContext: {},
-  }),
-  { virtual: true },
-);
+jest.mock('@librechat/agents/langchain/tools', () => ({
+  Tool: class {},
+}));
+jest.mock('librechat-data-provider', () => ({
+  ContentTypes: {},
+  FileContext: {},
+}));
 jest.mock('@librechat/api', () => ({
   applySSRFSafeAgentIfDirect: (...args) => mockApplySSRFSafeAgentIfDirect(...args),
   getBasePath: jest.fn(),

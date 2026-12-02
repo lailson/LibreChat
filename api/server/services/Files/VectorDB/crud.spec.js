@@ -32,24 +32,57 @@ const { uploadVectors } = require('./crud');
 const axios = require('axios');
 
 describe('uploadVectors', () => {
+  let tempDir;
   let tempFile;
+  /*
+   * axios is mocked, so nothing ever reads the stream uploadVectors opens on the temp file. Left
+   * alone, it opens the file after the test is over, and if the file is gone by then (afterAll,
+   * or another run of this spec under a shared tmp dir with the old fixed name) the ENOENT is an
+   * unhandled 'error' event that takes the Jest worker down. Each stream is destroyed after its
+   * test, and the file lives in a directory of its own.
+   */
+  let streams = [];
+  let streamSpy;
 
   beforeAll(() => {
-    tempFile = path.join(os.tmpdir(), `provision-file123-3f2a9c.tmp.pdf`);
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vectordb-crud-'));
+    tempFile = path.join(tempDir, 'provision-file123-3f2a9c.tmp.pdf');
     fs.writeFileSync(tempFile, '%PDF-1.4 test');
   });
 
   afterAll(() => {
-    try {
-      fs.unlinkSync(tempFile);
-    } catch {
-      // already removed by the test environment
-    }
+    fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
   beforeEach(() => {
     jest.clearAllMocks();
     process.env.RAG_API_URL = 'http://rag:8000';
+    const createReadStream = fs.createReadStream;
+    streamSpy = jest.spyOn(fs, 'createReadStream').mockImplementation((...args) => {
+      const stream = createReadStream(...args);
+      streams.push(stream);
+      return stream;
+    });
+  });
+
+  afterEach(async () => {
+    const opened = streams;
+    streams = [];
+    streamSpy.mockRestore();
+    await Promise.all(
+      opened.map(
+        (stream) =>
+          new Promise((resolve, reject) => {
+            if (stream.closed) {
+              resolve();
+              return;
+            }
+            stream.once('close', resolve);
+            stream.once('error', reject);
+            stream.destroy();
+          }),
+      ),
+    );
   });
 
   const baseParams = () => ({

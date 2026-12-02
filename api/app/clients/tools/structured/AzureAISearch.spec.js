@@ -1,27 +1,15 @@
-jest.mock(
-  '@azure/search-documents',
-  () => ({
-    AzureKeyCredential: jest.fn(),
-    SearchClient: jest.fn(),
-  }),
-  { virtual: true },
-);
+jest.mock('@azure/search-documents', () => ({
+  AzureKeyCredential: jest.fn(),
+  SearchClient: jest.fn(),
+}));
 
-jest.mock(
-  '@librechat/agents/langchain/tools',
-  () => ({
-    Tool: class {},
-  }),
-  { virtual: true },
-);
+jest.mock('@librechat/agents/langchain/tools', () => ({
+  Tool: class {},
+}));
 
-jest.mock(
-  '@librechat/data-schemas',
-  () => ({
-    logger: { error: jest.fn() },
-  }),
-  { virtual: true },
-);
+jest.mock('@librechat/data-schemas', () => ({
+  logger: { error: jest.fn() },
+}));
 
 const AzureAISearch = require('./AzureAISearch');
 

@@ -53,19 +53,15 @@ jest.mock('~/server/services/Schedules', () => ({
   initializeScheduleEngine: jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock(
-  '@librechat/api/telemetry',
-  () => ({
-    initializeTelemetry: jest.fn(() => ({
-      enabled: false,
-      status: 'disabled',
-      shutdown: jest.fn(),
-    })),
-    telemetryMiddleware: jest.fn((_req, _res, next) => next()),
-    telemetryErrorMiddleware: jest.fn((err, _req, _res, next) => next(err)),
-  }),
-  { virtual: true },
-);
+jest.mock('@librechat/api/telemetry', () => ({
+  initializeTelemetry: jest.fn(() => ({
+    enabled: false,
+    status: 'disabled',
+    shutdown: jest.fn(),
+  })),
+  telemetryMiddleware: jest.fn((_req, _res, next) => next()),
+  telemetryErrorMiddleware: jest.fn((err, _req, _res, next) => next(err)),
+}));
 
 describe('Telemetry wiring', () => {
   const source = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');

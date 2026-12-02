@@ -74,7 +74,15 @@ describe('Server metrics route', () => {
     fs.readFileSync = originalReadFileSync;
   });
 
+  /*
+   * Where the boot spent its time. Run 46864099330 (attempt 1) timed this hook out at 30 s after
+   * the seed had run, with nothing saying which step was slow; a hook timeout leaves the hook
+   * running, so afterAll prints how far it got.
+   */
+  const boot = createBootClock();
+
   beforeAll(async () => {
+    boot.begin();
     const fs = require('fs');
     const path = require('path');
 
@@ -90,16 +98,23 @@ describe('Server metrics route', () => {
     );
 
     mongoServer = await MongoMemoryServer.create();
+    boot.mark('mongod started');
     process.env.MONGO_URI = mongoServer.getUri();
     process.env.PORT = '0';
     process.env.METRICS_SECRET = 'test-secret';
     /* index.js listens at module scope and exports only the app, so capture the server to close it. */
     const listenSpy = jest.spyOn(express.application, 'listen');
-    app = require('~/server');
-
-    await healthCheckPoll(app);
-    server = listenSpy.mock.results[0].value;
-    listenSpy.mockRestore();
+    try {
+      app = require('~/server');
+      boot.mark('server module loaded');
+      await healthCheckPoll(app, boot);
+      boot.mark('healthy');
+      boot.finish();
+    } finally {
+      // Captured even when the poll fails, so afterAll can still close it.
+      server = listenSpy.mock.results[0]?.value;
+      listenSpy.mockRestore();
+    }
   });
 
   afterEach(() => {
@@ -108,8 +123,14 @@ describe('Server metrics route', () => {
 
   afterAll(async () => {
     delete process.env.METRICS_SECRET;
-    await promisify(server.close).call(server);
-    await mongoServer.stop();
+    if (!boot.done()) {
+      // The hook's own failure already fails every test; this adds where it stopped.
+      console.error(`Server metrics boot did not finish: ${boot.report()}`);
+    }
+    if (server) {
+      await promisify(server.close).call(server);
+    }
+    await mongoServer?.stop();
     await mongoose.disconnect();
   });
 
@@ -170,22 +191,56 @@ describe('Server metrics route', () => {
   });
 });
 
-async function healthCheckPoll(app, retries = 0) {
-  const maxRetries = Math.floor(10000 / 30);
-  try {
-    const response = await request(app).get('/health');
-    if (response.status === 200) {
-      return;
+/** Elapsed time of each boot step, so a timeout names the slow one. */
+function createBootClock() {
+  let start = Date.now();
+  let finished = false;
+  const marks = [];
+  return {
+    begin: () => {
+      start = Date.now();
+    },
+    mark: (step) => marks.push(`${step} +${Date.now() - start} ms`),
+    finish: () => {
+      finished = true;
+    },
+    done: () => finished,
+    report: () =>
+      `${marks.length > 0 ? marks.join(', ') : 'no step finished'} (now +${Date.now() - start} ms)`,
+  };
+}
+
+const HEALTH_DEADLINE_MS = 10_000;
+const HEALTH_INTERVAL_MS = 30;
+
+/**
+ * Polls /health until 200 for at most HEALTH_DEADLINE_MS of wall-clock time. A count of retries
+ * stretches with every slow request and could outlast the hook, failing as a bare hook timeout;
+ * the deadline fails first, with the last answer and the boot steps.
+ */
+async function healthCheckPoll(app, boot) {
+  const deadline = Date.now() + HEALTH_DEADLINE_MS;
+  let last = 'no response';
+  let first = true;
+  while (Date.now() < deadline) {
+    try {
+      const response = await request(app)
+        .get('/health')
+        .timeout(Math.max(1, deadline - Date.now()));
+      if (first) {
+        boot.mark('first /health answer');
+        first = false;
+      }
+      if (response.status === 200) {
+        return;
+      }
+      last = `${response.status} ${response.text}`;
+    } catch (error) {
+      last = error.code ?? error.message;
     }
-  } catch {
-    // Ignore connection errors during polling.
+    await new Promise((resolve) => setTimeout(resolve, HEALTH_INTERVAL_MS));
   }
-
-  if (retries < maxRetries) {
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    await healthCheckPoll(app, retries + 1);
-    return;
-  }
-
-  throw new Error('App did not become healthy within 10 seconds.');
+  throw new Error(
+    `App did not become healthy within ${HEALTH_DEADLINE_MS} ms (last /health: ${last}); ${boot.report()}`,
+  );
 }
