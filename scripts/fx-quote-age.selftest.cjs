@@ -26,6 +26,7 @@ const {
   reportMarginIssue,
   reportLowMarginIssue,
   exitCode,
+  run,
 } = require('./fx-quote-age.cjs');
 
 const TABELA = path.join(__dirname, '..', 'pricing', 'provider-costs.yaml');
@@ -37,6 +38,15 @@ const MARGEM_LISTA = `GET ${BASE}/issues?state=open&labels=${MARGIN_ISSUE_LABEL}
 const MARGEM_BAIXA_LISTA = `GET ${BASE}/issues?state=open&labels=${LOW_MARGIN_ISSUE_LABEL}&per_page=10`;
 /** Só os campos da margem: a régua da margem não lê data, então nenhum relógio entra aqui. */
 const cambio = (per_usd, extra = {}) => ({ BRL: { per_usd, image_divisor: 5.5, ...extra } });
+/**
+ * Troca no texto do yaml SÓ a partir da linha `    BRL:`: com outra moeda antes
+ * no bloco fx, um replace pela primeira ocorrência editaria a moeda errada.
+ */
+function noBRL(texto, padrao, troca) {
+  const i = texto.search(/^ {4}BRL:/m);
+  assert.ok(i >= 0, 'yaml sem a moeda BRL');
+  return texto.slice(0, i) + texto.slice(i).replace(padrao, troca);
+}
 const linha = (checked_at) => ({ BRL: { per_usd: 5.9, checked_at, staleness_days: 7 } });
 
 /** fetch falso: `rotas` mapeia "MÉTODO url" → [status, corpo]; registra as chamadas. */
@@ -196,7 +206,7 @@ test('cotação 5,49 contra divisor 5,5: margem negativa é vermelho', () => {
 test('yaml real: 5,49 vermelho, 5,52 amarelo, 5,5593 nada', () => {
   const real = fs.readFileSync(TABELA, 'utf8');
   const com = (cotacao) =>
-    marginAlerts({ BRL: readFx(real.replace(/^( {6}per_usd:\s*)[0-9.]+/m, `$1${cotacao}`)).BRL });
+    marginAlerts({ BRL: readFx(noBRL(real, /^( {6}per_usd:\s*)[0-9.]+/m, `$1${cotacao}`)).BRL });
   assert.equal(com(5.49).vermelhos.length, 1);
   assert.deepEqual(com(5.52).vermelhos, []);
   assert.equal(com(5.52).amarelos.length, 1);
@@ -318,10 +328,11 @@ test('exitCode: margem negativa derruba o job, margem baixa não', () => {
 // Piso 0 calava o amarelo e FECHAVA a issue fx-margin-low; Infinity (ou 1e999)
 // passava como número. O piso tem de ser finito e > 0, senão é vermelho.
 const comPiso = (piso, cotacao = 5.5593) => {
-  const real = fs
-    .readFileSync(TABELA, 'utf8')
-    .replace(/^( {6}per_usd:\s*)[0-9.]+/m, `$1${cotacao}`)
-    .replace(/^( {6}margin_floor_pct:\s*)\S+/m, `$1${piso}`);
+  const real = noBRL(
+    noBRL(fs.readFileSync(TABELA, 'utf8'), /^( {6}per_usd:\s*)[0-9.]+/m, `$1${cotacao}`),
+    /^( {6}margin_floor_pct:\s*)\S+/m,
+    `$1${piso}`,
+  );
   return marginAlerts({ BRL: readFx(real).BRL });
 };
 
@@ -363,9 +374,11 @@ test('um décimo de milésimo abaixo da fronteira é amarelo', () => {
 // Agora cada número é o valor INTEIRO da linha (comentário de fim de linha à
 // parte), decimal simples; qualquer outra coisa é ilegível e vermelha.
 const comCampo = (campo, valor) => {
-  const real = fs
-    .readFileSync(TABELA, 'utf8')
-    .replace(new RegExp(`^( {6}${campo}:)[^\\n]*`, 'm'), `$1 ${valor}`);
+  const real = noBRL(
+    fs.readFileSync(TABELA, 'utf8'),
+    new RegExp(`^( {6}${campo}:)[^\\n]*`, 'm'),
+    `$1 ${valor}`,
+  );
   return marginAlerts({ BRL: readFx(real).BRL });
 };
 const ILEGIVEL = /^BRL: per_usd\/image_divisor deve ser número finito e > 0/;
@@ -429,4 +442,200 @@ test('mensagem do amarelo não arredonda a margem até o piso', () => {
   assert.deepEqual(amarelos, [
     'BRL: margem da tabela BRL de 0.49% (cotação 5.52749, divisor 5.5), abaixo do piso de 0.5%',
   ]);
+});
+
+// --- Estrutura do bloco meta.fx (Astra, P1 na #387) --------------------------
+// O bloco era recortado por regex que exigia linhas de 6 espaços em sequência:
+// uma linha vazia ou um comentário antes de image_divisor encerrava a moeda ali,
+// o divisor e o piso sumiam e o sensor calava (e fecharia a issue aberta). Os
+// separadores e comentários de YAML não podem perder campo; forma inesperada
+// tem de derrubar o sensor, não virar "campo ausente".
+const REAL = fs.readFileSync(TABELA, 'utf8');
+const antes = (campo, inserir, texto = REAL) =>
+  noBRL(texto, new RegExp(`^( {6}${campo}:)`, 'm'), `${inserir}$1`);
+const valor = (campo, v, texto = REAL) =>
+  noBRL(texto, new RegExp(`^( {6}${campo}:)[^\\n]*`, 'm'), `$1 ${v}`);
+const a549 = valor('per_usd', '5.49');
+
+const SEPARADORES = {
+  'linha vazia': '\n',
+  'linha só com espaços': '      \n',
+  'comentário a 4 espaços': '    # nota\n',
+  'comentário a 6 espaços': '      # nota\n',
+  'comentário na coluna 0': '# nota\n',
+  'vazia + comentário': '\n    # nota\n\n',
+};
+
+for (const [nome, sep] of Object.entries(SEPARADORES)) {
+  test(`${nome} antes de image_divisor: 5,49 contra 5,5 continua vermelho`, () => {
+    const fx = readFx(antes('image_divisor', sep, a549));
+    assert.equal(fx.BRL.image_divisor, 5.5);
+    assert.equal(fx.BRL.margin_floor_pct, 0.5);
+    assert.equal(marginAlerts(fx).vermelhos.length, 1);
+  });
+  test(`${nome} antes de margin_floor_pct 2: 5,5593 continua amarelo`, () => {
+    const fx = readFx(antes('margin_floor_pct', sep, valor('margin_floor_pct', '2')));
+    assert.equal(fx.BRL.margin_floor_pct, 2);
+    assert.equal(marginAlerts(fx).amarelos.length, 1);
+  });
+}
+
+test('separadores entre fx:, BRL: e per_usd não perdem a moeda', () => {
+  const t = a549
+    .replace(/^( {2}fx:\n)/m, '$1\n    # moedas\n')
+    .replace(/^( {4}BRL:\n)/m, '$1\n      # cotação\n');
+  const fx = readFx(t);
+  assert.equal(fx.BRL.per_usd, 5.49);
+  assert.equal(fx.BRL.image_divisor, 5.5);
+  assert.equal(marginAlerts(fx).vermelhos.length, 1);
+});
+
+test('fim de linha CRLF lê os mesmos campos', () => {
+  const fx = readFx(a549.replace(/\n/g, '\r\n'));
+  assert.deepEqual(fx, readFx(a549));
+  assert.equal(marginAlerts(fx).vermelhos.length, 1);
+});
+
+test('comentário de fim de linha na chave da moeda e nas datas', () => {
+  const t = valor('checked_at', "'2026-12-01' # fixing do BCE", a549).replace(
+    /^( {4}BRL:)$/m,
+    '$1 # real',
+  );
+  const fx = readFx(t);
+  assert.equal(fx.BRL.checked_at, '2026-12-01');
+  assert.equal(fx.BRL.image_divisor, 5.5);
+});
+
+test('o yaml real lê exatamente os campos que a regra usa (controle)', () => {
+  assert.deepEqual(readFx(REAL), {
+    BRL: {
+      per_usd: readFx(REAL).BRL.per_usd,
+      checked_at: readFx(REAL).BRL.checked_at,
+      staleness_days: 7,
+      image_divisor: 5.5,
+      margin_floor_pct: 0.5,
+    },
+  });
+});
+
+// Forma que o leitor não entende derruba o sensor (exit 2 no main), em vez de
+// virar "campo ausente" e calar o alarme.
+const QUEBRADOS = {
+  'tab na indentação': (t) => antes('image_divisor', '\t# x\n', t),
+  'linha a 5 espaços': (t) => antes('image_divisor', '     solto: 1\n', t),
+  'chave entre aspas': (t) => t.replace(/^ {6}image_divisor:/m, "      'image_divisor':"),
+  'chave sem espaço antes do valor': (t) => t.replace(/^( {6}image_divisor:) /m, '$1'),
+  'image_divisor duplicado': (t) => antes('image_divisor', '      image_divisor: 9\n', t),
+  'moeda duplicada': (t) => t.replace(/^( {2}fx:\n)/m, '$1    BRL:\n      per_usd: 9\n'),
+  'moeda em fluxo': (t) => t.replace(/^( {4}BRL:)$/m, '$1 {}'),
+  'dois blocos fx': (t) => `${t}\nx:\n  fx:\n    EUR:\n      per_usd: 1\n`,
+};
+
+for (const [nome, quebra] of Object.entries(QUEBRADOS)) {
+  test(`${nome}: o leitor recusa em vez de perder campo`, () => {
+    assert.throws(() => readFx(quebra(a549)), /meta\.fx/);
+  });
+}
+
+// --- Transições de issue pelo run(), com o yaml real e fetch falso -----------
+// Sem relógio: `now` é o meio-dia do próprio checked_at lido.
+const meioDia = (t) => Date.parse(`${readFx(t).BRL.checked_at}T12:00:00Z`);
+const env = { GITHUB_TOKEN: 't', REPO: REPO };
+const calado = { log() {}, warn() {}, error() {} };
+
+test('linha vazia antes do divisor + issue negativa aberta: comenta, NÃO fecha, exit 1', async () => {
+  const texto = antes('image_divisor', '\n', a549);
+  const { impl, chamadas } = fakeFetch({
+    [LISTA]: [200, []],
+    [MARGEM_LISTA]: [200, [{ number: 11 }]],
+    [`POST ${BASE}/issues/11/comments`]: [201, {}],
+    [MARGEM_BAIXA_LISTA]: [200, []],
+  });
+  const codigo = await run({ texto, now: meioDia(texto), env, fetchImpl: impl, log: calado });
+  assert.equal(codigo, 1);
+  assert.ok(!chamadas.some((c) => c.chave.startsWith('PATCH')));
+  assert.match(chamadas[2].body.body, /vende abaixo do custo/);
+});
+
+test('linha vazia antes do piso 2 a 5,5593: abre fx-margin-low, exit 0', async () => {
+  const texto = antes('margin_floor_pct', '\n', valor('margin_floor_pct', '2'));
+  const { impl, chamadas } = fakeFetch({
+    [LISTA]: [200, []],
+    [MARGEM_LISTA]: [200, []],
+    [MARGEM_BAIXA_LISTA]: [200, []],
+    [`POST ${BASE}/labels`]: [201, {}],
+    [`POST ${BASE}/issues`]: [201, { number: 12 }],
+  });
+  const codigo = await run({ texto, now: meioDia(texto), env, fetchImpl: impl, log: calado });
+  assert.equal(codigo, 0);
+  assert.deepEqual(chamadas.at(-1).body.labels, [LOW_MARGIN_ISSUE_LABEL]);
+});
+
+test('estrutura quebrada: run rejeita antes de qualquer chamada à API', async () => {
+  const { impl, chamadas } = fakeFetch({});
+  await assert.rejects(
+    run({ texto: QUEBRADOS['tab na indentação'](a549), now: 0, env, fetchImpl: impl, log: calado }),
+    /meta\.fx/,
+  );
+  assert.equal(chamadas.length, 0);
+});
+
+test('margem recuperada de verdade: fecha a issue negativa (controle)', async () => {
+  const { impl } = fakeFetch({
+    [LISTA]: [200, []],
+    [MARGEM_LISTA]: [200, [{ number: 11 }]],
+    [`POST ${BASE}/issues/11/comments`]: [201, {}],
+    [`PATCH ${BASE}/issues/11`]: [200, {}],
+    [MARGEM_BAIXA_LISTA]: [200, []],
+  });
+  assert.equal(
+    await run({ texto: REAL, now: meioDia(REAL), env, fetchImpl: impl, log: calado }),
+    0,
+  );
+});
+
+// --- Hipóteses do GLM, rodada 3 ----------------------------------------------
+test('com outra moeda ANTES do BRL, os auxiliares editam o BRL', () => {
+  const eur = '    EUR:\n      per_usd: 0.9\n      image_divisor: 0.8\n';
+  const t = antes(
+    'image_divisor',
+    '\n',
+    valor('per_usd', '5.49', REAL.replace(/^( {2}fx:\n)/m, `$1${eur}`)),
+  );
+  const fx = readFx(t);
+  assert.equal(fx.EUR.per_usd, 0.9);
+  assert.equal(fx.EUR.image_divisor, 0.8);
+  assert.equal(fx.BRL.per_usd, 5.49);
+  assert.equal(fx.BRL.image_divisor, 5.5);
+});
+
+test('checked_at com comentário, com e sem aspas, é a data e a idade conta', () => {
+  for (const v of ["'2026-11-16' # BCE", '"2026-11-16" # BCE', '2026-11-16 # BCE']) {
+    const fx = readFx(valor('checked_at', v));
+    assert.equal(fx.BRL.checked_at, '2026-11-16');
+    assert.equal(staleQuotes(fx, Date.parse('2026-11-24T00:01:00Z')).length, 1);
+    assert.deepEqual(staleQuotes(fx, Date.parse('2026-11-23T23:59:00Z')), []);
+  }
+});
+
+test('staleness_days decimal, com sinal ou texto é ilegível e vence (fail-closed)', () => {
+  for (const v of ['7.5', '+7', '7d', "'7'", '']) {
+    const fx = readFx(valor('staleness_days', v));
+    assert.ok(Number.isNaN(fx.BRL.staleness_days), v);
+    assert.match(staleQuotes(fx, Date.parse('2026-12-01T12:00:00Z'))[0], /ilegível/);
+  }
+  assert.equal(readFx(valor('staleness_days', '7 # semanal')).BRL.staleness_days, 7);
+});
+
+// Subconjunto deliberado: o arquivo escreve decimal simples. '+5.5', '.5' e
+// '5.' são números para o js-yaml, mas aqui são ilegíveis e o job fica
+// vermelho; quem os escrever lê o motivo e reescreve, em vez de o sensor
+// adivinhar a notação.
+test("'+5.5', '.5' e '5.' são recusados de propósito (vermelho)", () => {
+  for (const v of ['+5.49', '.549', '5.']) {
+    assert.match(comCampo('per_usd', v).vermelhos[0], ILEGIVEL, v);
+  }
+  for (const v of ['+0.5', '.5', '0.']) {
+    assert.match(comPiso(v, 5.52).vermelhos[0], /margin_floor_pct deve ser número finito e > 0/, v);
+  }
 });

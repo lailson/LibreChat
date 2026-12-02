@@ -57,37 +57,95 @@ const DIA_MS = 86400000;
  */
 const FOLGA_SENSOR_DIAS = 1;
 
+/** Valor escalar de uma linha `chave: valor`, sem comentário de fim de linha. */
+const semComentario = (bruto) => bruto.replace(/\s+#.*$/, '').trim();
+
 /**
- * O número de `campo` na linha da moeda, lido por INTEIRO: decimal simples
- * (`5.5`, `6`), com comentário de fim de linha à parte. Qualquer outra coisa
- * (`1e999`, `.inf`, `5.5abc`, aspas, sinal) é NaN, e a regra a trata como
- * ilegível. Antes o per_usd era lido por prefixo e `5.6e3` virava 5,6.
- * `undefined` quando o campo não existe.
+ * Número de um campo lido por INTEIRO: decimal simples (`5.5`, `6`). Qualquer
+ * outra coisa (`1e999`, `.inf`, `5.5abc`, aspas, sinal, valor na linha de
+ * baixo) é NaN, e a regra a trata como ilegível. `undefined` se o campo falta.
  */
-function decimal(moeda, campo) {
-  const linha = moeda.match(new RegExp(`^ {6}${campo}:(.*)$`, 'm'));
-  if (!linha) return undefined;
-  const valor = linha[1].replace(/\s+#.*$/, '').trim();
+function decimal(bruto) {
+  if (bruto === undefined) return undefined;
+  const valor = semComentario(bruto);
   return /^\d+(?:\.\d+)?$/.test(valor) ? Number(valor) : NaN;
 }
 
-/** As linhas de `meta.fx` que têm `per_usd`, com os campos que a regra lê. */
-function readFx(texto) {
-  const bloco = texto.match(/^ {2}fx:\n((?: {4}\w+:\n(?: {6}[^\n]*\n)+)+)/m);
-  if (!bloco) throw new Error('meta.fx não encontrado no yaml');
+/** Data entre aspas simples ou duplas, ou nua. */
+const textoEscalar = (bruto) =>
+  bruto === undefined ? undefined : semComentario(bruto).replace(/^(['"])(.*)\1$/, '$2');
+
+const FX = /^ {2}fx:\s*(?:#.*)?$/;
+const MOEDA = /^ {4}([A-Za-z_]\w*):\s*(?:#.*)?$/;
+const CAMPO = /^ {6}([A-Za-z_]\w*):(?:\s+(.*))?$/;
+
+/**
+ * As chaves de `meta.fx`, linha a linha: `{ moeda: { campo: valorBruto } }`.
+ *
+ * Linha vazia e comentário (em qualquer coluna) são separadores de YAML e não
+ * encerram nada: o recorte por regex de antes parava na primeira linha vazia e
+ * perdia image_divisor e margin_floor_pct em silêncio (Astra, #387). O bloco
+ * acaba na primeira linha de conteúdo com 2 espaços ou menos. Linha com mais de
+ * 6 espaços é continuação do valor anterior (as notas multilinha).
+ *
+ * O job não instala nada, então não há js-yaml aqui; o leitor aceita só a forma
+ * que o arquivo usa e RECUSA o resto (tab, indentação torta, chave entre aspas,
+ * duplicada, fluxo, dois blocos fx). Forma desconhecida derruba o sensor; não
+ * vira "campo ausente", que calaria o alarme. O tx.provider-cost.spec confere
+ * este leitor contra o js-yaml no arquivo real.
+ */
+function fxEntries(yaml) {
+  const linhas = yaml.split(/\r?\n/);
+  const inicios = linhas.flatMap((l, i) => (FX.test(l) ? [i] : []));
+  if (inicios.length !== 1) {
+    throw new Error(`meta.fx: esperado 1 bloco "  fx:", achados ${inicios.length}`);
+  }
   const fx = {};
-  for (const moeda of bloco[1].split(/^(?= {4}\w+:\n)/m)) {
-    const nome = (moeda.match(/^ {4}(\w+):/) || [])[1];
-    if (!nome || !/^ {6}per_usd:/m.test(moeda)) continue;
-    fx[nome] = {
-      per_usd: decimal(moeda, 'per_usd'),
-      checked_at: (moeda.match(/^ {6}checked_at:\s*'?([^'\n]+)'?/m) || [])[1],
-      staleness_days: Number((moeda.match(/^ {6}staleness_days:\s*(\d+)/m) || [])[1]),
+  let moeda;
+  let campo;
+  for (let i = inicios[0] + 1; i < linhas.length; i++) {
+    const linha = linhas[i];
+    const recusa = (motivo) => {
+      throw new Error(`meta.fx, linha ${i + 1}: ${motivo}: ${JSON.stringify(linha)}`);
     };
-    const divisor = decimal(moeda, 'image_divisor');
-    if (divisor !== undefined) fx[nome].image_divisor = divisor;
-    const piso = decimal(moeda, 'margin_floor_pct');
-    if (piso !== undefined) fx[nome].margin_floor_pct = piso;
+    if (/^[ \t]*(?:#.*)?$/.test(linha)) {
+      if (/^ *\t/.test(linha)) recusa('tab na indentação');
+      continue;
+    }
+    if (/^ *\t/.test(linha)) recusa('tab na indentação');
+    const recuo = linha.match(/^ */)[0].length;
+    if (recuo <= 2) break;
+    if (recuo === 4) {
+      const m = linha.match(MOEDA) || recusa('moeda fora da forma "    XXX:"');
+      if (m[1] in fx) recusa('moeda duplicada');
+      moeda = fx[m[1]] = {};
+      campo = undefined;
+    } else if (recuo === 6) {
+      if (!moeda) recusa('campo sem moeda');
+      const m = linha.match(CAMPO) || recusa('campo fora da forma "      chave: valor"');
+      if (m[1] in moeda) recusa('campo duplicado');
+      moeda[m[1]] = m[2] ?? '';
+      campo = m[1];
+    } else if (recuo <= 6 || !campo) {
+      recusa('indentação inesperada');
+    }
+  }
+  return fx;
+}
+
+/** As linhas de `meta.fx` que têm `per_usd`, com os campos que a regra lê. */
+function readFx(yaml) {
+  const fx = {};
+  for (const [nome, campos] of Object.entries(fxEntries(yaml))) {
+    if (!('per_usd' in campos)) continue;
+    const dias = semComentario(campos.staleness_days ?? '');
+    fx[nome] = {
+      per_usd: decimal(campos.per_usd),
+      checked_at: textoEscalar(campos.checked_at),
+      staleness_days: /^\d+$/.test(dias) ? Number(dias) : NaN,
+    };
+    if ('image_divisor' in campos) fx[nome].image_divisor = decimal(campos.image_divisor);
+    if ('margin_floor_pct' in campos) fx[nome].margin_floor_pct = decimal(campos.margin_floor_pct);
   }
   return fx;
 }
@@ -314,23 +372,37 @@ async function syncIssue({ sensor, achados, repo, token, runUrl, fetchImpl = fet
   return `abriu #${nova.number}`;
 }
 
-async function main() {
-  const fx = readFx(fs.readFileSync(TABELA, 'utf8'));
-  const vencidas = staleQuotes(fx, Date.now());
+/**
+ * Uma rodada do sensor sobre o texto do yaml: relata, sincroniza as issues
+ * (com token) e devolve o código de saída. Yaml que o leitor recusa lança
+ * ANTES de qualquer chamada à API: nenhuma issue é fechada por leitura ruim.
+ */
+async function run({ texto: yaml, now, env, fetchImpl, log = console }) {
+  const fx = readFx(yaml);
+  const vencidas = staleQuotes(fx, now);
   const { vermelhos, amarelos } = marginAlerts(fx);
-  for (const v of vencidas) console.error(`VENCIDA: ${v}`);
-  for (const v of vermelhos) console.error(`MARGEM: ${v}`);
-  for (const a of amarelos) console.warn(`AVISO: ${a}`);
-  const { GITHUB_TOKEN: token, REPO: repo, RUN_URL: runUrl } = process.env;
+  for (const v of vencidas) log.error(`VENCIDA: ${v}`);
+  for (const v of vermelhos) log.error(`MARGEM: ${v}`);
+  for (const a of amarelos) log.warn(`AVISO: ${a}`);
+  const { GITHUB_TOKEN: token, REPO: repo, RUN_URL: runUrl } = env;
   if (token && repo) {
-    console.log(`issue idade: ${await reportIssue({ vencidas, repo, token, runUrl })}`);
-    console.log(`issue margem: ${await reportMarginIssue({ vermelhos, repo, token, runUrl })}`);
-    console.log(
-      `issue margem baixa: ${await reportLowMarginIssue({ amarelos, repo, token, runUrl })}`,
-    );
+    const comum = { repo, token, runUrl, ...(fetchImpl ? { fetchImpl } : {}) };
+    log.log(`issue idade: ${await reportIssue({ vencidas, ...comum })}`);
+    log.log(`issue margem: ${await reportMarginIssue({ vermelhos, ...comum })}`);
+    log.log(`issue margem baixa: ${await reportLowMarginIssue({ amarelos, ...comum })}`);
   }
-  if (exitCode({ vencidas, vermelhos }) !== 0) process.exit(1);
-  console.log('fx-quote-age: nenhuma cotação vencida e nenhuma margem negativa');
+  const codigo = exitCode({ vencidas, vermelhos });
+  if (codigo === 0) log.log('fx-quote-age: nenhuma cotação vencida e nenhuma margem negativa');
+  return codigo;
+}
+
+async function main() {
+  const codigo = await run({
+    texto: fs.readFileSync(TABELA, 'utf8'),
+    now: Date.now(),
+    env: process.env,
+  });
+  process.exit(codigo);
 }
 
 module.exports = {
@@ -346,6 +418,7 @@ module.exports = {
   reportMarginIssue,
   reportLowMarginIssue,
   exitCode,
+  run,
 };
 
 if (require.main === module) {

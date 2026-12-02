@@ -24,8 +24,9 @@ import {
 // spec, que roda em todo PR, confere só forma e banda. O `require` traz a MESMA
 // função que o cron roda, para o teste abaixo provar a divisão das duas.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { staleQuotes } = require('../../../../scripts/fx-quote-age.cjs') as {
+const { staleQuotes, readFx } = require('../../../../scripts/fx-quote-age.cjs') as {
   staleQuotes: (fx: Record<string, FxLinha>, now: number) => string[];
+  readFx: (texto: string) => Record<string, FxLinha>;
 };
 
 // One instant for the file: the yaml side (`vigente`) and the image side read the
@@ -85,6 +86,7 @@ type FxLinha = {
   checked_at: string;
   staleness_days: number;
   image_divisor?: number;
+  margin_floor_pct?: number;
 };
 /**
  * Teto da banda de fallback, em %. Era 5; passou a 10 por decisão do dono em
@@ -265,6 +267,35 @@ describe('o preço da frota contra o custo do provedor', () => {
       5 / DIVISOR_BRL_DECIDIDO,
     );
     expect(toolCallValues.maritaca).toEqual({ web_search_call: 3000, page_read: 12000 });
+  });
+
+  // O sensor não instala nada e lê meta.fx sem js-yaml (task #648). Este teste,
+  // que tem js-yaml, prova que o leitor dele vê os MESMOS números, inclusive com
+  // linhas vazias, comentários e CRLF que o recorte por regex de antes perdia.
+  it('o leitor sem dependência do sensor lê meta.fx como o js-yaml', () => {
+    const texto = fs.readFileSync(TABELA, 'utf8');
+    const variantes = [
+      texto,
+      texto.replace(/^( {6}image_divisor:)/m, '\n    # nota\n$1'),
+      texto.replace(/^( {6}margin_floor_pct:)/m, '\n# nota\n\n$1'),
+      texto.replace(/\n/g, '\r\n'),
+    ];
+    for (const variante of variantes) {
+      const fxYaml = (yaml.load(variante) as typeof custo).meta.fx;
+      const campos = ['per_usd', 'checked_at', 'staleness_days', 'image_divisor'] as const;
+      const esperado = Object.fromEntries(
+        Object.entries(fxYaml).map(([moeda, linha]) => [
+          moeda,
+          {
+            ...Object.fromEntries(campos.filter((c) => c in linha).map((c) => [c, linha[c]])),
+            ...(linha.margin_floor_pct !== undefined
+              ? { margin_floor_pct: linha.margin_floor_pct }
+              : {}),
+          },
+        ]),
+      );
+      expect(readFx(variante)).toEqual(esperado);
+    }
   });
 
   it('o gate de PR ainda pega câmbio ilegível ou datado no futuro', () => {
