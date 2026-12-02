@@ -98,8 +98,8 @@ export function createRetargetGateway(request: HttpRequest): RetargetGateway {
   return {
     ...createRetargetReader(request),
     async updateAgent(id: string, update: AgentModelUpdate): Promise<void> {
+      /** Built field by field: nothing but provider and model ever reaches the PATCH. */
       const body: AgentModelUpdate = { provider: update.provider, model: update.model };
-      if (update.model_parameters) body.model_parameters = update.model_parameters;
       const response = await send(request, 'PATCH', agentPath(id), body);
       if (response.status !== 200) throw writeFailure(response.status);
     },

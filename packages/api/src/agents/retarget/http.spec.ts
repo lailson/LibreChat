@@ -73,19 +73,16 @@ describe('retarget HTTP gateway', () => {
     );
   });
 
-  it('sends only provider, model and parameters on the write', async () => {
+  it('sends only provider and model on the write, whatever else the caller passes', async () => {
     const { request, calls } = respond({ status: 200, body: { id: 'agent_a' } });
+    const update = { provider: 'p', model: 'm', model_parameters: { model: 'm' } };
 
-    await createRetargetGateway(request).updateAgent('agent_a', {
-      provider: 'p',
-      model: 'm',
-      model_parameters: { model: 'm' },
-    });
+    await createRetargetGateway(request).updateAgent('agent_a', update);
 
     expect(calls[0]).toEqual({
       method: 'PATCH',
       path: '/api/agents/agent_a',
-      body: { provider: 'p', model: 'm', model_parameters: { model: 'm' } },
+      body: { provider: 'p', model: 'm' },
     });
   });
 

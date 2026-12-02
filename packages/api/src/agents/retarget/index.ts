@@ -1,11 +1,32 @@
 export type * from './types';
 export type { HttpRequest, HttpResponse } from './http';
 export type { ApplyOptions, RetargetOptions } from './engine';
-export { RetargetGatewayError } from './types';
-export { parseRetargetList, MAX_RETARGET_AGENTS } from './list';
+export type { RetargetCliDeps, RetargetMode } from './cli';
+export type {
+  BrowserLike,
+  ContextLike,
+  ResponseLike,
+  RetargetSession,
+  RetargetIdentity,
+  BrowserSessionOptions,
+} from './session';
+export { RetargetGatewayError, RetargetSafeError } from './types';
+export { parseRetargetList, normalizeOrigin, MAX_RETARGET_AGENTS } from './list';
 export { RetargetReason, RetargetWarning } from './checks';
 export { applyRetarget, planRetarget, verifyRetarget, rollbackRetarget } from './engine';
 export { createRetargetGateway, createRetargetReader } from './http';
-export { loadRetargetList, openTrail, readTrail, assertOutsideRepository } from './trail';
-export type { RetargetCliDeps, RetargetMode, RetargetSession } from './cli';
-export { runRetargetCli, parseRetargetArgs, RetargetExit, RETARGET_USAGE } from './cli';
+export {
+  readTrail,
+  openTrail,
+  openDigestKey,
+  loadRetargetList,
+  assertOutsideRepository,
+} from './trail';
+export { openBrowserSession } from './session';
+export {
+  RetargetExit,
+  RETARGET_USAGE,
+  runRetargetCli,
+  parseRetargetArgs,
+  describeRetargetFailure,
+} from './cli';

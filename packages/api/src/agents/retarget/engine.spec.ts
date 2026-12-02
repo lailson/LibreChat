@@ -6,7 +6,13 @@ import type {
   AgentModelUpdate,
   RetargetGateway,
 } from './types';
-import { applyRetarget, planRetarget, verifyRetarget, rollbackRetarget } from './engine';
+import type { ApplyOptions } from './engine';
+import {
+  planRetarget,
+  verifyRetarget,
+  rollbackRetarget,
+  applyRetarget as applyEngine,
+} from './engine';
 import { RetargetGatewayError } from './types';
 
 const TARGET = { provider: 'openAI', model: 'gpt-6-luna' };
@@ -87,14 +93,38 @@ class FakeAgentsApi implements RetargetGateway {
   }
 }
 
+const KEY = Buffer.alloc(32, 3);
+
 function list(ids: string[]): RetargetList {
-  return { stack: 'canary', target: TARGET, agents: ids.map((id) => ({ id, from: SOURCE })) };
+  return {
+    stack: 'canary',
+    origin: 'https://stack.example',
+    tenantId: null,
+    target: TARGET,
+    agents: ids.map((id) => ({ id, from: SOURCE })),
+  };
+}
+
+/** Runs the reviewed dry-run first, as the decision gate requires, then applies. */
+async function applyRetarget(
+  input: RetargetList,
+  api: RetargetGateway,
+  options: Omit<ApplyOptions, 'trail'>,
+) {
+  const planTrail: TrailRecord[] = [];
+  await planRetarget(input, api, { ...options, sink: (r) => void planTrail.push(r) });
+  return applyEngine(input, api, { ...options, trail: planTrail });
 }
 
 function setup() {
   const api = new FakeAgentsApi();
   const trail: TrailRecord[] = [];
-  const options = { sink: (r: TrailRecord) => void trail.push(r), sleep: async () => undefined };
+  /** Intent records are covered in review.spec; here the trail holds outcomes only. */
+  const options = {
+    sink: (r: TrailRecord) => void (r.outcome === 'writing' || trail.push(r)),
+    sleep: async () => undefined,
+    digestKey: KEY,
+  };
   return { api, trail, options };
 }
 
@@ -147,7 +177,7 @@ describe('planRetarget (dry-run)', () => {
     [
       'a stale parameter model',
       { model_parameters: { model: 'gpt-4o' } },
-      'parameter_model_mismatch',
+      'parameter_model_stored',
     ],
   ])('blocks an agent with %s', async (_label, fields, reason) => {
     const { api, options } = setup();
@@ -170,6 +200,8 @@ describe('planRetarget (dry-run)', () => {
     api.catalog = { azure: ['gpt-6-luna'] };
     const input: RetargetList = {
       stack: 'canary',
+      origin: 'https://stack.example',
+      tenantId: null,
       target: { provider: 'azure', model: 'gpt-6-luna' },
       agents: [{ id: 'agent_a', from: { provider: 'google', model: 'gemini-x' } }],
     };
@@ -201,7 +233,7 @@ describe('applyRetarget', () => {
       mcpServerNames: ['server-one'],
       subagents: { enabled: true, agent_ids: ['agent_child'] },
       edges: [{ from: 'agent_a', to: 'agent_child' }],
-      model_parameters: { model: SOURCE.model, max_tokens: 1000 },
+      model_parameters: { max_tokens: 1000 },
     });
     const before = structuredClone(api.agents.get('agent_a'));
 
@@ -209,12 +241,8 @@ describe('applyRetarget', () => {
 
     const after = api.agents.get('agent_a')!;
     expect(summary).toEqual({ counts: { migrated: 1 }, ok: true, halted: false });
-    expect(api.writes).toEqual([
-      {
-        id: 'agent_a',
-        update: { ...TARGET, model_parameters: { model: TARGET.model, max_tokens: 1000 } },
-      },
-    ]);
+    expect(api.writes).toEqual([{ id: 'agent_a', update: { ...TARGET } }]);
+    expect(after.model_parameters).toEqual({ max_tokens: 1000 });
     expect(after.version).toBe(before!.version! + 1);
     expect(after.tools).toEqual(before!.tools);
     expect(after.tool_resources).toEqual(before!.tool_resources);
@@ -224,7 +252,7 @@ describe('applyRetarget', () => {
       mode: 'apply',
       outcome: 'migrated',
       before: { model: SOURCE.model, version: 3 },
-      after: { model: TARGET.model, parameterModel: TARGET.model, version: 4 },
+      after: { model: TARGET.model, parameterModel: null, version: 4 },
     });
   });
 
@@ -269,7 +297,7 @@ describe('applyRetarget', () => {
     expect(summary.ok).toBe(false);
   });
 
-  it('rolls back cleanly when only the postcondition on the model failed', async () => {
+  it('does not roll back on its own when another write may have landed', async () => {
     const { api, trail, options } = setup();
     api.seed({ id: 'agent_a' });
     api.sideEffect = (agent) =>
@@ -277,9 +305,11 @@ describe('applyRetarget', () => {
 
     await applyRetarget(list(['agent_a']), api, options);
 
-    expect(trail[0].outcome).toBe('rolled_back');
-    expect(trail[0].reasons).toContain('concurrent_write');
-    expect(api.agents.get('agent_a')!.model).toBe(SOURCE.model);
+    expect(trail[0].outcome).toBe('failed');
+    expect(trail[0].reasons).toEqual(
+      expect.arrayContaining(['concurrent_write', 'manual_review_version_history']),
+    );
+    expect(api.writes).toHaveLength(1);
   });
 
   it('fails closed on a rejected write and halts the rest of the fleet', async () => {
@@ -362,7 +392,7 @@ describe('applyRetarget', () => {
 describe('rollbackRetarget', () => {
   async function migrated() {
     const ctx = setup();
-    ctx.api.seed({ id: 'agent_a', model_parameters: { model: SOURCE.model } });
+    ctx.api.seed({ id: 'agent_a', model_parameters: { max_tokens: 10 } });
     await applyRetarget(list(['agent_a']), ctx.api, ctx.options);
     return { ...ctx, record: ctx.trail[0] };
   }
@@ -370,12 +400,12 @@ describe('rollbackRetarget', () => {
   it('restores the recorded provider and model of one agent', async () => {
     const { api, trail, options, record } = await migrated();
 
-    const result = await rollbackRetarget('canary', record, api, options);
+    const result = await rollbackRetarget(list(['agent_a']), record, api, options);
 
     const agent = api.agents.get('agent_a')!;
     expect(result.outcome).toBe('rolled_back');
     expect(agent.model).toBe(SOURCE.model);
-    expect(agent.model_parameters).toEqual({ model: SOURCE.model });
+    expect(agent.model_parameters).toEqual({ max_tokens: 10 });
     expect(trail[trail.length - 1]).toMatchObject({ mode: 'rollback', outcome: 'rolled_back' });
   });
 
@@ -384,7 +414,7 @@ describe('rollbackRetarget', () => {
     api.agents.set('agent_a', { ...api.agents.get('agent_a')!, model: 'gpt-x' });
     const writes = api.writes.length;
 
-    const result = await rollbackRetarget('canary', record, api, options);
+    const result = await rollbackRetarget(list(['agent_a']), record, api, options);
 
     expect(result.outcome).toBe('blocked');
     expect(result.reasons).toEqual(['not_on_target']);
@@ -395,7 +425,7 @@ describe('rollbackRetarget', () => {
     const { api, options, record } = await migrated();
     api.agents.set('agent_a', { ...api.agents.get('agent_a')!, tools: ['web_search'] });
 
-    const result = await rollbackRetarget('canary', record, api, options);
+    const result = await rollbackRetarget(list(['agent_a']), record, api, options);
 
     expect(result.outcome).toBe('rolled_back');
     expect(result.warnings).toContain('edited_since_migration');
@@ -406,7 +436,7 @@ describe('rollbackRetarget', () => {
     const { api, options, record } = await migrated();
 
     const result = await rollbackRetarget(
-      'canary',
+      list(['agent_a']),
       { ...record, outcome: 'blocked' },
       api,
       options,
@@ -427,7 +457,7 @@ describe('verifyRetarget', () => {
     api.agents.set('agent_b', { ...api.agents.get('agent_b')!, tool_resources: {} });
     const writes = api.writes.length;
 
-    const summary = await verifyRetarget('canary', records, api, options);
+    const summary = await verifyRetarget(list(['agent_a', 'agent_b']), records, api, options);
 
     expect(api.writes).toHaveLength(writes);
     expect(summary.counts).toEqual({ verified: 1, verify_failed: 1 });

@@ -3,7 +3,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createMethods, createModels } from '@librechat/data-schemas';
 import type { AllMethods } from '@librechat/data-schemas';
 import type { AgentSnapshot, RetargetGateway, RetargetList, TrailRecord } from './types';
-import { applyRetarget, rollbackRetarget, verifyRetarget } from './engine';
+import { applyRetarget, planRetarget, rollbackRetarget, verifyRetarget } from './engine';
 
 /**
  * Runs the engine against the real `updateAgent` / `getAgentWithVersionCount` the agents
@@ -19,6 +19,9 @@ const author = new mongoose.Types.ObjectId();
 const SOURCE = { provider: 'openAI', model: 'gpt-5.4-mini' };
 const TARGET = { provider: 'openAI', model: 'gpt-6-luna' };
 
+/** Runs another editor's save between our read and our write, once. */
+let beforeNextWrite: (() => Promise<void>) | undefined;
+
 function gateway(): RetargetGateway {
   return {
     async getAgent(id) {
@@ -29,6 +32,9 @@ function gateway(): RetargetGateway {
       return { openAI: [SOURCE.model, TARGET.model] };
     },
     async updateAgent(id, update) {
+      const race = beforeNextWrite;
+      beforeNextWrite = undefined;
+      await race?.();
       await methods.updateAgent({ id }, { ...update }, { updatingUserId: operator });
     },
   };
@@ -36,6 +42,8 @@ function gateway(): RetargetGateway {
 
 const list: RetargetList = {
   stack: 'canary',
+  origin: 'https://stack.example',
+  tenantId: null,
   target: TARGET,
   agents: [{ id: 'agent_store_a', from: SOURCE }],
 };
@@ -63,20 +71,32 @@ beforeEach(async () => {
     tools: ['file_search', 'lookup_mcp_server-one'],
     mcpServerNames: ['server-one'],
     tool_resources: { file_search: { file_ids: ['file_a'] } },
-    model_parameters: { model: SOURCE.model, max_tokens: 512 },
+    model_parameters: { max_tokens: 512 },
     subagents: { enabled: true, agent_ids: ['agent_store_child'] },
     edges: [{ from: 'agent_store_a', to: 'agent_store_child', edgeType: 'handoff' }],
   });
 });
 
+const KEY = Buffer.alloc(32, 11);
+
+function setup() {
+  const trail: TrailRecord[] = [];
+  const options = { sink: (r: TrailRecord) => void trail.push(r), digestKey: KEY };
+  const apply = async () => {
+    await planRetarget(list, gateway(), options);
+    return applyRetarget(list, gateway(), { ...options, trail: trail.slice() });
+  };
+  return { trail, options, apply };
+}
+
 describe('retarget against the real agent store', () => {
   it('migrates, verifies and rolls back one agent with full history', async () => {
-    const trail: TrailRecord[] = [];
-    const options = { sink: (r: TrailRecord) => void trail.push(r) };
+    const { trail, options, apply } = setup();
 
-    const applied = await applyRetarget(list, gateway(), options);
-    const verified = await verifyRetarget('canary', trail.slice(), gateway(), options);
-    const rollback = await rollbackRetarget('canary', trail[0], gateway(), options);
+    const applied = await apply();
+    const verified = await verifyRetarget(list, trail.slice(), gateway(), options);
+    const migrated = trail.find((r) => r.mode === 'apply' && r.outcome === 'migrated')!;
+    const rollback = await rollbackRetarget(list, migrated, gateway(), options);
 
     expect(applied).toEqual({ counts: { migrated: 1 }, ok: true, halted: false });
     expect(verified.counts).toEqual({ verified: 1 });
@@ -89,19 +109,55 @@ describe('retarget against the real agent store', () => {
       SOURCE.model,
     ]);
     const stored = await methods.getAgent({ id: 'agent_store_a' });
-    expect(stored?.model_parameters).toEqual({ model: SOURCE.model, max_tokens: 512 });
+    expect(stored?.model_parameters).toEqual({ max_tokens: 512 });
     expect(stored?.tools).toEqual(['file_search', 'lookup_mcp_server-one']);
     expect(stored?.mcpServerNames).toEqual(['server-one']);
   });
 
   it('does not write again on a second run', async () => {
-    const trail: TrailRecord[] = [];
-    const options = { sink: (r: TrailRecord) => void trail.push(r) };
+    const { apply } = setup();
 
-    await applyRetarget(list, gateway(), options);
-    const second = await applyRetarget(list, gateway(), options);
+    await apply();
+    const second = await apply();
 
     expect(second.counts).toEqual({ skipped: 1 });
     expect(await methods.getAgentVersions({ id: 'agent_store_a' })).toHaveLength(2);
+  });
+
+  it('keeps an editor parameter change saved between our read and our write', async () => {
+    const { trail, apply } = setup();
+    beforeNextWrite = async () => {
+      await methods.updateAgent(
+        { id: 'agent_store_a' },
+        { model_parameters: { max_tokens: 1024 } },
+        { updatingUserId: operator },
+      );
+    };
+
+    const summary = await apply();
+
+    const stored = await methods.getAgent({ id: 'agent_store_a' });
+    const record = trail[trail.length - 1];
+    expect(stored?.model_parameters).toEqual({ max_tokens: 1024 });
+    expect(record.outcome).toBe('failed');
+    expect(record.reasons).toEqual(
+      expect.arrayContaining(['concurrent_write', 'manual_review_version_history']),
+    );
+    expect(summary.halted).toBe(true);
+  });
+
+  it('blocks an agent that stores the model in its parameters, writing nothing', async () => {
+    await methods.updateAgent(
+      { id: 'agent_store_a' },
+      { model_parameters: { model: SOURCE.model, max_tokens: 512 } },
+      { updatingUserId: operator },
+    );
+    const { trail, apply } = setup();
+    const versions = (await methods.getAgentVersions({ id: 'agent_store_a' }))?.length;
+
+    await apply();
+
+    expect(trail[trail.length - 1].reasons).toContain('parameter_model_stored');
+    expect(await methods.getAgentVersions({ id: 'agent_store_a' })).toHaveLength(versions!);
   });
 });

@@ -14,15 +14,20 @@ import type {
   AgentModelUpdate,
   AgentObservation,
 } from './types';
-import { changedFacets, observe } from './fingerprint';
+import { changedFacets, digestKeyId, observe } from './fingerprint';
 import { catalogServes, planAgent } from './checks';
 import { RetargetGatewayError } from './types';
 
 const DEFAULT_READ_ATTEMPTS = 3;
 const DEFAULT_RETRY_BASE_MS = 500;
+const MANUAL_REVIEW = 'manual_review_version_history';
+/** A write was sent and its effect is unknown; the next apply reconciles it first. */
+const WRITE_UNCONFIRMED = 'write_unconfirmed';
 
 export interface RetargetOptions {
   sink: TrailSink;
+  /** HMAC key for every digest; the same key must be used for plan, apply, verify, rollback. */
+  digestKey: Buffer;
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
   readAttempts?: number;
@@ -30,6 +35,12 @@ export interface RetargetOptions {
 }
 
 export interface ApplyOptions extends RetargetOptions {
+  /**
+   * The existing trail. An agent is written only if its latest `plan` record (same stack,
+   * origin, tenant and key) says `planned` and the agent has not changed since; an unresolved
+   * `writing` intent is reconciled before anything else.
+   */
+  trail: TrailRecord[];
   /** Write or verification failures tolerated before the rest of the list is left alone. */
   maxFailures?: number;
   /** Restrict the run to these ids (a canary); the list still bounds what may change. */
@@ -42,6 +53,8 @@ const FAILURES: ReadonlySet<RetargetOutcome> = new Set([
   'rollback_incomplete',
   'verify_failed',
 ]);
+
+const NOT_OK: ReadonlySet<RetargetOutcome> = new Set([...FAILURES, 'not_attempted', 'blocked']);
 
 const PLAN_OUTCOMES: Readonly<Record<AgentPlan['action'], RetargetOutcome>> = {
   migrate: 'planned',
@@ -70,23 +83,43 @@ async function withReadRetry<T>(read: () => Promise<T>, options: RetargetOptions
   }
 }
 
+type RecordFields = Pick<TrailRecord, 'id' | 'outcome'> & Partial<TrailRecord>;
+
 class Recorder {
   readonly counts: Partial<Record<RetargetOutcome, number>> = {};
+  readonly keyId: string;
   failures = 0;
 
   constructor(
     private readonly options: RetargetOptions,
     private readonly mode: TrailRecord['mode'],
-    private readonly stack: string,
-  ) {}
+    private readonly list: RetargetList,
+  ) {
+    this.keyId = digestKeyId(options.digestKey);
+  }
 
-  async record(
-    fields: Pick<TrailRecord, 'id' | 'outcome'> & Partial<TrailRecord>,
-  ): Promise<TrailRecord> {
-    const record: TrailRecord = {
+  /** A record written for this list's stack, origin and tenant, whatever its key. */
+  sameTarget(record: TrailRecord): boolean {
+    return (
+      record.stack === this.list.stack &&
+      record.origin === this.list.origin &&
+      record.tenantId === this.list.tenantId
+    );
+  }
+
+  /** A record written for this list's stack, origin and tenant, under this key. */
+  inScope(record: TrailRecord): boolean {
+    return this.sameTarget(record) && record.digestKeyId === this.keyId;
+  }
+
+  private build(fields: RecordFields): TrailRecord {
+    return {
       at: (this.options.now?.() ?? new Date()).toISOString(),
       mode: this.mode,
-      stack: this.stack,
+      stack: this.list.stack,
+      origin: this.list.origin,
+      tenantId: this.list.tenantId,
+      digestKeyId: this.keyId,
       reasons: [],
       warnings: [],
       from: null,
@@ -95,21 +128,32 @@ class Recorder {
       after: null,
       ...fields,
     };
+  }
+
+  /** Written (and flushed by the file sink) before the write it announces; never counted. */
+  async intent(fields: RecordFields): Promise<void> {
+    await this.options.sink(this.build(fields));
+  }
+
+  async record(fields: RecordFields): Promise<TrailRecord> {
+    const record = this.build(fields);
     this.counts[record.outcome] = (this.counts[record.outcome] ?? 0) + 1;
     if (FAILURES.has(record.outcome)) this.failures += 1;
     await this.options.sink(record);
     return record;
   }
 
-  summary(halted = false): RetargetSummary {
-    const failed = Object.keys(this.counts).some(
-      (outcome) =>
-        FAILURES.has(outcome as RetargetOutcome) ||
-        outcome === 'not_attempted' ||
-        outcome === 'blocked',
+  /** `empty` marks a run that had nothing to act on, which is never a success. */
+  summary(halted = false, empty = false): RetargetSummary {
+    const failed = Object.keys(this.counts).some((outcome) =>
+      NOT_OK.has(outcome as RetargetOutcome),
     );
-    return { counts: { ...this.counts }, ok: !failed && !halted, halted };
+    return { counts: { ...this.counts }, ok: !failed && !halted && !empty, halted };
   }
+}
+
+function observeWith(options: RetargetOptions) {
+  return (agent: AgentSnapshot) => observe(agent, options.digestKey);
 }
 
 /** Read-only pass over the list: what would change, and why anything would not. */
@@ -118,17 +162,16 @@ export async function planRetarget(
   reader: RetargetReader,
   options: RetargetOptions,
 ): Promise<{ summary: RetargetSummary; plans: AgentPlan[] }> {
-  const recorder = new Recorder(options, 'plan', list.stack);
+  const recorder = new Recorder(options, 'plan', list);
   const catalog = await withReadRetry(() => reader.getCatalog(), options);
   const plans: AgentPlan[] = [];
   for (const entry of list.agents) {
     const agent = await withReadRetry(() => reader.getAgent(entry.id), options);
-    const plan = planAgent(entry, agent, list.target, catalog);
+    const plan = planAgent(entry, agent, list.target, catalog, options.digestKey);
     plans.push(plan);
-    const outcome = PLAN_OUTCOMES[plan.action];
     await recorder.record({
       id: entry.id,
-      outcome,
+      outcome: PLAN_OUTCOMES[plan.action],
       reasons: plan.reasons,
       warnings: plan.warnings,
       from: entry.from,
@@ -143,17 +186,20 @@ function sameModel(observation: AgentObservation, ref: ModelRef): boolean {
   return observation.provider === ref.provider && observation.model === ref.model;
 }
 
+/** True when nothing but our own write could have happened between the two observations. */
+function onlyOurWrite(before: AgentObservation, after: AgentObservation): boolean {
+  return before.version != null && after.version === before.version + 1;
+}
+
 /** Postconditions of a migration write, relative to the observation taken just before it. */
 function migrationProblems(
   before: AgentObservation,
   after: AgentObservation,
   target: ModelRef,
-  update: AgentModelUpdate,
 ): string[] {
   const problems: string[] = [];
   if (!sameModel(after, target)) problems.push('model_not_applied');
-  const expectedParameterModel = update.model_parameters ? target.model : before.parameterModel;
-  if (after.parameterModel !== expectedParameterModel) problems.push('parameter_model_not_applied');
+  if (after.parameterModel !== before.parameterModel) problems.push('parameter_model_changed');
   for (const facet of changedFacets(before, after)) problems.push(`preserved_changed:${facet}`);
   if (before.version == null || after.version == null || after.version <= before.version) {
     problems.push('version_not_recorded');
@@ -163,19 +209,25 @@ function migrationProblems(
   return problems;
 }
 
-/** Puts back provider/model (and the parameter model) without touching anything else. */
-function restoreUpdate(current: AgentSnapshot, restore: AgentObservation): AgentModelUpdate {
-  const update: AgentModelUpdate = {
-    provider: restore.provider ?? '',
-    model: restore.model ?? '',
-  };
-  const currentParameterModel = current.model_parameters?.model;
-  if (currentParameterModel != null && currentParameterModel !== restore.parameterModel) {
-    const { model: _model, ...rest } = current.model_parameters ?? {};
-    update.model_parameters =
-      restore.parameterModel == null ? rest : { ...rest, model: restore.parameterModel };
+function sameRevision(a: AgentObservation, b: AgentObservation): boolean {
+  return a.version === b.version && a.updatedAt === b.updatedAt && changedFacets(a, b).length === 0;
+}
+
+/** The decision gate: the agent was planned, under this key, and is unchanged since. */
+function planGate(
+  entry: RetargetEntry,
+  now: AgentObservation,
+  trail: TrailRecord[],
+  recorder: Recorder,
+): string | null {
+  const reviewed = trail.filter(
+    (record) => record.mode === 'plan' && record.id === entry.id && recorder.inScope(record),
+  );
+  const latest = reviewed[reviewed.length - 1];
+  if (latest == null || latest.outcome !== 'planned' || latest.before == null) {
+    return 'not_planned';
   }
-  return update;
+  return sameRevision(latest.before, now) ? null : 'changed_since_plan';
 }
 
 interface RollbackResult {
@@ -185,48 +237,54 @@ interface RollbackResult {
 }
 
 /**
- * Restores `restore`'s provider/model on an agent currently observed as `current`. Clean only
- * when the model is back AND every preserved facet matches `expected`; otherwise the record
- * points the operator at the version history instead of guessing.
+ * Writes `restore`'s provider/model back onto an agent observed as `current`. Clean only when
+ * the model is back, exactly one version was added (no other writer landed in between), the
+ * parameter model is untouched and every preserved facet matches `expected`.
  */
 async function restoreModel(
   id: string,
-  current: AgentSnapshot,
+  current: AgentObservation,
   restore: AgentObservation,
   expected: AgentObservation,
   gateway: RetargetGateway,
   options: RetargetOptions,
 ): Promise<RollbackResult> {
   if (restore.provider == null || restore.model == null) {
+    return { outcome: 'rollback_incomplete', reasons: ['rollback_source_unknown'], after: current };
+  }
+  if (current.parameterModel !== restore.parameterModel) {
+    /** Restoring it would mean sending `model_parameters` whole; that is the editor's call. */
     return {
       outcome: 'rollback_incomplete',
-      reasons: ['rollback_source_unknown'],
-      after: observe(current),
+      reasons: ['parameter_model_changed', MANUAL_REVIEW],
+      after: current,
     };
   }
+  const restoreRef = { provider: restore.provider, model: restore.model };
   try {
-    await gateway.updateAgent(id, restoreUpdate(current, restore));
+    await gateway.updateAgent(id, restoreRef);
   } catch (error) {
     /** Never retried blind: the read below tells whether it landed. */
     if (!(error instanceof RetargetGatewayError) || error.kind === 'rejected') {
       const after = await readObservation(id, gateway, options);
       return {
         outcome: 'rollback_incomplete',
-        reasons: [`rollback_rejected:${errorCode(error)}`],
+        reasons: [`rollback_rejected:${errorCode(error)}`, MANUAL_REVIEW],
         after,
       };
     }
   }
   const after = await readObservation(id, gateway, options);
   const reasons: string[] = [];
-  if (after == null || !sameModel(after, { provider: restore.provider, model: restore.model })) {
-    reasons.push('rollback_model_not_restored');
-  }
+  if (after == null || !sameModel(after, restoreRef)) reasons.push('rollback_model_not_restored');
   if (after != null) {
-    for (const facet of changedFacets(expected, after))
+    if (!onlyOurWrite(current, after)) reasons.push('concurrent_write');
+    if (after.parameterModel !== current.parameterModel) reasons.push('parameter_model_changed');
+    for (const facet of changedFacets(expected, after)) {
       reasons.push(`rollback_preserved_differs:${facet}`);
+    }
   }
-  if (reasons.length > 0) reasons.push('manual_review_version_history');
+  if (reasons.length > 0) reasons.push(MANUAL_REVIEW);
   return { outcome: reasons.length > 0 ? 'rollback_incomplete' : 'rolled_back', reasons, after };
 }
 
@@ -236,7 +294,7 @@ async function readObservation(
   options: RetargetOptions,
 ): Promise<AgentObservation | null> {
   const agent = await withReadRetry(() => reader.getAgent(id), options);
-  return agent ? observe(agent) : null;
+  return agent ? observeWith(options)(agent) : null;
 }
 
 type WriteResult = { landed: true } | { landed: false; reason: string };
@@ -247,12 +305,12 @@ type WriteResult = { landed: true } | { landed: false; reason: string };
  */
 async function writeOnce(
   entry: RetargetEntry,
-  plan: AgentPlan,
+  update: AgentModelUpdate,
+  before: AgentObservation,
   target: ModelRef,
   gateway: RetargetGateway,
   options: RetargetOptions,
 ): Promise<WriteResult> {
-  const update = plan.update as AgentModelUpdate;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       await gateway.updateAgent(entry.id, update);
@@ -261,9 +319,15 @@ async function writeOnce(
       if (!(error instanceof RetargetGatewayError) || error.kind === 'rejected') {
         return { landed: false, reason: `write_rejected:${errorCode(error)}` };
       }
-      const now = await readObservation(entry.id, gateway, options);
+      let now: AgentObservation | null;
+      try {
+        now = await readObservation(entry.id, gateway, options);
+      } catch {
+        /** Neither confirmed nor refuted: the intent record is what recovers it. */
+        return { landed: false, reason: `unverified_write:${errorCode(error)}` };
+      }
       if (now != null && sameModel(now, target)) return { landed: true };
-      const untouched = now != null && now.updatedAt === plan.before?.updatedAt;
+      const untouched = now != null && sameRevision(now, before);
       if (!untouched || attempt === 2) {
         return { landed: false, reason: `uncertain_write:${errorCode(error)}` };
       }
@@ -272,14 +336,81 @@ async function writeOnce(
   return { landed: false, reason: 'uncertain_write' };
 }
 
-async function migrateOne(
+/**
+ * The intent behind the agent's latest apply record in scope, when that write's effect is
+ * still unknown: an intent with no outcome after it, or an outcome marked unconfirmed.
+ */
+function pendingIntent(
   entry: RetargetEntry,
-  list: RetargetList,
-  catalog: ModelCatalog,
-  gateway: RetargetGateway,
+  trail: TrailRecord[],
   recorder: Recorder,
-  options: RetargetOptions,
-): Promise<void> {
+): TrailRecord | null {
+  const applied = trail.filter(
+    (record) => record.mode === 'apply' && record.id === entry.id && recorder.inScope(record),
+  );
+  const latest = applied[applied.length - 1];
+  if (latest == null) return null;
+  const unknown = latest.outcome === 'writing' || latest.reasons.includes(WRITE_UNCONFIRMED);
+  if (!unknown) return null;
+  const intents = applied.filter((record) => record.outcome === 'writing');
+  const intent = intents[intents.length - 1];
+  return intent?.before != null ? intent : null;
+}
+
+/**
+ * Settles an intent left by an interrupted run before the agent is planned again, so a write
+ * that landed is never mistaken for "already on target". Returns false only when the intent
+ * provably never landed (same revision as recorded), letting the normal path proceed.
+ */
+async function reconcileIntent(
+  intent: TrailRecord,
+  agent: AgentSnapshot | null,
+  ctx: MigrationContext,
+): Promise<boolean> {
+  const { list, recorder, options } = ctx;
+  const before = intent.before as AgentObservation;
+  const base = { id: intent.id, from: intent.from, target: list.target, before };
+  if (agent == null) {
+    await recorder.record({
+      ...base,
+      outcome: 'failed',
+      reasons: ['unresolved_intent', 'not_found', MANUAL_REVIEW],
+    });
+    return true;
+  }
+  const now = observeWith(options)(agent);
+  if (sameRevision(before, now)) return false;
+  const problems = sameModel(now, list.target)
+    ? migrationProblems(before, now, list.target)
+    : ['state_changed_after_intent'];
+  if (problems.length === 0) {
+    await recorder.record({
+      ...base,
+      outcome: 'migrated',
+      reasons: ['reconciled_intent'],
+      after: now,
+    });
+  } else {
+    await recorder.record({
+      ...base,
+      outcome: 'failed',
+      reasons: ['unresolved_intent', ...problems, MANUAL_REVIEW],
+      after: now,
+    });
+  }
+  return true;
+}
+
+interface MigrationContext {
+  list: RetargetList;
+  catalog: ModelCatalog;
+  gateway: RetargetGateway;
+  recorder: Recorder;
+  options: ApplyOptions;
+}
+
+async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<void> {
+  const { list, catalog, gateway, recorder, options } = ctx;
   const base = { id: entry.id, from: entry.from, target: list.target };
   let agent: AgentSnapshot | null;
   try {
@@ -292,15 +423,27 @@ async function migrateOne(
     });
     return;
   }
-  const plan = planAgent(entry, agent, list.target, catalog);
+  const pending = pendingIntent(entry, options.trail, recorder);
+  if (pending != null) {
+    const resolved = await reconcileIntent(pending, agent, ctx);
+    if (resolved) return;
+  }
+  const plan = planAgent(entry, agent, list.target, catalog, options.digestKey);
   const planned = { ...base, warnings: plan.warnings, before: plan.before };
-  if (plan.action !== 'migrate' || agent == null || plan.before == null || plan.update == null) {
+  if (plan.action !== 'migrate' || plan.before == null || plan.update == null) {
     const outcome = plan.action === 'skip' ? 'skipped' : 'blocked';
     await recorder.record({ ...planned, outcome, reasons: plan.reasons });
     return;
   }
+  const gate = planGate(entry, plan.before, options.trail, recorder);
+  if (gate != null) {
+    await recorder.record({ ...planned, outcome: 'blocked', reasons: [gate] });
+    return;
+  }
 
-  const write = await writeOnce(entry, plan, list.target, gateway, options);
+  /** Durable before the PATCH, so an interrupted run still leaves what to roll back from. */
+  await recorder.intent({ ...planned, outcome: 'writing' });
+  const write = await writeOnce(entry, plan.update, plan.before, list.target, gateway, options);
   let after: AgentObservation | null;
   try {
     after = await readObservation(entry.id, gateway, options);
@@ -311,45 +454,50 @@ async function migrateOne(
       reasons: [
         write.landed ? 'unverified_write' : write.reason,
         `read_failed:${errorCode(error)}`,
+        WRITE_UNCONFIRMED,
+        MANUAL_REVIEW,
       ],
     });
     return;
   }
   if (!write.landed) {
     const reasons = [write.reason];
-    if (
-      after == null ||
-      changedFacets(plan.before, after).length > 0 ||
-      !sameModel(after, entry.from)
-    ) {
-      reasons.push('state_changed_after_failed_write');
+    if (!write.reason.startsWith('write_rejected')) reasons.push(WRITE_UNCONFIRMED);
+    if (after == null || !sameRevision(plan.before, after)) {
+      reasons.push('state_changed_after_failed_write', MANUAL_REVIEW);
     }
     await recorder.record({ ...planned, outcome: 'failed', reasons, after });
     return;
   }
+  if (after == null) {
+    await recorder.record({
+      ...planned,
+      outcome: 'failed',
+      reasons: ['agent_missing_after_write', MANUAL_REVIEW],
+    });
+    return;
+  }
 
-  const problems = after
-    ? migrationProblems(plan.before, after, list.target, plan.update)
-    : ['agent_missing_after_write'];
+  const problems = migrationProblems(plan.before, after, list.target);
   if (problems.length === 0) {
     await recorder.record({ ...planned, outcome: 'migrated', after });
     return;
   }
-
-  const current = await withReadRetry(() => gateway.getAgent(entry.id), options);
-  if (current == null || !sameModel(observe(current), list.target)) {
-    /** Our write did not hold; there is nothing of ours to undo. */
-    await recorder.record({ ...planned, outcome: 'failed', reasons: problems, after });
+  /**
+   * Another writer landed between our read and our re-read. The API has no compare-and-swap,
+   * so we cannot tell whose change came last; an automatic restore could overwrite the
+   * editor's. Stop and leave it to a human with the version history.
+   */
+  if (!onlyOurWrite(plan.before, after) || !sameModel(after, list.target)) {
+    await recorder.record({
+      ...planned,
+      outcome: 'failed',
+      reasons: [...problems, MANUAL_REVIEW],
+      after,
+    });
     return;
   }
-  const rollback = await restoreModel(
-    entry.id,
-    current,
-    plan.before,
-    plan.before,
-    gateway,
-    options,
-  );
+  const rollback = await restoreModel(entry.id, after, plan.before, plan.before, gateway, options);
   await recorder.record({
     ...planned,
     outcome: rollback.outcome,
@@ -359,19 +507,21 @@ async function migrateOne(
 }
 
 /**
- * Migrates each listed agent through the gateway: plan, single write, re-read, verify, and an
- * individual rollback on any failed postcondition. The catalog is read once up front, and any
- * failure to read it aborts the run before the first write.
+ * Migrates each listed agent through the gateway: decision gate against the reviewed plan,
+ * intent record, single write, re-read, verify, and an individual rollback only when our write
+ * was provably the only one. The catalog is read before the first write; failing to read it
+ * aborts the run with nothing written.
  */
 export async function applyRetarget(
   list: RetargetList,
   gateway: RetargetGateway,
   options: ApplyOptions,
 ): Promise<RetargetSummary> {
-  const recorder = new Recorder(options, 'apply', list.stack);
+  const recorder = new Recorder(options, 'apply', list);
   const catalog = await withReadRetry(() => gateway.getCatalog(), options);
   const maxFailures = options.maxFailures ?? 0;
   const entries = list.agents.filter((entry) => options.only == null || options.only.has(entry.id));
+  const ctx: MigrationContext = { list, catalog, gateway, recorder, options };
   let halted = false;
   for (const entry of entries) {
     if (halted) {
@@ -384,52 +534,71 @@ export async function applyRetarget(
       });
       continue;
     }
-    await migrateOne(entry, list, catalog, gateway, recorder, options);
+    await migrateOne(entry, ctx);
     halted = recorder.failures > maxFailures;
   }
-  return recorder.summary(halted);
+  return recorder.summary(halted, entries.length === 0);
+}
+
+const ROLLBACK_SOURCES: ReadonlySet<RetargetOutcome> = new Set(['migrated', 'writing']);
+
+function sameRef(a: ModelRef | null, b: ModelRef | null): boolean {
+  return a != null && b != null && a.provider === b.provider && a.model === b.model;
+}
+
+/** Why `record` cannot be the source of a rollback for this list, or null when it can. */
+function rollbackSourceProblem(
+  record: TrailRecord,
+  list: RetargetList,
+  recorder: Recorder,
+): string | null {
+  if (record.mode !== 'apply' || !ROLLBACK_SOURCES.has(record.outcome) || record.before == null) {
+    return 'record_not_migrated';
+  }
+  if (!recorder.inScope(record)) {
+    return record.digestKeyId === recorder.keyId ? 'record_out_of_scope' : 'digest_key_mismatch';
+  }
+  const entry = list.agents.find((candidate) => candidate.id === record.id);
+  if (entry == null || !sameRef(record.from, entry.from) || !sameRef(record.target, list.target)) {
+    return 'record_not_in_list';
+  }
+  return null;
 }
 
 /**
- * Returns one agent to the model recorded in its `migrated` trail record. Only provider/model
- * (and the parameter model) are written, so edits made after the migration are kept.
+ * Returns one agent to the model in its `migrated` (or interrupted `writing`) trail record.
+ * The record must belong to this list's stack, origin, tenant, key and approved from/target.
+ * Only provider/model are written, so edits made after the migration are kept; a changed
+ * parameter model or a concurrent write ends `rollback_incomplete`, never `rolled_back`.
  */
 export async function rollbackRetarget(
-  stack: string,
+  list: RetargetList,
   record: TrailRecord,
   gateway: RetargetGateway,
   options: RetargetOptions,
 ): Promise<TrailRecord> {
-  const recorder = new Recorder(options, 'rollback', stack);
+  const recorder = new Recorder(options, 'rollback', list);
   const base = { id: record.id, from: record.from, target: record.target, before: record.before };
-  if (record.outcome !== 'migrated' || record.before == null || record.target == null) {
-    return recorder.record({ ...base, outcome: 'blocked', reasons: ['record_not_migrated'] });
+  const problem = rollbackSourceProblem(record, list, recorder);
+  if (problem != null) {
+    return recorder.record({ ...base, outcome: 'blocked', reasons: [problem] });
   }
-  const current = await withReadRetry(() => gateway.getAgent(record.id), options);
+  const before = record.before as AgentObservation;
+  const current = await readObservation(record.id, gateway, options);
   if (current == null) {
     return recorder.record({ ...base, outcome: 'blocked', reasons: ['not_found'] });
   }
-  const observed = observe(current);
-  if (!sameModel(observed, record.target)) {
+  if (!sameModel(current, list.target)) {
     return recorder.record({
       ...base,
       outcome: 'blocked',
       reasons: ['not_on_target'],
-      after: observed,
+      after: current,
     });
   }
-  const warnings =
-    record.after != null && changedFacets(record.after, observed).length > 0
-      ? ['edited_since_migration']
-      : [];
-  const rollback = await restoreModel(
-    record.id,
-    current,
-    record.before,
-    observed,
-    gateway,
-    options,
-  );
+  const reference = record.after ?? before;
+  const warnings = changedFacets(reference, current).length > 0 ? ['edited_since_migration'] : [];
+  const rollback = await restoreModel(record.id, current, before, current, gateway, options);
   return recorder.record({
     ...base,
     outcome: rollback.outcome,
@@ -439,40 +608,90 @@ export async function rollbackRetarget(
   });
 }
 
+/** The latest apply or rollback record per agent of the list, within scope. */
+function latestActions(records: TrailRecord[], recorder: Recorder): Map<string, TrailRecord> {
+  const latest = new Map<string, TrailRecord>();
+  for (const record of records) {
+    if ((record.mode === 'apply' || record.mode === 'rollback') && recorder.inScope(record)) {
+      latest.set(record.id, record);
+    }
+  }
+  return latest;
+}
+
+function verifyReasons(
+  record: TrailRecord,
+  after: AgentObservation | null,
+  target: ModelRef,
+  catalog: ModelCatalog,
+): string[] {
+  const reasons: string[] = [];
+  if (!catalogServes(catalog, target)) reasons.push('target_not_in_catalog');
+  if (after == null) return [...reasons, 'not_found'];
+  if (!sameModel(after, target)) reasons.push('not_on_target');
+  /** The runtime and traces read `model_parameters.model` before `model`. */
+  if (after.parameterModel != null && after.parameterModel !== target.model) {
+    reasons.push('parameter_model_not_target');
+  }
+  if (record.outcome === 'migrated' && record.before != null) {
+    for (const facet of changedFacets(record.before, after)) {
+      reasons.push(`preserved_changed:${facet}`);
+    }
+  }
+  return reasons;
+}
+
+/** Outcomes whose agent `verify` checks; anything else is reported as not migrated. */
+const VERIFIABLE: ReadonlySet<RetargetOutcome> = new Set(['migrated', 'skipped']);
+
 /**
- * Read-only conference after a migration: each migrated agent opens, is on the target, the
- * stack serves the target, and its preserved facets equal the pre-migration observation.
+ * Read-only conference over every agent of the list: its latest action in the trail (same
+ * stack, origin, tenant, key) must be a migration (or a skip because it already was on the
+ * target), the agent opens, is on the target in `model` and in `model_parameters.model`, the
+ * stack serves the target, and a migrated agent kept every preserved facet. An agent with no
+ * such record is a failure, so an empty or foreign trail can never certify a stack.
  */
 export async function verifyRetarget(
-  stack: string,
+  list: RetargetList,
   records: TrailRecord[],
   reader: RetargetReader,
   options: RetargetOptions,
 ): Promise<RetargetSummary> {
-  const recorder = new Recorder(options, 'verify', stack);
+  const recorder = new Recorder(options, 'verify', list);
+  const latest = latestActions(records, recorder);
   const catalog = await withReadRetry(() => reader.getCatalog(), options);
-  const latest = new Map<string, TrailRecord>();
-  for (const record of records) {
-    if (record.mode === 'apply' && record.outcome === 'migrated') latest.set(record.id, record);
-    if (record.mode === 'rollback' && record.outcome === 'rolled_back') latest.delete(record.id);
-  }
-  for (const record of latest.values()) {
-    const base = { id: record.id, from: record.from, target: record.target, before: record.before };
-    const after = await readObservation(record.id, reader, options);
-    const reasons: string[] = [];
-    if (after == null) reasons.push('not_found');
-    if (record.target == null || !catalogServes(catalog, record.target))
-      reasons.push('target_not_in_catalog');
-    if (after != null && record.target != null && !sameModel(after, record.target))
-      reasons.push('not_on_target');
-    if (after != null && record.before != null) {
-      for (const facet of changedFacets(record.before, after))
-        reasons.push(`preserved_changed:${facet}`);
+  for (const entry of list.agents) {
+    const record = latest.get(entry.id);
+    const base = {
+      id: entry.id,
+      from: entry.from,
+      target: list.target,
+      before: record?.before ?? null,
+    };
+    if (record == null || record.mode !== 'apply' || !VERIFIABLE.has(record.outcome)) {
+      const status = record == null ? 'none' : record.outcome;
+      let reason = status === 'writing' ? 'unresolved_intent' : `not_migrated:${status}`;
+      const foreignKey = records.some(
+        (r) => r.id === entry.id && recorder.sameTarget(r) && r.digestKeyId !== recorder.keyId,
+      );
+      if (record == null && foreignKey) {
+        reason = 'digest_key_mismatch';
+      }
+      await recorder.record({ ...base, outcome: 'verify_failed', reasons: [reason] });
+      continue;
+    }
+    const after = await readObservation(entry.id, reader, options);
+    const reasons = verifyReasons(record, after, list.target, catalog);
+    const warnings: string[] = [];
+    if (record.outcome === 'skipped') warnings.push('no_baseline');
+    if (after != null && record.after != null && after.version !== record.after.version) {
+      warnings.push('edited_since_migration');
     }
     await recorder.record({
       ...base,
       outcome: reasons.length ? 'verify_failed' : 'verified',
       reasons,
+      warnings,
       after,
     });
   }

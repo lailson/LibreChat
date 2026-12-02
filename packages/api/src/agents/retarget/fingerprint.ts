@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
 import { Constants } from 'librechat-data-provider';
+import { createHash, createHmac } from 'node:crypto';
 import type { AgentObservation, AgentSnapshot, FacetDigest, FacetName } from './types';
 
 /**
@@ -39,14 +39,34 @@ function canonical(value: unknown): unknown {
   return value;
 }
 
-export function digestOf(value: unknown): string {
-  return createHash('sha256')
+/** Below this a key is guessable enough to defeat the point of keying the digests. */
+export const MIN_DIGEST_KEY_BYTES = 32;
+
+function assertKey(key: Buffer): void {
+  if (!Buffer.isBuffer(key) || key.length < MIN_DIGEST_KEY_BYTES) {
+    throw new Error(`digest key must be at least ${MIN_DIGEST_KEY_BYTES} bytes`);
+  }
+}
+
+/**
+ * HMAC-SHA256 of the canonical JSON. Keyed so that whoever holds only the trail cannot
+ * confirm a guess ("does this agent use tool X / file Y?") by hashing candidates offline.
+ */
+export function digestOf(value: unknown, key: Buffer): string {
+  assertKey(key);
+  return createHmac('sha256', key)
     .update(JSON.stringify(canonical(value ?? null)))
     .digest('hex');
 }
 
-function facet(count: number, value: unknown): FacetDigest {
-  return { count, digest: digestOf(value) };
+/** A stable label for the key, so a trail is never compared under a different key. */
+export function digestKeyId(key: Buffer): string {
+  assertKey(key);
+  return createHash('sha256')
+    .update('retarget-digest-key-id:')
+    .update(key)
+    .digest('hex')
+    .slice(0, 16);
 }
 
 function withoutModel(parameters: AgentSnapshot['model_parameters']): Record<string, unknown> {
@@ -86,7 +106,11 @@ function preservedDocument(agent: AgentSnapshot): Record<string, unknown> {
   return preserved;
 }
 
-export function facetsOf(agent: AgentSnapshot): Record<FacetName, FacetDigest> {
+export function facetsOf(agent: AgentSnapshot, key: Buffer): Record<FacetName, FacetDigest> {
+  const facet = (count: number, value: unknown): FacetDigest => ({
+    count,
+    digest: digestOf(value, key),
+  });
   const tools = agent.tools ?? [];
   const mcpTools = tools.filter((tool) => tool.includes(Constants.mcp_delimiter));
   const parameters = withoutModel(agent.model_parameters);
@@ -103,7 +127,7 @@ export function facetsOf(agent: AgentSnapshot): Record<FacetName, FacetDigest> {
   };
 }
 
-export function observe(agent: AgentSnapshot): AgentObservation {
+export function observe(agent: AgentSnapshot, key: Buffer): AgentObservation {
   const parameterModel = agent.model_parameters?.model;
   return {
     provider: agent.provider ?? null,
@@ -111,7 +135,7 @@ export function observe(agent: AgentSnapshot): AgentObservation {
     parameterModel: typeof parameterModel === 'string' ? parameterModel : null,
     version: typeof agent.version === 'number' ? agent.version : null,
     updatedAt: agent.updatedAt != null ? String(agent.updatedAt) : null,
-    facets: facetsOf(agent),
+    facets: facetsOf(agent, key),
   };
 }
 

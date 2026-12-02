@@ -13,6 +13,13 @@ export interface RetargetEntry {
 /** The closed, operator-supplied list for one stack. It lives outside the repository. */
 export interface RetargetList {
   stack: string;
+  /** The stack's base URL; the CLI refuses any other `--base-url` for this list. */
+  origin: string;
+  /**
+   * The tenant the approved agents belong to (`null` on a stack without tenants). The session's
+   * authenticated user must belong to it: agent ids are unique per tenant, not globally.
+   */
+  tenantId: string | null;
   target: ModelRef;
   agents: RetargetEntry[];
 }
@@ -37,11 +44,14 @@ export interface AgentSnapshot {
   [key: string]: unknown;
 }
 
-/** The only write the engine performs: `PATCH /api/agents/:id` with these fields. */
+/**
+ * The only write the engine performs: `PATCH /api/agents/:id` with exactly these two fields.
+ * `model_parameters` is never sent: the API replaces it whole and has no compare-and-swap, so
+ * sending it could overwrite a parameter an editor saved between our read and our write.
+ */
 export interface AgentModelUpdate {
   provider: string;
   model: string;
-  model_parameters?: Record<string, unknown>;
 }
 
 /** `GET /api/models`: model names served per endpoint by the stack. */
@@ -62,6 +72,17 @@ export interface RetargetGateway extends RetargetReader {
  * - `rejected`: the server refused the request (validation, ACL, auth); never retry.
  */
 export type GatewayErrorKind = 'transient' | 'uncertain' | 'rejected';
+
+/**
+ * An error whose message was written by this module and is safe to print: it carries no
+ * driver output, request headers, cookies, tokens or file content.
+ */
+export class RetargetSafeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RetargetSafeError';
+  }
+}
 
 export class RetargetGatewayError extends Error {
   readonly kind: GatewayErrorKind;
@@ -107,6 +128,7 @@ export interface AgentPlan {
 }
 
 export type RetargetOutcome =
+  | 'writing'
   | 'planned'
   | 'skipped'
   | 'blocked'
@@ -123,6 +145,10 @@ export interface TrailRecord {
   at: string;
   mode: 'plan' | 'apply' | 'rollback' | 'verify';
   stack: string;
+  origin: string;
+  tenantId: string | null;
+  /** Identifies the HMAC key the digests were made with, never the key itself. */
+  digestKeyId: string;
   id: string;
   outcome: RetargetOutcome;
   reasons: string[];

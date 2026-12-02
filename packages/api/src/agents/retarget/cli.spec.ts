@@ -1,10 +1,13 @@
-import type { RetargetCliDeps, RetargetSession } from './cli';
 import type { RetargetList, TrailRecord } from './types';
+import type { RetargetSession } from './session';
+import type { RetargetCliDeps } from './cli';
 import type { HttpRequest } from './http';
 import { runRetargetCli, parseRetargetArgs } from './cli';
 
 const LIST: RetargetList = {
   stack: 'canary',
+  origin: 'https://stack.example',
+  tenantId: null,
   target: { provider: 'openAI', model: 'gpt-6-luna' },
   agents: [
     { id: 'agent_a', from: { provider: 'openAI', model: 'gpt-5.4-mini' } },
@@ -41,7 +44,7 @@ function fakeStack() {
   return { agents, methods, request };
 }
 
-function deps(stack = fakeStack(), trail: TrailRecord[] = []) {
+function deps(stack = fakeStack(), trail: TrailRecord[] = [], tenantId: string | null = null) {
   const lines: string[] = [];
   const sessions: Array<{ readOnly: boolean }> = [];
   const d: RetargetCliDeps = {
@@ -51,12 +54,13 @@ function deps(stack = fakeStack(), trail: TrailRecord[] = []) {
         if (options.readOnly && method !== 'GET') throw new Error('read-only session');
         return stack.request(method, path, body);
       };
-      return { request: guarded, close: async () => undefined };
+      return { request: guarded, identity: { tenantId }, close: async () => undefined };
     },
     out: (line) => lines.push(line),
     loadList: () => structuredClone(LIST),
     openSink: () => (record) => void trail.push(record),
     loadTrail: () => trail.slice(),
+    openKey: () => Buffer.alloc(32, 5),
   };
   return { d, lines, sessions, stack, trail };
 }
@@ -84,24 +88,48 @@ describe('retarget CLI', () => {
     expect(sessions).toHaveLength(0);
   });
 
-  it('applies a canary subset and then verifies it', async () => {
+  it('applies nothing that the reviewed plan did not cover', async () => {
     const ctx = deps();
 
-    const applied = await runRetargetCli(
+    const code = await runRetargetCli(['apply', ...BASE, '--confirm', 'canary'], ctx.d);
+
+    expect(code).toBe(2);
+    expect(ctx.stack.methods).not.toContain('PATCH');
+    expect(ctx.lines).toContain('agent_a blocked not_planned');
+  });
+
+  it('applies a canary subset; verify certifies the stack only once every agent moved', async () => {
+    const ctx = deps();
+    await runRetargetCli(['plan', ...BASE], ctx.d);
+
+    const canary = await runRetargetCli(
       ['apply', ...BASE, '--confirm', 'canary', '--only', 'agent_b'],
       ctx.d,
     );
-    const verified = await runRetargetCli(['verify', ...BASE], ctx.d);
+    const partial = await runRetargetCli(['verify', ...BASE], ctx.d);
+    await runRetargetCli(['apply', ...BASE, '--confirm', 'canary'], ctx.d);
+    const full = await runRetargetCli(['verify', ...BASE], ctx.d);
 
-    expect(applied).toBe(0);
-    expect(verified).toBe(0);
-    expect(ctx.stack.agents.get('agent_a')!.model).toBe('gpt-5.4-mini');
-    expect(ctx.stack.agents.get('agent_b')!.model).toBe('gpt-6-luna');
-    expect(ctx.lines).toContain('agent_b verified');
+    expect(canary).toBe(0);
+    expect(partial).toBe(2);
+    expect(ctx.lines).toContain('agent_a verify_failed not_migrated:none');
+    expect(full).toBe(0);
+    expect(ctx.stack.agents.get('agent_a')!.model).toBe('gpt-6-luna');
+  });
+
+  it('refuses a session authenticated in another tenant', async () => {
+    const ctx = deps(fakeStack(), [], 'tenant-b');
+
+    const code = await runRetargetCli(['plan', ...BASE], ctx.d);
+
+    expect(code).toBe(1);
+    expect(ctx.stack.methods).toHaveLength(0);
+    expect(ctx.trail).toHaveLength(0);
   });
 
   it('rolls back one agent from its trail record', async () => {
     const ctx = deps();
+    await runRetargetCli(['plan', ...BASE], ctx.d);
     await runRetargetCli(['apply', ...BASE, '--confirm', 'canary'], ctx.d);
 
     const code = await runRetargetCli(
@@ -112,6 +140,24 @@ describe('retarget CLI', () => {
     expect(code).toBe(0);
     expect(ctx.stack.agents.get('agent_a')!.model).toBe('gpt-5.4-mini');
     expect(ctx.stack.agents.get('agent_b')!.model).toBe('gpt-6-luna');
+  });
+
+  it('refuses a base URL other than the origin bound to the list', async () => {
+    const { d, sessions } = deps();
+
+    const code = await runRetargetCli(
+      ['plan', '--list', '/l.json', '--trail', '/t.jsonl', '--base-url', 'https://other.example'],
+      d,
+    );
+
+    expect(code).toBe(1);
+    expect(sessions).toHaveLength(0);
+  });
+
+  it('verify with an empty trail is not a success', async () => {
+    const { d } = deps();
+
+    expect(await runRetargetCli(['verify', ...BASE], d)).toBe(2);
   });
 
   it('rejects --only ids outside the list', async () => {
@@ -127,7 +173,7 @@ describe('retarget CLI', () => {
     [['plan', '--list', 'l', '--trail', 't', '--base-url', 'http://stack.example'], 'https'],
     [['drop', ...BASE], 'mode'],
     [['rollback', ...BASE], '--agent'],
-    [['apply', ...BASE, '--max-failures', '-1'], 'max-failures'],
+    [['apply', ...BASE, '--max-failures', '1.5'], 'max-failures'],
   ])('rejects invalid arguments %#', (argv, fragment) => {
     const result = parseRetargetArgs(argv);
 

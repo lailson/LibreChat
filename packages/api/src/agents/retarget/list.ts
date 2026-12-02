@@ -14,9 +14,30 @@ const modelRefSchema = z
   })
   .strict();
 
+/** https, or http only for a local test stack; normalized to the URL origin. */
+export function normalizeOrigin(value: string): string | null {
+  try {
+    const url = new URL(value);
+    const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+    const allowed = url.protocol === 'https:' || (url.protocol === 'http:' && local);
+    const bare = url.pathname === '/' && !url.search && !url.hash && !url.username;
+    return allowed && bare ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
 const listSchema = z
   .object({
     stack: z.string().regex(STACK_LABEL),
+    origin: z
+      .string()
+      .refine((value) => normalizeOrigin(value) != null, 'must be an https origin')
+      .transform((value) => normalizeOrigin(value) as string),
+    tenantId: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,64}$/)
+      .nullable(),
     target: modelRefSchema,
     agents: z
       .array(z.object({ id: z.string().regex(AGENT_ID), from: modelRefSchema }).strict())

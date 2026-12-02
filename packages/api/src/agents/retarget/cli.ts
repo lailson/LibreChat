@@ -1,26 +1,22 @@
 import { parseArgs } from 'node:util';
 import type { RetargetList, RetargetSummary, TrailRecord, TrailSink } from './types';
-import type { HttpRequest } from './http';
+import type { RetargetSession } from './session';
 import { applyRetarget, planRetarget, verifyRetarget, rollbackRetarget } from './engine';
+import { loadRetargetList, openDigestKey, openTrail, readTrail } from './trail';
 import { createRetargetGateway, createRetargetReader } from './http';
-import { loadRetargetList, openTrail, readTrail } from './trail';
+import { RetargetSafeError } from './types';
+import { normalizeOrigin } from './list';
 
 export const RETARGET_USAGE = `Usage: node config/retarget-agents.js <plan|apply|verify|rollback> \\
   --list <local list.json> --trail <local trail.jsonl> --base-url <https://stack> \\
   [--confirm <stack>] [--only <id,id>] [--max-failures <n>] [--agent <id>]
 
   plan      read-only: preconditions and the change each agent would get
-  apply     migrate (needs --confirm equal to the list's stack)
-  verify    read-only: migrated agents open, are on the target, kept their configuration
+  apply     migrate planned, unchanged agents (needs --confirm equal to the list's stack)
+  verify    read-only: every listed agent was migrated, opens, is on the target, kept its configuration
   rollback  restore one agent from its trail record (needs --agent and --confirm)`;
 
 export type RetargetMode = 'plan' | 'apply' | 'verify' | 'rollback';
-
-/** A session against the stack. `readOnly` sessions must refuse anything but GET. */
-export interface RetargetSession {
-  request: HttpRequest;
-  close(): Promise<void>;
-}
 
 export interface RetargetCliDeps {
   openSession(baseUrl: string, options: { readOnly: boolean }): Promise<RetargetSession>;
@@ -28,10 +24,15 @@ export interface RetargetCliDeps {
   loadList?: (file: string) => RetargetList;
   openSink?: (file: string) => TrailSink;
   loadTrail?: (file: string) => TrailRecord[];
+  openKey?: (trailFile: string) => Buffer;
 }
 
-/** Exit codes: 0 every agent ended well; 1 usage or setup error; 2 some agent did not. */
-export const RetargetExit = { ok: 0, usage: 1, incomplete: 2 } as const;
+/**
+ * Exit codes: 0 every agent ended well; 1 refused before any agent was written (usage, scope,
+ * session); 2 some agent did not end well, or the run stopped part way. Only 0 is a success,
+ * and only 1 guarantees nothing was written by this run.
+ */
+export const RetargetExit = { ok: 0, refused: 1, incomplete: 2 } as const;
 
 interface ParsedCli {
   mode: RetargetMode;
@@ -45,16 +46,6 @@ interface ParsedCli {
 }
 
 const MODES: ReadonlySet<string> = new Set(['plan', 'apply', 'verify', 'rollback']);
-
-function isAllowedBaseUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-    return url.protocol === 'https:' || (url.protocol === 'http:' && local);
-  } catch {
-    return false;
-  }
-}
 
 export function parseRetargetArgs(
   argv: string[],
@@ -74,40 +65,43 @@ export function parseRetargetArgs(
         agent: { type: 'string' },
       },
     });
-  } catch (error) {
-    return { ok: false, error: (error as Error).message };
+  } catch {
+    return { ok: false, error: 'unknown or malformed option' };
   }
   const { values, positionals } = parsed;
   const mode = positionals[0];
-  if (positionals.length !== 1 || !MODES.has(mode))
+  if (positionals.length !== 1 || !MODES.has(mode)) {
     return { ok: false, error: 'missing or unknown mode' };
+  }
   if (!values.list || !values.trail || !values['base-url']) {
     return { ok: false, error: '--list, --trail and --base-url are required' };
   }
-  if (!isAllowedBaseUrl(values['base-url'])) {
-    return { ok: false, error: '--base-url must be https (http only for localhost)' };
+  const baseUrl = normalizeOrigin(values['base-url']);
+  if (baseUrl == null) {
+    return { ok: false, error: '--base-url must be an https origin (http only for localhost)' };
   }
   const maxFailures = Number(values['max-failures'] ?? '0');
   if (!Number.isInteger(maxFailures) || maxFailures < 0) {
     return { ok: false, error: '--max-failures must be a non-negative integer' };
   }
   if (mode === 'rollback' && !values.agent) return { ok: false, error: 'rollback needs --agent' };
+  const only = values.only
+    ? new Set(
+        values.only
+          .split(',')
+          .map((id) => id.trim())
+          .filter(Boolean),
+      )
+    : undefined;
   return {
     ok: true,
     value: {
       mode: mode as RetargetMode,
       list: values.list,
       trail: values.trail,
-      baseUrl: values['base-url'].replace(/\/+$/, ''),
+      baseUrl,
       confirm: values.confirm,
-      only: values.only
-        ? new Set(
-            values.only
-              .split(',')
-              .map((id) => id.trim())
-              .filter(Boolean),
-          )
-        : undefined,
+      only,
       maxFailures,
       agent: values.agent,
     },
@@ -118,94 +112,122 @@ function printSummary(summary: RetargetSummary, out: (line: string) => void): vo
   const counts = Object.entries(summary.counts)
     .map(([outcome, count]) => `${outcome}=${count}`)
     .join(' ');
-  out(`summary: ${counts || 'nothing to do'}${summary.halted ? ' (halted)' : ''}`);
+  out(`summary: ${counts || 'nothing done'}${summary.halted ? ' (halted)' : ''}`);
 }
 
-function latestMigration(records: TrailRecord[], id: string): TrailRecord | undefined {
-  const migrations = records.filter(
-    (record) => record.id === id && record.mode === 'apply' && record.outcome === 'migrated',
-  );
-  return migrations[migrations.length - 1];
+/** Scope checks that need no network: a refusal here guarantees nothing was written. */
+function scopeError(cli: ParsedCli, list: RetargetList): string | null {
+  if (cli.baseUrl !== list.origin) {
+    return '--base-url is not the origin this list was approved for';
+  }
+  const writes = cli.mode === 'apply' || cli.mode === 'rollback';
+  if (writes && cli.confirm !== list.stack) {
+    return `${cli.mode} needs --confirm ${list.stack}`;
+  }
+  const listed = new Set(list.agents.map((entry) => entry.id));
+  if (cli.only && [...cli.only].some((id) => !listed.has(id))) {
+    return '--only names ids outside the list';
+  }
+  if (cli.agent && !listed.has(cli.agent)) return '--agent is not in the list';
+  return null;
+}
+
+/** The agent's latest apply record, whatever its outcome; the engine decides if it qualifies. */
+function latestApplyRecord(records: TrailRecord[], id: string): TrailRecord | undefined {
+  const applied = records.filter((record) => record.id === id && record.mode === 'apply');
+  return applied[applied.length - 1];
+}
+
+async function runMode(
+  cli: ParsedCli,
+  list: RetargetList,
+  session: RetargetSession,
+  trail: TrailRecord[],
+  options: { sink: TrailSink; digestKey: Buffer },
+  out: (line: string) => void,
+): Promise<RetargetSummary | null> {
+  if (cli.mode === 'plan') {
+    return (await planRetarget(list, createRetargetReader(session.request), options)).summary;
+  }
+  if (cli.mode === 'verify') {
+    return verifyRetarget(list, trail, createRetargetReader(session.request), options);
+  }
+  const gateway = createRetargetGateway(session.request);
+  if (cli.mode === 'apply') {
+    return applyRetarget(list, gateway, {
+      ...options,
+      trail,
+      maxFailures: cli.maxFailures,
+      only: cli.only,
+    });
+  }
+  const record = latestApplyRecord(trail, cli.agent as string);
+  if (!record) {
+    out('error: no apply record for --agent in the trail');
+    return null;
+  }
+  const result = await rollbackRetarget(list, record, gateway, options);
+  return {
+    counts: { [result.outcome]: 1 },
+    ok: result.outcome === 'rolled_back',
+    halted: false,
+  };
 }
 
 /**
- * Runs one mode end to end. Writes need `--confirm <stack>` to match the list, so a list
- * meant for one stack cannot be applied against another by a mistyped URL alone.
+ * Runs one mode end to end. The list binds the run to one stack origin and tenant: a
+ * different `--base-url`, a session authenticated in another tenant, or (for writes) a
+ * `--confirm` other than the list's stack is refused before anything is read or written.
  */
 export async function runRetargetCli(argv: string[], deps: RetargetCliDeps): Promise<number> {
   const parsed = parseRetargetArgs(argv);
   if (!parsed.ok) {
     deps.out(`error: ${parsed.error}`);
     deps.out(RETARGET_USAGE);
-    return RetargetExit.usage;
+    return RetargetExit.refused;
   }
   const cli = parsed.value;
   const list = (deps.loadList ?? loadRetargetList)(cli.list);
+  const refusal = scopeError(cli, list);
+  if (refusal) {
+    deps.out(`error: ${refusal}`);
+    return RetargetExit.refused;
+  }
+
+  const trail = (deps.loadTrail ?? readTrail)(cli.trail);
+  const digestKey = (deps.openKey ?? openDigestKey)(cli.trail);
   const writes = cli.mode === 'apply' || cli.mode === 'rollback';
-  if (writes && cli.confirm !== list.stack) {
-    deps.out(`error: ${cli.mode} needs --confirm ${list.stack}`);
-    return RetargetExit.usage;
-  }
-  if (cli.only) {
-    const listed = new Set(list.agents.map((entry) => entry.id));
-    const unknown = [...cli.only].filter((id) => !listed.has(id));
-    if (unknown.length > 0) {
-      deps.out(`error: --only names ids outside the list: ${unknown.join(',')}`);
-      return RetargetExit.usage;
-    }
-  }
-  if (cli.agent && !list.agents.some((entry) => entry.id === cli.agent)) {
-    deps.out('error: --agent is not in the list');
-    return RetargetExit.usage;
-  }
-
-  const priorTrail =
-    cli.mode === 'verify' || cli.mode === 'rollback'
-      ? (deps.loadTrail ?? readTrail)(cli.trail)
-      : [];
-  const sink = (deps.openSink ?? openTrail)(cli.trail);
-  const echo: TrailSink = async (record) => {
-    await sink(record);
-    const notes = [...record.reasons, ...record.warnings.map((w) => `warn:${w}`)].join(',');
-    deps.out(`${record.id} ${record.outcome}${notes ? ` ${notes}` : ''}`);
-  };
-  const options = { sink: echo, maxFailures: cli.maxFailures, only: cli.only };
-
   const session = await deps.openSession(cli.baseUrl, { readOnly: !writes });
   try {
-    let summary: RetargetSummary;
-    if (cli.mode === 'plan') {
-      summary = (await planRetarget(list, createRetargetReader(session.request), options)).summary;
-    } else if (cli.mode === 'verify') {
-      summary = await verifyRetarget(
-        list.stack,
-        priorTrail,
-        createRetargetReader(session.request),
-        options,
-      );
-    } else if (cli.mode === 'apply') {
-      summary = await applyRetarget(list, createRetargetGateway(session.request), options);
-    } else {
-      const record = latestMigration(priorTrail, cli.agent as string);
-      if (!record) {
-        deps.out('error: no migrated record for --agent in the trail');
-        return RetargetExit.incomplete;
-      }
-      const result = await rollbackRetarget(
-        list.stack,
-        record,
-        createRetargetGateway(session.request),
-        options,
-      );
-      summary = {
-        counts: { [result.outcome]: 1 },
-        ok: result.outcome === 'rolled_back',
-        halted: false,
-      };
+    if (session.identity.tenantId !== list.tenantId) {
+      deps.out('error: the session is not in the tenant this list was approved for');
+      return RetargetExit.refused;
     }
+    const sink = (deps.openSink ?? openTrail)(cli.trail);
+    const echo: TrailSink = async (record) => {
+      await sink(record);
+      const notes = [...record.reasons, ...record.warnings.map((w) => `warn:${w}`)].join(',');
+      deps.out(`${record.id} ${record.outcome}${notes ? ` ${notes}` : ''}`);
+    };
+    let summary: RetargetSummary | null;
+    try {
+      summary = await runMode(cli, list, session, trail, { sink: echo, digestKey }, deps.out);
+    } catch (error) {
+      /** A write mode may have written before failing: never report that as "refused". */
+      deps.out(`error: ${describeRetargetFailure(error)}`);
+      return writes ? RetargetExit.incomplete : RetargetExit.refused;
+    }
+    if (summary == null) return RetargetExit.incomplete;
     printSummary(summary, deps.out);
     return summary.ok ? RetargetExit.ok : RetargetExit.incomplete;
   } finally {
     await session.close();
   }
+}
+
+/** What the entry point may print for a failure: only messages this module wrote. */
+export function describeRetargetFailure(error: unknown): string {
+  return error instanceof RetargetSafeError
+    ? error.message
+    : 'unexpected failure; details withheld because they may include session data';
 }
