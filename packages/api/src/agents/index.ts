@@ -38,6 +38,7 @@ export * from './memory';
 export * from './management';
 export * from './failures';
 export * from './reads';
+export * from './retarget';
 export * from './updates';
 export * from './mcpIdentity';
 export * from './orphans';
