@@ -104,7 +104,15 @@ function staleQuotes(fx, now) {
   return vencidas;
 }
 
-const pct = (x) => `${(x * 100).toFixed(2)}%`;
+/**
+ * Margem em %, arredondada a MARGEM_CASAS casas decimais. Sem o arredondamento,
+ * 5,5275 / 5,5 - 1 dá 0,49999999999998934% em ponto flutuante e a margem
+ * decimal de 0,5% exatos ficava "abaixo do piso de 0,5%". Seis casas de % são
+ * 1e-8 da razão: muito abaixo do passo da cotação (1e-4) e do divisor.
+ */
+const MARGEM_CASAS = 6;
+const margemPct = (cotacao, divisor) =>
+  Number(((cotacao / divisor - 1) * 100).toFixed(MARGEM_CASAS));
 
 /**
  * Margem da tabela de cada moeda com `image_divisor`: `vermelhos` quando a
@@ -118,20 +126,25 @@ function marginAlerts(fx) {
     if (!('image_divisor' in linha)) continue;
     const { per_usd: cotacao, image_divisor: divisor } = linha;
     const piso = 'margin_floor_pct' in linha ? linha.margin_floor_pct : MARGEM_PISO_PADRAO_PCT;
-    if (!(cotacao > 0) || !(divisor > 0) || !(piso >= 0)) {
+    if (!(cotacao > 0) || !(divisor > 0)) {
+      vermelhos.push(`${moeda}: per_usd/image_divisor ilegível — o sensor não sabe a margem`);
+      continue;
+    }
+    // Piso 0 calaria o amarelo e fecharia a issue; Infinity o deixaria eterno.
+    if (!(Number.isFinite(piso) && piso > 0)) {
       vermelhos.push(
-        `${moeda}: per_usd/image_divisor/margin_floor_pct ilegível — o sensor não sabe a margem`,
+        `${moeda}: margin_floor_pct deve ser número finito e > 0 (lido: ${piso}) — o sensor não sabe o piso`,
       );
       continue;
     }
-    const margem = cotacao / divisor - 1;
+    const margem = margemPct(cotacao, divisor);
     if (cotacao <= divisor) {
       vermelhos.push(
-        `${moeda}: cotação ${cotacao} <= divisor da imagem ${divisor} — a tabela ${moeda} vende abaixo do custo (margem ${pct(margem)})`,
+        `${moeda}: cotação ${cotacao} <= divisor da imagem ${divisor} — a tabela ${moeda} vende abaixo do custo (margem ${margem.toFixed(2)}%)`,
       );
-    } else if (margem * 100 < piso) {
+    } else if (margem < piso) {
       amarelos.push(
-        `${moeda}: margem da tabela ${moeda} de ${pct(margem)} (cotação ${cotacao}, divisor ${divisor}), abaixo do piso de ${piso}%`,
+        `${moeda}: margem da tabela ${moeda} de ${margem.toFixed(2)}% (cotação ${cotacao}, divisor ${divisor}), abaixo do piso de ${piso}%`,
       );
     }
   }

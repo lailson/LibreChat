@@ -313,3 +313,46 @@ test('exitCode: margem negativa derruba o job, margem baixa não', () => {
   assert.equal(exitCode({ vencidas: [], ...marginAlerts(cambio(5.5593)) }), 0);
   assert.equal(exitCode({ vencidas: ['BRL: x'], vermelhos: [], amarelos: [] }), 1);
 });
+
+// --- Piso pelo parser real (revisão da #387) ---------------------------------
+// Piso 0 calava o amarelo e FECHAVA a issue fx-margin-low; Infinity (ou 1e999)
+// passava como número. O piso tem de ser finito e > 0, senão é vermelho.
+const comPiso = (piso, cotacao = 5.5593) => {
+  const real = fs
+    .readFileSync(TABELA, 'utf8')
+    .replace(/^( {6}per_usd:\s*)[0-9.]+/m, `$1${cotacao}`)
+    .replace(/^( {6}margin_floor_pct:\s*)\S+/m, `$1${piso}`);
+  return marginAlerts(readFx(real));
+};
+
+for (const piso of ['0', '0.0', '-0.5', 'Infinity', '1e999', '.inf', 'NaN', 'abc']) {
+  test(`piso ${piso} no yaml é vermelho, não silêncio nem amarelo eterno`, () => {
+    const { vermelhos, amarelos } = comPiso(piso, 5.52);
+    assert.deepEqual(amarelos, []);
+    assert.equal(vermelhos.length, 1);
+    assert.match(vermelhos[0], /^BRL: margin_floor_pct deve ser número finito e > 0 \(lido: /);
+  });
+}
+
+test('piso válido no yaml continua valendo (controle)', () => {
+  assert.equal(comPiso('0.5', 5.52).amarelos.length, 1);
+  assert.deepEqual(comPiso('0.5', 5.5593), { vermelhos: [], amarelos: [] });
+});
+
+// Fronteira decimal: 5,5275 / 5,5 - 1 é 0,5% exatos no decimal, mas o ponto
+// flutuante dá 0,49999999999998934% e o amarelo disparava falso. Margem IGUAL
+// ao piso não é "abaixo do piso".
+test('margem exatamente no piso (5,5275 contra 5,5 = 0,5%) não é amarelo', () => {
+  assert.ok((5.5275 / 5.5 - 1) * 100 < 0.5); // a armadilha existe
+  assert.deepEqual(comPiso('0.5', 5.5275), { vermelhos: [], amarelos: [] });
+  assert.deepEqual(marginAlerts(cambio(5.5275)), { vermelhos: [], amarelos: [] });
+  assert.deepEqual(marginAlerts(cambio(5.025, { image_divisor: 5 })), {
+    vermelhos: [],
+    amarelos: [],
+  });
+});
+
+test('um décimo de milésimo abaixo da fronteira é amarelo', () => {
+  assert.equal(comPiso('0.5', 5.5274).amarelos.length, 1); // 0,4982%
+  assert.equal(comPiso('0.5', 5.5276).amarelos.length, 0); // 0,5018%
+});
