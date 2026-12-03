@@ -7,7 +7,9 @@ const sequences = require('./sequences.cjs');
 module.exports = {
   ...require('../../jest.config'),
   rootDir: '../..',
-  testMatch: sequences.flatMap(({ warm, target }) => [`<rootDir>/${warm}`, `<rootDir>/${target}`]),
+  testMatch: sequences
+    .flatMap(({ warm, targets }) => [warm, ...targets])
+    .map((suite) => `<rootDir>/${suite}`),
   testSequencer: '<rootDir>/test/order/sequencer.cjs',
   maxWorkers: 1,
 };

@@ -6,7 +6,7 @@ const jestDir = path.dirname(require.resolve('jest/package.json'));
 const Sequencer = require(require.resolve('@jest/test-sequencer', { paths: [jestDir] })).default;
 
 const apiRoot = path.resolve(__dirname, '../..');
-const order = sequences.flatMap(({ warm, target }) => [warm, target]);
+const order = sequences.flatMap(({ warm, targets }) => [warm, ...targets]);
 
 /** Runs the suites in the order `sequences.cjs` lists, and fails if one is missing. */
 class OrderSequencer extends Sequencer {

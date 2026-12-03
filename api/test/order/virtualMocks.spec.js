@@ -70,26 +70,75 @@ function virtualMockNames(source) {
   return names;
 }
 
+/*
+ * Jest applies `moduleNameMapper` before resolving a name, and the same mapped
+ * name can decide the mock's ID: `~/config/paths` is a real file through the
+ * `~/(.*)` entry. `require.resolve` with `options.paths` skips the mapper (it
+ * resolves from the directory only), so the mapper is applied here, in Jest's
+ * order (first match wins), before resolving the result.
+ */
+const moduleNameMapper = Object.entries(require('../../jest.config').moduleNameMapper ?? {});
+
+/** @returns {string} the name Jest would resolve: the first mapper match applied, or the name itself. */
+function mapModuleName(name) {
+  for (const [pattern, target] of moduleNameMapper) {
+    const regex = new RegExp(pattern);
+    if (regex.test(name)) {
+      return name.replace(regex, target.replaceAll('<rootDir>', apiRoot));
+    }
+  }
+  return name;
+}
+
 function resolvesFrom(name, file) {
   try {
-    require.resolve(name, { paths: [path.dirname(file)] });
+    require.resolve(mapModuleName(name), { paths: [path.dirname(file)] });
     return true;
   } catch {
     return false;
   }
 }
 
+/** `file:line name` for each virtual mock in `source` of a module that resolves from `file`. */
+function offendersIn(source, file) {
+  return virtualMockNames(source)
+    .filter(({ name }) => resolvesFrom(name, file))
+    .map(({ name, line }) => `${path.relative(apiRoot, file)}:${line} ${name}`);
+}
+
 describe('virtual jest mocks', () => {
+  /* A spec under app/ so relative and `~/` names resolve as they would there. */
+  const sampleFile = path.join(apiRoot, 'app/clients/tools/structured/sample.spec.js');
+  const virtualMock = (name) => `jest.mock('${name}', () => ({}), { virtual: true });`;
+
   it('finds the jest.mock calls it checks', () => {
     const sample = "jest.mock('x', () => ({}), { virtual: true }); jest.doMock('y', f);";
     expect(virtualMockNames(sample).map(({ name }) => name)).toEqual(['x']);
   });
 
+  it('flags a virtual mock of a module that resolves', () => {
+    const flagged = [
+      'axios', // installed package
+      '~/config/paths', // through moduleNameMapper `~/(.*)`
+      './StableDiffusion', // relative to the spec
+    ];
+    for (const name of flagged) {
+      expect(offendersIn(virtualMock(name), sampleFile)).toEqual([
+        `app/clients/tools/structured/sample.spec.js:1 ${name}`,
+      ]);
+    }
+  });
+
+  it('accepts a virtual mock of a module that does not resolve', () => {
+    const accepted = ['not-an-installed-package-x9', '~/config/no-such-module-x9', './no-such-x9'];
+    for (const name of accepted) {
+      expect(offendersIn(virtualMock(name), sampleFile)).toEqual([]);
+    }
+  });
+
   it('are used only for modules that do not resolve', () => {
     const offenders = specFiles(apiRoot).flatMap((file) =>
-      virtualMockNames(fs.readFileSync(file, 'utf8'))
-        .filter(({ name }) => resolvesFrom(name, file))
-        .map(({ name, line }) => `${path.relative(apiRoot, file)}:${line} ${name}`),
+      offendersIn(fs.readFileSync(file, 'utf8'), file),
     );
     expect(offenders).toEqual([]);
   });

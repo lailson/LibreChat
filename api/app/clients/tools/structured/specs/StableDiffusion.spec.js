@@ -1,6 +1,8 @@
 const axios = require('axios');
 
 const mockApplySSRFSafeAgentIfDirect = jest.fn();
+/* Counts loads of the mocked ~/config/paths; a plain counter, so clearMocks leaves it alone. */
+let mockPathsLoads = 0;
 
 jest.mock('axios', () => ({ post: jest.fn() }));
 jest.mock('sharp', () => jest.fn());
@@ -19,13 +21,25 @@ jest.mock('@librechat/api', () => ({
   applySSRFSafeAgentIfDirect: (...args) => mockApplySSRFSafeAgentIfDirect(...args),
   getBasePath: jest.fn(),
 }));
-jest.mock('~/config/paths', () => ({}), { virtual: true });
+/*
+ * Not `virtual`: `~/config/paths` is a real file through moduleNameMapper. A virtual mock is keyed
+ * by the bare name, so once an earlier suite in the same worker resolved the name from
+ * StableDiffusion.js the mock stopped applying and the real module loaded (see test/order).
+ */
+jest.mock('~/config/paths', () => {
+  mockPathsLoads += 1;
+  return {};
+});
 
 const StableDiffusionAPI = require('../StableDiffusion');
 
 describe('StableDiffusionAPI', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('loads the mocked ~/config/paths whatever ran earlier in the worker', () => {
+    expect(mockPathsLoads).toBe(1);
   });
 
   it('uses a connect-time SSRF guard for a user-provided endpoint', async () => {
