@@ -173,6 +173,100 @@ const problemasDeCambio = (modelos: CustoModelo[], fxs: Record<string, FxLinha>)
   return ruins;
 };
 
+const CAMPOS_FX = [
+  'per_usd',
+  'checked_at',
+  'staleness_days',
+  'image_divisor',
+  'margin_floor_pct',
+] as const;
+/** Linhas injetadas pelo corpus: chaves soltas, citadas, lixo, fluxo, tab. */
+const INJECOES = [
+  "        'image_divisor': 5.5",
+  '        "margin_floor_pct": 2',
+  '        image_divisor: 5.5',
+  '        margin_floor_pct: 2',
+  '      image_divisor: 1',
+  '      per_usd: 9',
+  '     solto: 1',
+  '       x',
+  '        x',
+  "        'x'",
+  "        'x",
+  "        y: 'z'",
+  '        # c',
+  '         # c',
+  '    EUR:',
+  '  fx: {BRL: {per_usd: 5.49}}',
+  '\t# t',
+  '',
+];
+
+/** Mutações de `meta:` e de cada linha do bloco `  fx:` do texto dado. */
+function mutacoesFx(texto: string): string[] {
+  const linhas = texto.split('\n');
+  const meta = linhas.indexOf('meta:');
+  const fx = linhas.indexOf('  fx:');
+  let fim = fx + 1;
+  while (fim < linhas.length && (/^ {4,}/.test(linhas[fim]) || linhas[fim] === '')) fim++;
+  const alvos = [meta, ...Array.from({ length: fim - fx + 1 }, (_, k) => fx + k)];
+  const saida: string[] = [];
+  const com = (muda: (c: string[]) => void) => {
+    const copia = [...linhas];
+    muda(copia);
+    saida.push(copia.join('\n'));
+  };
+  for (const i of alvos) {
+    const corpo = linhas[i].trimStart();
+    for (const recuo of [0, 2, 4, 5, 6, 7, 8, 10]) {
+      com((c) => (c[i] = ' '.repeat(recuo) + corpo));
+    }
+    const chave = corpo.match(/^([A-Za-z_]\w*):/)?.[1];
+    for (const aspa of chave ? ["'", '"'] : []) {
+      com((c) => (c[i] = linhas[i].replace(`${chave}:`, `${aspa}${chave}${aspa}:`)));
+    }
+    com((c) => c.splice(i, 1));
+    com((c) => c.splice(i, 0, linhas[i]));
+    for (const linha of INJECOES) com((c) => c.splice(i + 1, 0, linha));
+  }
+  const bloco = linhas.slice(fx, fim).join('\n');
+  const fluxo = '  fx: {BRL: {per_usd: 5.49, image_divisor: 5.5}}';
+  saida.push(texto.replace('meta:\n', 'unrelated:\n'));
+  saida.push(`${texto}\nunrelated:\n${bloco}\n`);
+  saida.push(`${texto.replace(bloco, fluxo)}\nunrelated:\n${bloco}\n`);
+  return saida;
+}
+
+/**
+ * Campos vigiados que o leitor leu diferente da referência. Campo ilegível
+ * (NaN, data fora da forma) é vermelho no sensor e não diverge; campo que a
+ * referência tem e o leitor não, ou valor trocado, diverge.
+ */
+function divergenciasFx(
+  lido: Record<string, FxLinha>,
+  referencia: Record<string, FxLinha> | undefined,
+): string[] {
+  const ref = referencia ?? {};
+  if (Object.keys(lido).join() !== Object.keys(ref).join()) return ['moedas diferentes'];
+  const normal = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : v);
+  const ilegivel = (v: unknown) =>
+    typeof v === 'number' ? Number.isNaN(v) : !/^\d{4}-\d{2}-\d{2}$/.test(String(v));
+  const achados: string[] = [];
+  for (const [moeda, campos] of Object.entries(lido)) {
+    const linhaRef = ref[moeda] as Record<string, unknown>;
+    for (const campo of CAMPOS_FX) {
+      const temRef = campo in linhaRef && linhaRef[campo] !== null;
+      const valor = (campos as Record<string, unknown>)[campo];
+      if (valor === undefined) {
+        if (temRef) achados.push(`${moeda}.${campo} perdido`);
+      } else if (!ilegivel(valor) && (!temRef || normal(linhaRef[campo]) !== valor)) {
+        achados.push(`${moeda}.${campo}: leitor ${valor}, js-yaml ${normal(linhaRef[campo])}`);
+      }
+    }
+  }
+  return achados;
+}
+
 describe('o preço da frota contra o custo do provedor', () => {
   it('exige os escalares que governam a própria comparação', () => {
     expect(custo.meta.fallback_band_pct).toBeLessThanOrEqual(BANDA_TETO_PCT);
@@ -281,6 +375,9 @@ describe('o preço da frota contra o custo do provedor', () => {
       texto.replace(/\n/g, '\r\n'),
       texto.replace(/^( {6}checked_at: '[^']*')$/m, '$1 # fixing do BCE'),
     ];
+    // Cada variante tem de mudar o texto: um replace que deixou de casar com o
+    // fixture viraria cópia do original e o teste ficaria verde sem testar nada.
+    for (const variante of variantes.slice(1)) expect(variante).not.toBe(texto);
     for (const variante of variantes) {
       const fxYaml = (yaml.load(variante) as typeof custo).meta.fx;
       const campos = ['per_usd', 'checked_at', 'staleness_days', 'image_divisor'] as const;
@@ -297,6 +394,48 @@ describe('o preço da frota contra o custo do provedor', () => {
       );
       expect(readFx(variante)).toEqual(esperado);
     }
+  });
+
+  // Cinco rodadas de bypass na #387 vieram de formas que o leitor aceitava e lia
+  // diferente do YAML. Em vez de mais um caso por rodada, um corpus de mutações do
+  // arquivo real (recuo, chave citada, linha apagada/duplicada, linha injetada) em
+  // meta e meta.fx: para cada uma, ou o leitor RECUSA, ou lê os mesmos campos
+  // vigiados que o js-yaml (campo ilegível conta como recusa: é vermelho). Quando
+  // o js-yaml recusa a variante e o leitor não, a referência é o arquivo de origem:
+  // a mutação não pode ter perdido nem trocado campo.
+  it('corpus de mutações de meta.fx: o leitor recusa ou lê o mesmo que o js-yaml', () => {
+    const real = fs.readFileSync(TABELA, 'utf8');
+    const bases = [real, real.replace(/^( {6}per_usd:) [\d.]+$/m, '$1 5.49')];
+    expect(bases[1]).not.toBe(real);
+    let aceitas = 0;
+    let recusadas = 0;
+    const divergencias: string[] = [];
+    for (const base of bases) {
+      const referencia = (yaml.load(base) as typeof custo).meta.fx;
+      for (const variante of mutacoesFx(base)) {
+        let lido: Record<string, FxLinha>;
+        try {
+          lido = readFx(variante);
+        } catch {
+          recusadas++;
+          continue;
+        }
+        aceitas++;
+        let fxYaml = referencia;
+        try {
+          fxYaml = (yaml.load(variante) as typeof custo).meta.fx;
+        } catch {
+          // js-yaml recusa: compara com a origem.
+        }
+        for (const d of divergenciasFx(lido, fxYaml)) {
+          divergencias.push(`${d}\n${variante.split('\n').slice(0, 45).join('\n')}`);
+        }
+      }
+    }
+    expect(divergencias.slice(0, 3)).toEqual([]);
+    // Controle: o corpus exercita os dois lados, e não só recusas.
+    expect(aceitas).toBeGreaterThan(100);
+    expect(recusadas).toBeGreaterThan(100);
   });
 
   it('o gate de PR ainda pega câmbio ilegível ou datado no futuro', () => {

@@ -456,6 +456,8 @@ const antes = (campo, inserir, texto = REAL) =>
 const valor = (campo, v, texto = REAL) =>
   noBRL(texto, new RegExp(`^( {6}${campo}:)[^\\n]*`, 'm'), `$1 ${v}`);
 const a549 = valor('per_usd', '5.49');
+/** O bloco `  fx:` inteiro, até a próxima chave de `meta`. */
+const FX_BLOCO = /^ {2}fx:\n(?:(?: {4,}[^\n]*)?\n)*/m;
 
 const SEPARADORES = {
   'linha vazia': '\n',
@@ -528,7 +530,8 @@ const QUEBRADOS = {
   'image_divisor duplicado': (t) => antes('image_divisor', '      image_divisor: 9\n', t),
   'moeda duplicada': (t) => t.replace(/^( {2}fx:\n)/m, '$1    BRL:\n      per_usd: 9\n'),
   'moeda em fluxo': (t) => t.replace(/^( {4}BRL:)$/m, '$1 {}'),
-  'dois blocos fx': (t) => `${t}\nx:\n  fx:\n    EUR:\n      per_usd: 1\n`,
+  'dois blocos fx em meta': (t) =>
+    t.replace(/^( {2}fx:\n)/m, '  fx:\n    EUR:\n      per_usd: 1\n$1'),
 };
 
 for (const [nome, quebra] of Object.entries(QUEBRADOS)) {
@@ -668,10 +671,59 @@ const ESTRUTURA_RUIM = {
   'fx vazio': (t) => t.replace(/^( {2}fx:\n)(?:(?: {4,}[^\n]*)?\n)*/m, '$1'),
   'fx só com comentários': (t) =>
     t.replace(/^( {2}fx:\n)(?:(?: {4,}[^\n]*)?\n)*/m, '$1    # nada aqui\n\n'),
+  // Astra r5 (1): chave CITADA a 8 espaços passava como continuação da nota.
+  "'image_divisor' citado a 8 espaços no lugar do divisor": (t) =>
+    noBRL(t, /^ {6}image_divisor:[^\n]*/m, "        'image_divisor': 5.5"),
+  '"margin_floor_pct" citado a 8 espaços no lugar do piso': (t) =>
+    noBRL(t, /^ {6}margin_floor_pct:[^\n]*/m, '        "margin_floor_pct": 2'),
+  'divisor nu a 8 espaços depois da nota fechada': (t) =>
+    noBRL(t, /^ {6}image_divisor:[^\n]*/m, '        image_divisor: 5.5'),
+  'continuação sem aspas depois da nota fechada': (t) =>
+    noBRL(t, /^( {6}image_divisor_note:\n(?: {8}[^\n]*\n)+)/m, '$1        solta\n'),
+  'nota com aspas duplas multilinha': (t) => noBRL(t, /^( {6}note:\n {8})'([^']*)'/m, '$1"$2"'),
+  'nota que não fecha as aspas': (t) => noBRL(t, /^( {6}note:\n {8}'[^\n]*)/m, "$1 'x"),
+  // Astra r5 (2): o "  fx:" era procurado no arquivo todo, sem conferir o pai.
+  'meta.fx em fluxo e unrelated.fx em bloco': (t) => {
+    const bloco = t.match(FX_BLOCO)[0];
+    return `${t.replace(FX_BLOCO, `  fx: {BRL: {per_usd: 5.49, image_divisor: 5.5}}\n`)}unrelated:\n${bloco}`;
+  },
+  'meta.fx em fluxo': (t) => t.replace(FX_BLOCO, '  fx: {BRL: {per_usd: 5.49}}\n'),
+  'meta renomeado (sem meta.fx)': (t) => t.replace(/^meta:$/m, 'unrelated:'),
+  'chave meta citada': (t) => t.replace(/^meta:$/m, "'meta':"),
+  'fx citado em meta': (t) => t.replace(/^ {2}fx:$/m, "  'fx':"),
+  'meta duplicado': (t) => `${t}meta:\n  x: 1\n`,
+  // Campo vigiado reindentado para fora da moeda encerrava o bloco e sumia.
+  'image_divisor na coluna 0': (t) => noBRL(t, /^ {6}(image_divisor:)/m, '$1'),
+  'image_divisor a 2 espaços (chave de meta)': (t) => noBRL(t, /^ {6}(image_divisor:)/m, '  $1'),
+  'source na coluna 0 encerrando meta': (t) => noBRL(t, /^ {6}(source:)/m, '$1'),
+  // Subconjunto deliberado: fx como última chave de meta é YAML válido, mas o
+  // bloco que acaba na coluna 0 é a forma do campo que fugiu; recusado.
+  'meta.fx como última chave de meta': (t) => {
+    const bloco = t.match(FX_BLOCO)[0];
+    return t.replace(FX_BLOCO, '').replace(/^models:/m, `${bloco}models:`);
+  },
+  // Valor vigiado que não fecha numa linha: recusado, não lido como ilegível.
+  'checked_at com aspas abertas': (t) => noBRL(t, /^( {6}checked_at:)[^\n]*/m, "$1 '2026-12-01"),
+  'checked_at com lixo depois das aspas': (t) =>
+    noBRL(t, /^( {6}checked_at:)[^\n]*/m, "$1 '2026-12-01' junk"),
 };
+
+test('fx de outra seção não substitui meta.fx (controle)', () => {
+  const t = `${a549}unrelated:\n  fx:\n    BRL:\n      per_usd: 9.9\n      image_divisor: 1\n`;
+  assert.deepEqual(readFx(t), readFx(a549));
+  assert.equal(marginAlerts(readFx(t)).vermelhos.length, 1);
+});
+
+test('nota aberta na linha do campo e fechada adiante é aceita (controle)', () => {
+  const t = noBRL(REAL, /^( {6}note:)\n {8}'/m, "$1 '");
+  assert.notEqual(t, REAL);
+  assert.deepEqual(readFx(t), readFx(REAL));
+});
 
 for (const [nome, quebra] of Object.entries(ESTRUTURA_RUIM)) {
   test(`${nome}: o leitor recusa (sensor sai com 2, nenhuma issue mexida)`, async () => {
+    assert.notEqual(quebra(REAL), REAL, 'a variante não mudou o yaml');
+    assert.notEqual(quebra(a549), a549, 'a variante não mudou o yaml');
     assert.throws(() => readFx(quebra(a549)), /meta\.fx/);
     const { impl, chamadas } = fakeFetch({});
     await assert.rejects(
@@ -702,8 +754,6 @@ const idade = (v) => staleQuotes(readFx(valor('checked_at', v)), NOVO_DIA);
 for (const v of [
   "'2026-12-01 # not a comment'",
   '"2026-12-01 # not a comment"',
-  "'2026-12-01",
-  "'2026-12-01' junk",
   "'2026-02-30'",
   "'2026-12-01T00:00:00Z'",
   "'01/12/2026'",

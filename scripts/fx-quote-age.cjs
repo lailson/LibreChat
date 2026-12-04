@@ -23,7 +23,7 @@
  *
  * `staleQuotes` é a regra; o spec a importa para provar que cotação velha não
  * reprova o PR mas é pega aqui. Sem dependência (o job não instala nada): o
- * yaml é lido por regex, como no pricing-watch.
+ * bloco meta.fx é lido por uma gramática fechada (ver fxEntries).
  *
  *   node scripts/fx-quote-age.cjs            # só relata (sem GITHUB_TOKEN)
  *   GITHUB_TOKEN=… REPO=owner/repo node scripts/fx-quote-age.cjs
@@ -98,58 +98,146 @@ function textoEscalar(bruto) {
 }
 
 /**
- * Campos que a regra lê: têm de ser escalares de uma linha. Continuação depois
- * deles muda o valor no YAML (`per_usd: 5.5593` + `suffix` é a string
- * '5.5593 suffix') e uma chave deles com recuo errado sumiria numa nota.
+ * Campos que a regra lê: escalares de uma linha, sem continuação. Os demais
+ * (source, as notas) podem continuar em linhas de 8+ espaços, mas SÓ dentro de
+ * uma string entre aspas simples (a forma das notas no arquivo).
  */
 const VIGIADOS = ['per_usd', 'checked_at', 'staleness_days', 'image_divisor', 'margin_floor_pct'];
-const VIGIADO_SOLTO = new RegExp(`^ +(?:${VIGIADOS.join('|')})\\s*:`);
-/** Recuo das continuações das notas no arquivo. */
+/** Recuo mínimo das continuações das notas no arquivo. */
 const RECUO_CONTINUACAO = 8;
 
+const META = /^meta:\s*(?:#.*)?$/;
 const FX = /^ {2}fx:\s*(?:#.*)?$/;
 const MOEDA = /^ {4}([A-Za-z_]\w*):\s*(?:#.*)?$/;
 const CAMPO = /^ {6}([A-Za-z_]\w*):(?:\s+(.*))?$/;
+/** Uma chave de mapeamento com o recuo dado, nua ou entre aspas: o nome dela. */
+const chaveEm = (linha, recuo) => {
+  const m = linha
+    .slice(recuo)
+    .match(/^(?:'((?:[^']|'')*)'|"((?:[^"\\]|\\.)*)"|([^\s'"#][^:#]*?))\s*:(?:\s|$)/);
+  return linha.match(/^ */)[0].length === recuo && m ? (m[1] ?? m[2] ?? m[3]) : undefined;
+};
+const conteudo = (l) => !/^[ \t]*(?:#.*)?$/.test(l);
+
+/**
+ * Fecha uma string entre aspas simples aberta: `{ fechou, resto }` a partir do
+ * texto de dentro dela. `''` é aspa escapada; o resto vem depois da que fecha.
+ */
+function aspasSimples(texto) {
+  const m = texto.match(/^(?:[^']|'')*'(.*)$/);
+  return m ? { fechou: true, resto: m[1] } : { fechou: false };
+}
+
+/**
+ * A linha `  fx:` que é filha de `meta:`, com o fim do bloco de `meta`. Recusa
+ * meta ausente, duplicado, citado ou em fluxo, e meta.fx ausente, duplicado,
+ * citado ou em fluxo: `fx:` de outra seção nunca substitui o de meta (Astra r5).
+ */
+function blocoFx(linhas) {
+  const metas = linhas.flatMap((l, i) => (chaveEm(l, 0) === 'meta' ? [i] : []));
+  if (metas.length !== 1 || !META.test(linhas[metas[0]])) {
+    throw new Error(`meta.fx: esperado 1 bloco "meta:" na coluna 0, achados ${metas.length}`);
+  }
+  let fim = linhas.length;
+  for (let i = metas[0] + 1; i < linhas.length; i++) {
+    if (conteudo(linhas[i]) && !/^[ \t]/.test(linhas[i])) {
+      fim = i;
+      break;
+    }
+  }
+  const fxs = [];
+  for (let i = metas[0] + 1; i < fim; i++) if (chaveEm(linhas[i], 2) === 'fx') fxs.push(i);
+  if (fxs.length !== 1 || !FX.test(linhas[fxs[0]])) {
+    throw new Error(`meta.fx: esperado 1 bloco "  fx:" dentro de meta, achados ${fxs.length}`);
+  }
+  return { meta: metas[0], inicio: fxs[0] + 1, fim };
+}
+
+/**
+ * Chave vigiada em `meta` FORA do bloco fx, em qualquer recuo e citada ou não:
+ * o campo saiu da moeda (recuo de 0 ou 2 encerra o bloco) e sumiria sem
+ * alarme. Só `meta.staleness_days` existe de verdade nesse nível.
+ */
+function vigiadoFora(linhas, { meta, inicio, fim }, fimFx) {
+  for (let i = meta + 1; i < fim; i++) {
+    if (i >= inicio && i < fimFx) continue;
+    const recuo = linhas[i].match(/^ */)[0].length;
+    const chave = chaveEm(linhas[i], recuo);
+    if (VIGIADOS.includes(chave) && !(recuo === 2 && chave === 'staleness_days')) {
+      throw new Error(
+        `meta.fx, linha ${i + 1}: campo vigiado fora de meta.fx: ${JSON.stringify(linhas[i])}`,
+      );
+    }
+  }
+}
 
 /**
  * As chaves de `meta.fx`, linha a linha: `{ moeda: { campo: valorBruto } }`.
  *
- * Linha vazia e comentário (em qualquer coluna) são separadores de YAML e não
- * encerram nada: o recorte por regex de antes parava na primeira linha vazia e
- * perdia image_divisor e margin_floor_pct em silêncio (Astra, #387). O bloco
- * acaba na primeira linha de conteúdo com 2 espaços ou menos. Linha com 8 ou
- * mais espaços é continuação do valor anterior (as notas multilinha), MAS só
- * de campo que a regra não lê, e nunca uma chave vigiada com recuo errado.
- * Bloco vazio e moeda sem per_usd também são recusados: o spec exige per_usd
- * em toda moeda, e {} fecharia as issues como se tudo estivesse em dia.
+ * O job não instala nada, então não há js-yaml aqui. Em vez de procurar formas
+ * ruins (cinco rodadas de bypass na #387), o leitor aceita uma GRAMÁTICA FECHADA,
+ * a que o arquivo usa, e recusa toda linha fora dela:
  *
- * O job não instala nada, então não há js-yaml aqui; o leitor aceita só a forma
- * que o arquivo usa e RECUSA o resto (tab, indentação torta, chave entre aspas,
- * duplicada, fluxo, dois blocos fx). Forma desconhecida derruba o sensor; não
- * vira "campo ausente", que calaria o alarme. O tx.provider-cost.spec confere
- * este leitor contra o js-yaml no arquivo real.
+ * - `meta:` única na coluna 0 e `  fx:` única entre as filhas dela, ambas nuas
+ *   e em bloco;
+ * - linha vazia e comentário (fora de string aberta) separam e não encerram
+ *   nada; tab na indentação é recusado;
+ * - 4 espaços: `XXX:` (moeda, sem duplicada); 6 espaços: `chave: valor` com
+ *   chave nua e sem duplicada; o bloco acaba na primeira linha de conteúdo com
+ *   EXATAMENTE 2 espaços (a chave seguinte de meta); coluna 0 ou fim do arquivo
+ *   antes disso é recusado, e campo vigiado em meta fora do bloco também;
+ * - valor de uma linha tem de ser escalar completo (aspas fechadas, nada
+ *   depois além de comentário);
+ * - 8+ espaços só existem DENTRO de uma string entre aspas simples aberta no
+ *   valor vazio de um campo não vigiado ou na própria linha dele. Dentro dela
+ *   tudo é texto, como no YAML; fora dela, nada é continuação. Uma chave a 8
+ *   espaços, citada ou não, depois da aspa que fecha a nota é lixo e é recusada.
+ *
+ * Bloco sem moeda e moeda sem per_usd também são recusados. O
+ * tx.provider-cost.spec confere este leitor contra o js-yaml no arquivo real e
+ * num corpus de mutações: ou o leitor recusa, ou lê o mesmo que o js-yaml.
  */
 function fxEntries(yaml) {
   const linhas = yaml.split(/\r?\n/);
-  const inicios = linhas.flatMap((l, i) => (FX.test(l) ? [i] : []));
-  if (inicios.length !== 1) {
-    throw new Error(`meta.fx: esperado 1 bloco "  fx:", achados ${inicios.length}`);
-  }
+  const bloco = blocoFx(linhas);
+  const { inicio, fim } = bloco;
+  let fimFx = fim;
   const fx = {};
   let moeda;
   let campo;
-  for (let i = inicios[0] + 1; i < linhas.length; i++) {
+  /** 'nao' fora de string; 'aguarda' no valor vazio de nota; 'aberta' dentro dela. */
+  let nota = 'nao';
+  for (let i = inicio; i < fim; i++) {
     const linha = linhas[i];
     const recusa = (motivo) => {
       throw new Error(`meta.fx, linha ${i + 1}: ${motivo}: ${JSON.stringify(linha)}`);
     };
-    if (/^[ \t]*(?:#.*)?$/.test(linha)) {
-      if (/^ *\t/.test(linha)) recusa('tab na indentação');
-      continue;
-    }
     if (/^ *\t/.test(linha)) recusa('tab na indentação');
     const recuo = linha.match(/^ */)[0].length;
-    if (recuo <= 2) break;
+    if (nota === 'aberta') {
+      if (!/\S/.test(linha)) continue;
+      if (recuo < RECUO_CONTINUACAO) recusa(`string de ${campo} sem fechar`);
+      const { fechou, resto } = aspasSimples(linha.slice(recuo));
+      if (fechou) {
+        if (!/^\s*(?:#.*)?$/.test(resto)) recusa(`lixo depois da string de ${campo}`);
+        nota = 'nao';
+      }
+      continue;
+    }
+    if (!conteudo(linha)) continue;
+    if (recuo <= 2) {
+      if (recuo !== 2) recusa('meta.fx tem de acabar numa chave irmã a 2 espaços');
+      fimFx = i;
+      break;
+    }
+    if (recuo >= RECUO_CONTINUACAO && nota === 'aguarda') {
+      if (linha[recuo] !== "'") recusa(`continuação de ${campo} fora de aspas simples`);
+      const { fechou, resto } = aspasSimples(linha.slice(recuo + 1));
+      if (fechou && !/^\s*(?:#.*)?$/.test(resto)) recusa(`lixo depois da string de ${campo}`);
+      nota = fechou ? 'nao' : 'aberta';
+      continue;
+    }
+    nota = 'nao';
     if (recuo === 4) {
       const m = linha.match(MOEDA) || recusa('moeda fora da forma "    XXX:"');
       if (m[1] in fx) recusa('moeda duplicada');
@@ -159,16 +247,33 @@ function fxEntries(yaml) {
       if (!moeda) recusa('campo sem moeda');
       const m = linha.match(CAMPO) || recusa('campo fora da forma "      chave: valor"');
       if (m[1] in moeda) recusa('campo duplicado');
-      moeda[m[1]] = m[2] ?? '';
       campo = m[1];
-    } else if (recuo < RECUO_CONTINUACAO || !campo) {
-      recusa('indentação inesperada');
-    } else if (VIGIADO_SOLTO.test(linha)) {
-      recusa('campo vigiado com recuo errado');
-    } else if (VIGIADOS.includes(campo)) {
-      recusa(`continuação de ${campo}, que tem de caber numa linha`);
+      const bruto = m[2] ?? '';
+      moeda[campo] = bruto;
+      const vazio = /^(?:#.*)?$/.test(bruto.trim());
+      if (vazio) {
+        nota = VIGIADOS.includes(campo) ? 'nao' : 'aguarda';
+      } else if (!escalar(bruto)) {
+        // Só a aspa simples aberta continua; o resto que não fecha é recusado.
+        const aberta = !VIGIADOS.includes(campo) && /^'/.test(bruto.trim());
+        if (!aberta || aspasSimples(bruto.trim().slice(1)).fechou) {
+          recusa(`valor de ${campo} não fecha numa linha`);
+        }
+        nota = 'aberta';
+      }
+    } else {
+      recusa(
+        recuo >= RECUO_CONTINUACAO
+          ? `continuação fora de string entre aspas simples (campo ${campo ?? 'nenhum'})`
+          : 'indentação inesperada',
+      );
     }
   }
+  if (nota === 'aberta') throw new Error(`meta.fx: string de ${campo} sem fechar`);
+  // Bloco que vai até a coluna 0 (ou o fim do arquivo): um campo da moeda na
+  // coluna 0 encerraria meta e sumiria. O arquivo tem chaves de meta depois de fx.
+  if (fimFx === fim) throw new Error('meta.fx: o bloco tem de acabar numa chave irmã a 2 espaços');
+  vigiadoFora(linhas, bloco, fimFx);
   if (Object.keys(fx).length === 0) throw new Error('meta.fx: bloco sem nenhuma moeda');
   for (const [nome, campos] of Object.entries(fx)) {
     if (!('per_usd' in campos)) throw new Error(`meta.fx.${nome}: moeda sem per_usd`);
