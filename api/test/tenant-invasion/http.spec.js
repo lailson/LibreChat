@@ -54,6 +54,7 @@ const OWN_EVIDENCE = {
   'agent ACL': (b) => b.userId,
   'MCP server': (b) => b.resourceIds.MCPServer,
   role: (b) => b.role,
+  'weekly usage': (b) => b.userId,
 };
 
 /** Denied, or a reviewed no-op status; never B's data. */
@@ -143,6 +144,7 @@ describe('same-database HTTP tenant invasion', () => {
     ['role', (b) => `/api/admin/roles/${b.role}`],
     ['balance adjustment', (b) => `/api/admin/balance-adjustments/${b.operationId}`],
     ['weekly reset', (b) => `/api/admin/weekly-resets/${b.userId}/${b.resetId}`],
+    ['weekly usage', (b) => `/api/admin/weekly-usage/${b.userId}`],
   ])('reading B %s by guessed ID', (name, url) => {
     it('is served to B itself (positive control)', async () => {
       const { b, call } = harness;

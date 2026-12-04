@@ -35,6 +35,18 @@ Every successful answer ensures one hash-chained `balance.weekly_reset` audit en
 
 The F5 spend collector must ignore `weekly-reset` (zero-valued audit entries).
 
+## Administrative read of one user's usage
+
+`GET /api/admin/weekly-usage/:userId` (`ACCESS_ADMIN` + `READ_BALANCES`; `packages/api/src/admin/weeklyUsage.ts`) is the operations panel's read of one user's bars. It is read-only: it never creates a balance, never syncs the `weeklyLimit` snapshot and never rebuilds bars from transactions, so an administrative reset shows as the zeroed bar it produced. `GET /api/balance` stays the user's own percent-only projection and is not widened. A user of another tenant answers `404 USER_NOT_FOUND`, like a missing one.
+
+The policy is resolved for the target user (role, id, tenant), and the answer is a closed union on `state`:
+
+- `balance_disabled` and `weekly_disabled`: nothing else is returned;
+- `no_balance`: the user has no balance record yet; `window` and `limits` only;
+- `ok`: `window`, `limits`, `bars.{general,premium}` and `extra`.
+
+`window` carries the resolved `timezone`, `weekday`, `hour`, `windowStart`, `resetsAt`, the stored `recordedWindowStart` and `rolledOver` (the stored window is older, so its usage and holds count zero). Each bar reports `used` (settled), `reserved` (live holds of the current window, refreshed with `includeReservedCredits`), `limit`, `taken = used + reserved`, `pctUsed` and `pctTaken` (floored and **not** clamped, so above 100 means excess), `excess = max(0, taken − limit)` and `unavailable` (limit ≤ 0, percentages `null`). `limits.source` says whether `limit` is the user's snapshot or the policy base; `limits.current` is what the user's groups resolve to now (largest override per bar), `null` with `currentError: 'GROUPS_UNAVAILABLE'` when the group lookup fails — never zero — and `snapshotStale` says whether the next request will change the snapshot. `extra.available = max(0, tokenCredits − reservedCredits)` and applies to the general bar only, as in `balanceAdmission`. Read failures answer `500 READ_FAILED` without error text.
+
 ## Settlement
 
 Settlement uses ordinary Mongo updates, preserving DocumentDB compatibility. Pipeline updates are intentionally excluded. A weekly-only debit increments usage under a window filter; extra-credit splitting and reservation reduction add guards only for the fields read by that operation, and use array filters for the specific reservation. Unrelated document changes do not invalidate the charge. A multi-model batch calculates its bar and hold deltas in order and commits them in one guarded update, so a conflict cannot leave a successful prefix without its ledger. An exhausted conflict budget raises `WEEKLY_SETTLEMENT_CONFLICT` with no partial debit for that operation.
