@@ -207,6 +207,53 @@ describe('reading', () => {
     expect(res.body.bars.general).toMatchObject({ used: 0, pctUsed: 0 });
   });
 
+  /**
+   * The stored counters are stale on purpose (999): the read must recompute live holds from
+   * the reservations, drop the expired one, and still write nothing.
+   */
+  it('projects live holds from the reservations, drops expired ones, and writes nothing', async () => {
+    const target = await createUser();
+    const windowStart = currentWindow();
+    await Balance.create({
+      user: target._id,
+      tokenCredits: 1000,
+      reservedCredits: 999,
+      weeklyLimit: { general: 100, premium: 50 },
+      weekly: {
+        windowStart,
+        used: { general: 40, premium: 10 },
+        reserved: { general: 999, premium: 999 },
+        resets: [],
+      },
+      reservations: [
+        {
+          id: 'live-hold',
+          amount: 100,
+          expiresAt: new Date(Date.now() + 60_000),
+          weekly: { windowStart, bar: 'general', amount: 20 },
+        },
+        {
+          id: 'expired-hold',
+          amount: 900,
+          expiresAt: new Date(Date.now() - 60_000),
+          weekly: { windowStart, bar: 'premium', amount: 40 },
+        },
+      ],
+    });
+    const read = () =>
+      Balance.findOne({ user: target._id }).select('+weekly +reservations +reservedCredits').lean();
+    const before = await read();
+
+    const res = await request(app).get(`${BASE}/${target._id}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.bars.general).toMatchObject({ used: 40, reserved: 20, taken: 60 });
+    expect(res.body.bars.premium).toMatchObject({ used: 10, reserved: 0, taken: 10 });
+    expect(res.body.extra.available).toBe(900);
+    expect(JSON.stringify(res.body)).not.toContain('hold');
+    expect(await read()).toEqual(before);
+  });
+
   it('404 for an unknown user and 400 for a malformed id', async () => {
     const missing = new mongoose.Types.ObjectId().toString();
     expect((await request(app).get(`${BASE}/${missing}`)).body.code).toBe('USER_NOT_FOUND');
