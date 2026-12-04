@@ -20,13 +20,9 @@ describe('telemetry bootstrap', () => {
   });
 
   it('does not load OpenTelemetry packages by default', () => {
-    jest.doMock(
-      '@librechat/api/telemetry',
-      () => {
-        throw new Error('telemetry package should not load when tracing is disabled');
-      },
-      { virtual: true },
-    );
+    jest.doMock('@librechat/api/telemetry', () => {
+      throw new Error('telemetry package should not load when tracing is disabled');
+    });
 
     const telemetry = require('./telemetry');
 
@@ -38,13 +34,9 @@ describe('telemetry bootstrap', () => {
     process.env.OTEL_LOGS_ENABLED = 'true';
     process.env.OTEL_SDK_DISABLED = 'true';
     process.env.OTEL_TRACING_ENABLED = 'true';
-    jest.doMock(
-      '@librechat/api/telemetry',
-      () => {
-        throw new Error('telemetry package should not load when the SDK is disabled');
-      },
-      { virtual: true },
-    );
+    jest.doMock('@librechat/api/telemetry', () => {
+      throw new Error('telemetry package should not load when the SDK is disabled');
+    });
 
     const telemetry = require('./telemetry');
 
@@ -67,15 +59,11 @@ describe('telemetry bootstrap', () => {
       },
       shutdown: jest.fn(),
     }));
-    jest.doMock(
-      '@librechat/api/telemetry',
-      () => ({
-        initializeTelemetry,
-        telemetryMiddleware,
-        telemetryErrorMiddleware,
-      }),
-      { virtual: true },
-    );
+    jest.doMock('@librechat/api/telemetry', () => ({
+      initializeTelemetry,
+      telemetryMiddleware,
+      telemetryErrorMiddleware,
+    }));
 
     const telemetry = require('./telemetry');
 
@@ -98,15 +86,11 @@ describe('telemetry bootstrap', () => {
       status: 'started',
       shutdown: jest.fn(),
     }));
-    jest.doMock(
-      '@librechat/api/telemetry',
-      () => ({
-        initializeTelemetry,
-        telemetryMiddleware: jest.fn(),
-        telemetryErrorMiddleware: jest.fn(),
-      }),
-      { virtual: true },
-    );
+    jest.doMock('@librechat/api/telemetry', () => ({
+      initializeTelemetry,
+      telemetryMiddleware: jest.fn(),
+      telemetryErrorMiddleware: jest.fn(),
+    }));
 
     const telemetry = require('./telemetry');
 

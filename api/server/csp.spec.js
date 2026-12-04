@@ -59,19 +59,15 @@ jest.mock('~/config', () => ({
   }),
 }));
 
-jest.mock(
-  '@librechat/api/telemetry',
-  () => ({
-    initializeTelemetry: jest.fn(() => ({
-      enabled: false,
-      status: 'disabled',
-      shutdown: jest.fn(),
-    })),
-    telemetryMiddleware: jest.fn((_req, _res, next) => next()),
-    telemetryErrorMiddleware: jest.fn((err, _req, _res, next) => next(err)),
-  }),
-  { virtual: true },
-);
+jest.mock('@librechat/api/telemetry', () => ({
+  initializeTelemetry: jest.fn(() => ({
+    enabled: false,
+    status: 'disabled',
+    shutdown: jest.fn(),
+  })),
+  telemetryMiddleware: jest.fn((_req, _res, next) => next()),
+  telemetryErrorMiddleware: jest.fn((err, _req, _res, next) => next(err)),
+}));
 
 describe('Content Security Policy', () => {
   jest.setTimeout(30_000);
