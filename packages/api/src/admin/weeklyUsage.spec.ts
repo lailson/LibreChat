@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import type { AdminWeeklyBar, AdminWeeklyUsageDeps } from './weeklyUsage';
 import type { ServerRequest } from '~/types/http';
 import { adminBar, createAdminWeeklyUsageHandlers } from './weeklyUsage';
+import { createAppConfigService } from '../app/service';
 
 const USER = '0123456789abcdef01234567';
 /** Saturday 2026-11-28 00:00 America/Fortaleza (UTC-3, no DST). */
@@ -169,8 +170,46 @@ describe('GET /api/admin/weekly-usage/:userId', () => {
       userId: USER,
       idOnTheSource: 'ext-1',
       tenantId: undefined,
+      failClosed: true,
+      skipRuntimeAugmentation: true,
     });
   });
+
+  /**
+   * The real config service falls back to the base config when the principals or the
+   * override lookup fails. For this read that fallback would present the base policy
+   * (possibly "balance disabled") as the target's effective one: it must fail instead.
+   */
+  it.each(['principals', 'overrides'])(
+    'fails closed when the %s lookup of the effective policy fails',
+    async (stage) => {
+      const store = new Map<string, unknown>();
+      const down = async () => {
+        throw new Error('synthetic unavailable');
+      };
+      const service = createAppConfigService({
+        loadBaseConfig: async () => config({ enabled: false }),
+        setCachedTools: async () => undefined,
+        getCache: () =>
+          ({
+            get: async (k: string) => store.get(k),
+            set: async (k: string, v: unknown) => void store.set(k, v),
+            delete: async (k: string) => store.delete(k),
+          }) as never,
+        cacheKeys: { APP_CONFIG: 'weekly-usage-spec' },
+        getUserPrincipals:
+          stage === 'principals'
+            ? down
+            : async () => [{ principalType: 'user', principalId: USER }] as never,
+        getApplicableConfigs: stage === 'overrides' ? down : async () => [],
+      } as never);
+      const findBalanceByUser = jest.fn(async () => record());
+      const res = await call(handlers({ getAppConfig: service.getAppConfig, findBalanceByUser }));
+      expect(res.statusCode).toBe(500);
+      expect(res.body).toEqual({ code: 'READ_FAILED', error: 'Failed to read the weekly usage' });
+      expect(findBalanceByUser).not.toHaveBeenCalled();
+    },
+  );
 
   it('distinguishes balance disabled from weekly disabled', async () => {
     const off = await call(handlers({ getAppConfig: async () => config({ enabled: false }) }));

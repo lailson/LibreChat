@@ -12,7 +12,7 @@ export const WEEKLY_USAGE_VERSION = 1;
 
 /** One bar as the panel shows it: settled usage and live holds kept apart, excess explicit. */
 export interface AdminWeeklyBar {
-  /** Settled usage in the current window (zero when the stored window is an older week). */
+  /** Settled usage in the current window (zero when the stored window is not the current one). */
   used: number;
   /** Holds of in-flight requests in the current window; not consumption yet. */
   reserved: number;
@@ -38,7 +38,10 @@ export interface AdminWeeklyWindow {
   resetsAt: string;
   /** Window stored on the balance record, null when the user has no weekly usage yet. */
   recordedWindowStart: string | null;
-  /** The stored window is older than the current one: its usage no longer counts. */
+  /**
+   * The stored window differs from the current one (an earlier week, or a window opened
+   * under a since-changed reset rule): its usage and holds no longer count, as in admission.
+   */
   rolledOver: boolean;
 }
 
@@ -181,6 +184,10 @@ export function createAdminWeeklyUsageHandlers(deps: AdminWeeklyUsageDeps): {
         userId,
         idOnTheSource: target.idOnTheSource ?? null,
         tenantId: target.tenantId ?? undefined,
+        /** A policy that could not be resolved must not read as the target's effective one. */
+        failClosed: true,
+        /** Runtime augmentation (code environments) is irrelevant to the balance policy. */
+        skipRuntimeAugmentation: true,
       });
       const balance = getBalanceConfig(appConfig);
       const base = { version: WEEKLY_USAGE_VERSION, userId };
