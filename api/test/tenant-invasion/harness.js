@@ -605,6 +605,7 @@ async function createHarness() {
     ['users', 'users'],
     ['balance-adjustments', 'balanceAdjustments'],
     ['weekly-resets', 'weeklyResets'],
+    ['weekly-usage', 'weeklyUsage'],
     ['grants', 'grants'],
     ['groups', 'groups'],
     ['audit-log', 'audit'],

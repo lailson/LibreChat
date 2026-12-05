@@ -461,6 +461,7 @@ const startServer = async () => {
   app.use('/api/admin/balance-adjustments', routes.adminBalanceAdjustments);
   app.use('/api/admin/balance-audit', routes.adminBalanceAudit);
   app.use('/api/admin/weekly-resets', routes.adminWeeklyResets);
+  app.use('/api/admin/weekly-usage', routes.adminWeeklyUsage);
   app.use('/api/actions', routes.actions);
   app.use('/api/keys', routes.keys);
   app.use('/api/api-keys', routes.apiKeys);
