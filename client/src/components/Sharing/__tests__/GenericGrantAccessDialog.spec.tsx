@@ -629,6 +629,21 @@ describe('GenericGrantAccessDialog - share offers', () => {
     expect(mockSaveOffers).not.toHaveBeenCalled();
   });
 
+  it('requests only authorized types in offer mode when groups cannot be searched', () => {
+    mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
+    mockUsePeoplePickerPermissions.mockReturnValue({
+      hasPeoplePickerAccess: true,
+      peoplePickerTypeFilter: ['user'],
+    });
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({ permissionsData: { principals: [owner], public: false }, currentShares: [owner] }),
+    );
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    expect(mockSearchProps.typeFilter).toEqual(['user']);
+  });
+
   it('explains why no one can be invited when the role cannot look up users', () => {
     mockUsePeoplePickerPermissions.mockReturnValue({
       hasPeoplePickerAccess: true,
