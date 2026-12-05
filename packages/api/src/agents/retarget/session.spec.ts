@@ -6,7 +6,12 @@ import { openBrowserSession } from './session';
 
 /** H2 and H6: the session layer, with a browser stand-in recording what it is asked to do. */
 function response(status: number, body: unknown): ResponseLike {
-  return { ok: () => status >= 200 && status < 300, status: () => status, json: async () => body };
+  return {
+    ok: () => status >= 200 && status < 300,
+    status: () => status,
+    json: async () => body,
+    headers: () => ({}),
+  };
 }
 
 function fakeBrowser(

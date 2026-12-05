@@ -181,4 +181,66 @@ describe('retarget local files', () => {
       expect(() => assertSecretFile(file)).toThrow(/^refused/);
     });
   });
+
+  describe('committee review', () => {
+    it('refuses a cut-short last line with its own code and keeps the intact prefix', () => {
+      const file = path.join(root, 'trail.jsonl');
+      const sink = openTrail(file);
+      sink(record);
+      fs.appendFileSync(file, '{"mode":"apply","outcome":"migr');
+
+      expect(() => readTrail(file)).toThrow('invalid_trail: torn_tail: line 2');
+      expect(fs.readFileSync(file, 'utf8').startsWith(`${JSON.stringify(record)}\n`)).toBe(true);
+    });
+
+    it('reads the prefix again after the documented recovery (cut at the last newline)', () => {
+      const file = path.join(root, 'trail.jsonl');
+      openTrail(file)(record);
+      fs.appendFileSync(file, '{"mode":"apply","outcome":"migr');
+
+      const content = fs.readFileSync(file, 'utf8');
+      fs.copyFileSync(file, `${file}.torn`);
+      fs.truncateSync(file, Buffer.byteLength(content.slice(0, content.lastIndexOf('\n') + 1)));
+
+      expect(readTrail(file)).toEqual([record]);
+      expect(fs.readFileSync(`${file}.torn`, 'utf8')).toBe(content);
+    });
+
+    it('still refuses a malformed line in the middle, even when the tail is intact', () => {
+      const file = path.join(root, 'trail.jsonl');
+      fs.writeFileSync(
+        file,
+        `${JSON.stringify(record)}\n{"mode":"app\n${JSON.stringify(record)}\n`,
+      );
+
+      expect(() => readTrail(file)).toThrow('invalid_trail: line 2 is not a trail record');
+    });
+
+    it('refuses a secret file owned by another user, whatever its mode', () => {
+      const file = path.join(root, 'state.json');
+      fs.writeFileSync(file, '{}', { mode: 0o600 });
+      const real = fs.lstatSync(file);
+      const lstat = jest
+        .spyOn(fs, 'lstatSync')
+        .mockImplementation(((target: fs.PathLike) =>
+          target === file
+            ? Object.assign(Object.create(Object.getPrototypeOf(real)), real, { uid: real.uid + 1 })
+            : jest.requireActual<typeof fs>('node:fs').lstatSync(target)) as typeof fs.lstatSync);
+      try {
+        expect(() => assertSecretFile(file)).toThrow('not owned by the user running this tool');
+      } finally {
+        lstat.mockRestore();
+      }
+    });
+  });
+});
+
+describe('loading the module', () => {
+  it('does not touch fs.constants, so suites that mock fs can import the package', async () => {
+    await jest.isolateModulesAsync(async () => {
+      jest.doMock('node:fs', () => ({ existsSync: jest.fn(), promises: {} }));
+      await expect(import('./trail')).resolves.toHaveProperty('readTrail');
+      jest.dontMock('node:fs');
+    });
+  });
 });

@@ -46,12 +46,25 @@ export interface AgentSnapshot {
 
 /**
  * The only write the engine performs: `PATCH /api/agents/:id` with exactly these two fields.
- * `model_parameters` is never sent: the API replaces it whole and has no compare-and-swap, so
- * sending it could overwrite a parameter an editor saved between our read and our write.
+ * `model_parameters` is never sent: the API replaces it whole, so sending it could overwrite a
+ * parameter an editor saved after our read.
  */
 export interface AgentModelUpdate {
   provider: string;
   model: string;
+}
+
+/**
+ * The revision a write was decided on, sent as the PATCH's `expected` precondition: the server
+ * applies the write only if the agent still has this revision, provider and model, atomically.
+ * A write that arrives late (a timed-out request still running) therefore cannot land on a
+ * revision it never saw. See docs/agent-update-precondition.md.
+ */
+export interface AgentRevision {
+  updatedAt: string;
+  version: number;
+  provider: string;
+  model: string | null;
 }
 
 /** `GET /api/models`: model names served per endpoint by the stack. */
@@ -63,15 +76,18 @@ export interface RetargetReader {
 }
 
 export interface RetargetGateway extends RetargetReader {
-  updateAgent(id: string, update: AgentModelUpdate): Promise<void>;
+  updateAgent(id: string, update: AgentModelUpdate, expected: AgentRevision): Promise<void>;
 }
 
 /**
  * - `transient`: nothing was applied (or it was a read); safe to retry.
  * - `uncertain`: a write may or may not have landed; re-read before deciding.
- * - `rejected`: the server refused the request (validation, ACL, auth); never retry.
+ * - `rejected`: the server refused the request (validation, ACL, auth, a failed precondition);
+ *   nothing was applied; never retry.
+ * - `unprotected`: the write landed but the server did not confirm it checked the precondition
+ *   (a server without conditional updates); stop the run.
  */
-export type GatewayErrorKind = 'transient' | 'uncertain' | 'rejected';
+export type GatewayErrorKind = 'transient' | 'uncertain' | 'rejected' | 'unprotected';
 
 /**
  * An error whose message was written by this module and is safe to print: it carries no
@@ -138,12 +154,14 @@ export type RetargetOutcome =
   | 'rollback_incomplete'
   | 'not_attempted'
   | 'verified'
-  | 'verify_failed';
+  | 'verify_failed'
+  | 'resolved';
 
 /** One JSON line of the before/after trail. */
 export interface TrailRecord {
   at: string;
-  mode: 'plan' | 'apply' | 'rollback' | 'verify';
+  /** `resolve`: an operator recorded that a failure needing manual review was dealt with. */
+  mode: 'plan' | 'apply' | 'rollback' | 'verify' | 'resolve';
   stack: string;
   origin: string;
   tenantId: string | null;

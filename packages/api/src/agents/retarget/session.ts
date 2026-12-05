@@ -7,6 +7,8 @@ export interface ResponseLike {
   ok(): boolean;
   status(): number;
   json(): Promise<unknown>;
+  /** Playwright's `APIResponse.headers()`: names in lower case. */
+  headers(): Record<string, string>;
 }
 
 export interface ContextLike {
@@ -122,7 +124,11 @@ export async function openBrowserSession(
           failOnStatusCode: false,
           maxRedirects: 0,
         });
-        return { status: response.status(), body: await response.json().catch(() => null) };
+        return {
+          status: response.status(),
+          body: await response.json().catch(() => null),
+          headers: response.headers(),
+        };
       },
       close: () => browser.close(),
     };

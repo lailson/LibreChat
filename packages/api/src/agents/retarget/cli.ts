@@ -1,22 +1,31 @@
 import { parseArgs } from 'node:util';
 import type { RetargetList, RetargetSummary, TrailRecord, TrailSink } from './types';
 import type { RetargetSession } from './session';
-import { applyRetarget, planRetarget, verifyRetarget, rollbackRetarget } from './engine';
+import {
+  planRetarget,
+  applyRetarget,
+  verifyRetarget,
+  resolveRetarget,
+  rollbackRetarget,
+  rollbackSourceRecord,
+} from './engine';
 import { loadRetargetList, openDigestKey, openTrail, readTrail } from './trail';
 import { createRetargetGateway, createRetargetReader } from './http';
 import { RetargetSafeError } from './types';
 import { normalizeOrigin } from './list';
 
-export const RETARGET_USAGE = `Usage: node config/retarget-agents.js <plan|apply|verify|rollback> \\
+export const RETARGET_USAGE = `Usage: node config/retarget-agents.js <plan|apply|verify|rollback|resolve> \\
   --list <local list.json> --trail <local trail.jsonl> --base-url <https://stack> \\
   [--confirm <stack>] [--only <id,id>] [--max-failures <n>] [--agent <id>]
 
   plan      read-only: preconditions and the change each agent would get
   apply     migrate planned, unchanged agents (needs --confirm equal to the list's stack)
   verify    read-only: every listed agent was migrated, opens, is on the target, kept its configuration
-  rollback  restore one agent from its trail record (needs --agent and --confirm)`;
+  rollback  restore one agent from its latest migration record (needs --agent and --confirm)
+  resolve   read-only: record that a failure asking for manual review of one agent was dealt
+            with (needs --agent and --confirm); the next apply still needs a fresh plan`;
 
-export type RetargetMode = 'plan' | 'apply' | 'verify' | 'rollback';
+export type RetargetMode = 'plan' | 'apply' | 'verify' | 'rollback' | 'resolve';
 
 export interface RetargetCliDeps {
   openSession(baseUrl: string, options: { readOnly: boolean }): Promise<RetargetSession>;
@@ -29,8 +38,9 @@ export interface RetargetCliDeps {
 
 /**
  * Exit codes: 0 every agent ended well; 1 refused before any agent was written (usage, scope,
- * session); 2 some agent did not end well, or the run stopped part way. Only 0 is a success,
- * and only 1 guarantees nothing was written by this run.
+ * session); 2 some agent did not end well, the run stopped part way, or a write mode could not
+ * close its session. Only 0 is a success, and only 1 guarantees nothing was written by this
+ * run.
  */
 export const RetargetExit = { ok: 0, refused: 1, incomplete: 2 } as const;
 
@@ -45,7 +55,10 @@ interface ParsedCli {
   agent?: string;
 }
 
-const MODES: ReadonlySet<string> = new Set(['plan', 'apply', 'verify', 'rollback']);
+const MODES: ReadonlySet<string> = new Set(['plan', 'apply', 'verify', 'rollback', 'resolve']);
+
+/** Modes that act on the record of one agent and must be confirmed against the list's stack. */
+const CONFIRMED: ReadonlySet<RetargetMode> = new Set(['apply', 'rollback', 'resolve']);
 
 export function parseRetargetArgs(
   argv: string[],
@@ -84,7 +97,9 @@ export function parseRetargetArgs(
   if (!Number.isInteger(maxFailures) || maxFailures < 0) {
     return { ok: false, error: '--max-failures must be a non-negative integer' };
   }
-  if (mode === 'rollback' && !values.agent) return { ok: false, error: 'rollback needs --agent' };
+  if ((mode === 'rollback' || mode === 'resolve') && !values.agent) {
+    return { ok: false, error: `${mode} needs --agent` };
+  }
   const only = values.only
     ? new Set(
         values.only
@@ -120,8 +135,7 @@ function scopeError(cli: ParsedCli, list: RetargetList): string | null {
   if (cli.baseUrl !== list.origin) {
     return '--base-url is not the origin this list was approved for';
   }
-  const writes = cli.mode === 'apply' || cli.mode === 'rollback';
-  if (writes && cli.confirm !== list.stack) {
+  if (CONFIRMED.has(cli.mode) && cli.confirm !== list.stack) {
     return `${cli.mode} needs --confirm ${list.stack}`;
   }
   const listed = new Set(list.agents.map((entry) => entry.id));
@@ -130,12 +144,6 @@ function scopeError(cli: ParsedCli, list: RetargetList): string | null {
   }
   if (cli.agent && !listed.has(cli.agent)) return '--agent is not in the list';
   return null;
-}
-
-/** The agent's latest apply record, whatever its outcome; the engine decides if it qualifies. */
-function latestApplyRecord(records: TrailRecord[], id: string): TrailRecord | undefined {
-  const applied = records.filter((record) => record.id === id && record.mode === 'apply');
-  return applied[applied.length - 1];
 }
 
 async function runMode(
@@ -152,6 +160,11 @@ async function runMode(
   if (cli.mode === 'verify') {
     return verifyRetarget(list, trail, createRetargetReader(session.request), options);
   }
+  if (cli.mode === 'resolve') {
+    const reader = createRetargetReader(session.request);
+    const record = await resolveRetarget(list, cli.agent as string, reader, options);
+    return { counts: { [record.outcome]: 1 }, ok: record.reasons.length === 0, halted: false };
+  }
   const gateway = createRetargetGateway(session.request);
   if (cli.mode === 'apply') {
     return applyRetarget(list, gateway, {
@@ -161,9 +174,9 @@ async function runMode(
       only: cli.only,
     });
   }
-  const record = latestApplyRecord(trail, cli.agent as string);
+  const record = rollbackSourceRecord(list, trail, cli.agent as string, options);
   if (!record) {
-    out('error: no apply record for --agent in the trail');
+    out('error: no migration record for --agent in the trail');
     return null;
   }
   const result = await rollbackRetarget(list, record, gateway, options);
@@ -198,31 +211,66 @@ export async function runRetargetCli(argv: string[], deps: RetargetCliDeps): Pro
   const digestKey = (deps.openKey ?? openDigestKey)(cli.trail);
   const writes = cli.mode === 'apply' || cli.mode === 'rollback';
   const session = await deps.openSession(cli.baseUrl, { readOnly: !writes });
+  let code: number = RetargetExit.refused;
   try {
-    if (session.identity.tenantId !== list.tenantId) {
-      deps.out('error: the session is not in the tenant this list was approved for');
-      return RetargetExit.refused;
-    }
-    const sink = (deps.openSink ?? openTrail)(cli.trail);
-    const echo: TrailSink = async (record) => {
-      await sink(record);
-      const notes = [...record.reasons, ...record.warnings.map((w) => `warn:${w}`)].join(',');
-      deps.out(`${record.id} ${record.outcome}${notes ? ` ${notes}` : ''}`);
-    };
-    let summary: RetargetSummary | null;
-    try {
-      summary = await runMode(cli, list, session, trail, { sink: echo, digestKey }, deps.out);
-    } catch (error) {
-      /** A write mode may have written before failing: never report that as "refused". */
-      deps.out(`error: ${describeRetargetFailure(error)}`);
-      return writes ? RetargetExit.incomplete : RetargetExit.refused;
-    }
-    if (summary == null) return RetargetExit.incomplete;
-    printSummary(summary, deps.out);
-    return summary.ok ? RetargetExit.ok : RetargetExit.incomplete;
+    code = await runSession(cli, list, session, trail, digestKey, deps);
   } finally {
-    await session.close();
+    code = await closeSession(session, code, writes, deps.out);
   }
+  return code;
+}
+
+/**
+ * Closing the browser cannot undo what the run did: a failure here is reported without its
+ * (driver) message, and never turns a write run into "refused, nothing written".
+ */
+async function closeSession(
+  session: RetargetSession,
+  code: number,
+  writes: boolean,
+  out: (line: string) => void,
+): Promise<number> {
+  try {
+    await session.close();
+    return code;
+  } catch {
+    out('error: could not close the session; details withheld');
+    /** "Refused" was decided before any write; a read-only run wrote nothing either way. */
+    if (code === RetargetExit.refused || !writes) return code;
+    return RetargetExit.incomplete;
+  }
+}
+
+async function runSession(
+  cli: ParsedCli,
+  list: RetargetList,
+  session: RetargetSession,
+  trail: TrailRecord[],
+  digestKey: Buffer,
+  deps: RetargetCliDeps,
+): Promise<number> {
+  const writes = cli.mode === 'apply' || cli.mode === 'rollback';
+  if (session.identity.tenantId !== list.tenantId) {
+    deps.out('error: the session is not in the tenant this list was approved for');
+    return RetargetExit.refused;
+  }
+  const sink = (deps.openSink ?? openTrail)(cli.trail);
+  const echo: TrailSink = async (record) => {
+    await sink(record);
+    const notes = [...record.reasons, ...record.warnings.map((w) => `warn:${w}`)].join(',');
+    deps.out(`${record.id} ${record.outcome}${notes ? ` ${notes}` : ''}`);
+  };
+  let summary: RetargetSummary | null;
+  try {
+    summary = await runMode(cli, list, session, trail, { sink: echo, digestKey }, deps.out);
+  } catch (error) {
+    /** A write mode may have written before failing: never report that as "refused". */
+    deps.out(`error: ${describeRetargetFailure(error)}`);
+    return writes ? RetargetExit.incomplete : RetargetExit.refused;
+  }
+  if (summary == null) return RetargetExit.incomplete;
+  printSummary(summary, deps.out);
+  return summary.ok ? RetargetExit.ok : RetargetExit.incomplete;
 }
 
 /** What the entry point may print for a failure: only messages this module wrote. */

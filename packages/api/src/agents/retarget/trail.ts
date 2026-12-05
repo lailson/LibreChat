@@ -7,7 +7,24 @@ import { MIN_DIGEST_KEY_BYTES } from './fingerprint';
 import { RetargetSafeError } from './types';
 import { parseRetargetList } from './list';
 
-const { O_APPEND, O_CREAT, O_EXCL, O_NOFOLLOW, O_RDONLY, O_WRONLY } = fs.constants;
+/**
+ * Read at call time, never at module load: `@librechat/api` re-exports this module, and suites
+ * that mock `fs` without `constants` must still be able to import the package.
+ */
+function readFlags(): number {
+  const { O_RDONLY, O_NOFOLLOW } = fs.constants;
+  return O_RDONLY | O_NOFOLLOW;
+}
+
+function appendFlags(): number {
+  const { O_WRONLY, O_APPEND, O_CREAT, O_NOFOLLOW } = fs.constants;
+  return O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW;
+}
+
+function createFlags(): number {
+  const { O_WRONLY, O_CREAT, O_EXCL, O_NOFOLLOW } = fs.constants;
+  return O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW;
+}
 
 /**
  * The real location `file` would be written to: its parent resolved through every symlink,
@@ -58,11 +75,18 @@ export function assertOutsideRepository(file: string): string {
   }
 }
 
-/** Refuses anything but a regular file only its owner can read: it holds a session or a key. */
+/**
+ * Refuses anything but a regular file owned by the user running the tool and readable by that
+ * user only: it holds a session or a key. Owner-only bits alone do not say whose file it is.
+ */
 export function assertOwnerOnly(file: string): void {
   const stat = fs.lstatSync(file);
   if (!stat.isFile()) {
     throw new RetargetSafeError(`refused: ${file} is not a regular file`);
+  }
+  const uid = process.getuid?.();
+  if (uid != null && stat.uid !== uid) {
+    throw new RetargetSafeError(`refused: ${file} is not owned by the user running this tool`);
   }
   if ((stat.mode & 0o077) !== 0) {
     throw new RetargetSafeError(`refused: ${file} is readable by other users; chmod 600 it`);
@@ -80,7 +104,7 @@ export function assertSecretFile(file: string): string {
 }
 
 function readNoFollow(file: string): Buffer {
-  const fd = fs.openSync(file, O_RDONLY | O_NOFOLLOW);
+  const fd = fs.openSync(file, readFlags());
   try {
     return fs.readFileSync(fd);
   } finally {
@@ -110,7 +134,7 @@ export function loadRetargetList(file: string): RetargetList {
  */
 export function openTrail(file: string): TrailSink {
   const target = assertOutsideRepository(file);
-  const fd = fs.openSync(target, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW, 0o600);
+  const fd = fs.openSync(target, appendFlags(), 0o600);
   fs.fchmodSync(fd, 0o600);
   return (record: TrailRecord) => {
     fs.writeSync(fd, `${JSON.stringify(record)}\n`);
@@ -125,7 +149,7 @@ export function openTrail(file: string): TrailSink {
 export function openDigestKey(trailFile: string): Buffer {
   const target = assertOutsideRepository(`${trailFile}.key`);
   if (!fs.existsSync(target)) {
-    const fd = fs.openSync(target, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600);
+    const fd = fs.openSync(target, createFlags(), 0o600);
     try {
       fs.writeSync(fd, randomBytes(MIN_DIGEST_KEY_BYTES));
       fs.fsyncSync(fd);
@@ -160,7 +184,7 @@ const observation = z.object({
 });
 const recordSchema = z.object({
   at: z.string(),
-  mode: z.enum(['plan', 'apply', 'rollback', 'verify']),
+  mode: z.enum(['plan', 'apply', 'rollback', 'verify', 'resolve']),
   stack: z.string(),
   origin: z.string(),
   tenantId: z.string().nullable(),
@@ -178,6 +202,7 @@ const recordSchema = z.object({
     'not_attempted',
     'verified',
     'verify_failed',
+    'resolved',
   ]),
   reasons: z.array(z.string()),
   warnings: z.array(z.string()),
@@ -187,25 +212,41 @@ const recordSchema = z.object({
   after: observation.nullable(),
 });
 
-/** A trail that does not exist yet is empty; any malformed line refuses the whole file. */
+function parseRecord(line: string): TrailRecord | null {
+  try {
+    const parsed = recordSchema.safeParse(JSON.parse(line));
+    return parsed.success ? (parsed.data as TrailRecord) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A trail that does not exist yet is empty; any malformed line refuses the whole file. Every
+ * record is written as one line ending in a newline, so an unterminated last line is a write
+ * cut short (a crash, a full disk): it is refused with its own code, and
+ * docs/agent-retarget-cli.md describes the controlled recovery. It is never skipped silently:
+ * the next append would glue a record onto it.
+ */
 export function readTrail(file: string): TrailRecord[] {
   const target = assertOutsideRepository(file);
   if (!fs.existsSync(target)) return [];
-  return readNoFollow(target)
-    .toString('utf8')
-    .split('\n')
+  const content = readNoFollow(target).toString('utf8');
+  const lines = content.split('\n');
+  const tail = lines.pop() ?? '';
+  if (tail.trim().length > 0) {
+    throw new RetargetSafeError(
+      `invalid_trail: torn_tail: line ${lines.length + 1} was cut short; see the recovery steps`,
+    );
+  }
+  return lines
     .filter((line) => line.trim().length > 0)
     .map((line, index) => {
-      let parsed;
-      try {
-        parsed = recordSchema.safeParse(JSON.parse(line));
-      } catch {
-        parsed = null;
-      }
-      if (!parsed?.success) {
+      const record = parseRecord(line);
+      if (record == null) {
         throw new RetargetSafeError(`invalid_trail: line ${index + 1} is not a trail record`);
       }
-      return parsed.data as TrailRecord;
+      return record;
     });
 }
 
@@ -219,7 +260,7 @@ export function writeSecretFile(file: string, content: string): void {
     path.dirname(target),
     `.${path.basename(target)}.${randomBytes(6).toString('hex')}.tmp`,
   );
-  const fd = fs.openSync(temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600);
+  const fd = fs.openSync(temporary, createFlags(), 0o600);
   try {
     fs.writeSync(fd, content);
     fs.fsyncSync(fd);

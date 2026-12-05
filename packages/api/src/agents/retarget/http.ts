@@ -3,6 +3,7 @@ import type {
   ModelCatalog,
   AgentSnapshot,
   RetargetReader,
+  AgentRevision,
   RetargetGateway,
   AgentModelUpdate,
 } from './types';
@@ -11,6 +12,8 @@ import { RetargetGatewayError } from './types';
 export interface HttpResponse {
   status: number;
   body: unknown;
+  /** Response headers, names in lower case. */
+  headers?: Record<string, string>;
 }
 
 /**
@@ -23,6 +26,10 @@ export type HttpRequest = (
   path: string,
   body?: unknown,
 ) => Promise<HttpResponse>;
+
+/** Mirrors `AGENT_PRECONDITION_HEADER` / `AGENT_PRECONDITION_APPLIED` of the agents API. */
+const PRECONDITION_HEADER = 'x-agent-precondition';
+const PRECONDITION_APPLIED = 'applied';
 
 const SAFE_ID = /^agent_[A-Za-z0-9_-]{1,64}$/;
 const catalogSchema = z.record(z.array(z.string()));
@@ -60,6 +67,8 @@ function readFailure(status: number): RetargetGatewayError {
 }
 
 function writeFailure(status: number): RetargetGatewayError {
+  /** The precondition failed: the agent changed since the revision we sent; nothing written. */
+  if (status === 409) return new RetargetGatewayError('rejected', 'precondition_failed');
   if (RETRYABLE_STATUS.has(status)) return new RetargetGatewayError('transient', `http_${status}`);
   /** A 5xx may come after the write landed (e.g. a failure while building the response). */
   if (status >= 500) return new RetargetGatewayError('uncertain', `http_${status}`);
@@ -93,15 +102,30 @@ export function createRetargetReader(request: HttpRequest): RetargetReader {
 /**
  * Uses the app's own `PATCH /api/agents/:id`, so the write goes through the ACL middleware,
  * the update validation and `updateAgent`'s version history exactly as an editor's save does.
+ * Every write carries `expected` (docs/agent-update-precondition.md): the server applies it
+ * only on the revision it was decided on. A success without the server's confirmation that it
+ * checked the precondition (an older server strips the field) is reported as `unprotected`.
  */
 export function createRetargetGateway(request: HttpRequest): RetargetGateway {
   return {
     ...createRetargetReader(request),
-    async updateAgent(id: string, update: AgentModelUpdate): Promise<void> {
-      /** Built field by field: nothing but provider and model ever reaches the PATCH. */
-      const body: AgentModelUpdate = { provider: update.provider, model: update.model };
+    async updateAgent(id: string, update: AgentModelUpdate, expected: AgentRevision) {
+      /** Built field by field: nothing but provider, model and the precondition is sent. */
+      const body = {
+        provider: update.provider,
+        model: update.model,
+        expected: {
+          updatedAt: expected.updatedAt,
+          version: expected.version,
+          provider: expected.provider,
+          model: expected.model,
+        },
+      };
       const response = await send(request, 'PATCH', agentPath(id), body);
       if (response.status !== 200) throw writeFailure(response.status);
+      if (response.headers?.[PRECONDITION_HEADER] !== PRECONDITION_APPLIED) {
+        throw new RetargetGatewayError('unprotected', 'precondition_not_applied');
+      }
     },
   };
 }

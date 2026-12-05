@@ -1,9 +1,10 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { createMethods, createModels } from '@librechat/data-schemas';
+import { createMethods, createModels, AgentPreconditionError } from '@librechat/data-schemas';
 import type { AllMethods } from '@librechat/data-schemas';
 import type { AgentSnapshot, RetargetGateway, RetargetList, TrailRecord } from './types';
 import { applyRetarget, planRetarget, rollbackRetarget, verifyRetarget } from './engine';
+import { RetargetGatewayError } from './types';
 
 /**
  * Runs the engine against the real `updateAgent` / `getAgentWithVersionCount` the agents
@@ -31,11 +32,19 @@ function gateway(): RetargetGateway {
     async getCatalog() {
       return { openAI: [SOURCE.model, TARGET.model] };
     },
-    async updateAgent(id, update) {
+    async updateAgent(id, update, expected) {
       const race = beforeNextWrite;
       beforeNextWrite = undefined;
       await race?.();
-      await methods.updateAgent({ id }, { ...update }, { updatingUserId: operator });
+      /** What `PATCH /api/agents/:id` does with `expected`: a 409 becomes a rejection. */
+      try {
+        await methods.updateAgent({ id }, { ...update }, { updatingUserId: operator, expected });
+      } catch (error) {
+        if (error instanceof AgentPreconditionError) {
+          throw new RetargetGatewayError('rejected', 'precondition_failed');
+        }
+        throw error;
+      }
     },
   };
 }
@@ -78,6 +87,9 @@ beforeEach(async () => {
 });
 
 const KEY = Buffer.alloc(32, 11);
+
+/** The last element, without `Array.prototype.at` (the package targets ES2021). */
+const last = <T>(items: T[]): T | undefined => items[items.length - 1];
 
 function setup() {
   const trail: TrailRecord[] = [];
@@ -124,7 +136,7 @@ describe('retarget against the real agent store', () => {
     expect(await methods.getAgentVersions({ id: 'agent_store_a' })).toHaveLength(2);
   });
 
-  it('keeps an editor parameter change saved between our read and our write', async () => {
+  it('refuses to write over an editor parameter change saved between our read and our write', async () => {
     const { trail, apply } = setup();
     beforeNextWrite = async () => {
       await methods.updateAgent(
@@ -139,11 +151,82 @@ describe('retarget against the real agent store', () => {
     const stored = await methods.getAgent({ id: 'agent_store_a' });
     const record = trail[trail.length - 1];
     expect(stored?.model_parameters).toEqual({ max_tokens: 1024 });
+    expect(stored?.model).toBe(SOURCE.model);
     expect(record.outcome).toBe('failed');
     expect(record.reasons).toEqual(
-      expect.arrayContaining(['concurrent_write', 'manual_review_version_history']),
+      expect.arrayContaining([
+        'write_rejected:precondition_failed',
+        'manual_review_version_history',
+      ]),
     );
     expect(summary.halted).toBe(true);
+  });
+
+  it('keeps a concurrent model choice: the precondition refuses our write', async () => {
+    const { trail, apply } = setup();
+    beforeNextWrite = async () => {
+      await methods.updateAgent(
+        { id: 'agent_store_a' },
+        { model: 'gpt-4o' },
+        { updatingUserId: operator },
+      );
+    };
+
+    const result = await apply();
+
+    expect(result.ok).toBe(false);
+    expect(last(trail)?.reasons).toContain('write_rejected:precondition_failed');
+    expect((await methods.getAgent({ id: 'agent_store_a' }))?.model).toBe('gpt-4o');
+    const versions = (await methods.getAgentVersions({ id: 'agent_store_a' })) ?? [];
+    expect(versions.map((v) => (v as { model?: string }).model)).toEqual([SOURCE.model, 'gpt-4o']);
+  });
+
+  it('does not certify a failure that needs review merely by applying again', async () => {
+    const { trail, options, apply } = setup();
+    beforeNextWrite = async () => {
+      await methods.updateAgent(
+        { id: 'agent_store_a' },
+        { model: TARGET.model, model_parameters: { max_tokens: 1024 } },
+        { updatingUserId: operator },
+      );
+    };
+    expect((await apply()).ok).toBe(false);
+
+    const second = await applyRetarget(list, gateway(), { ...options, trail: trail.slice() });
+    const verified = await verifyRetarget(list, trail.slice(), gateway(), options);
+
+    expect(second.counts).toEqual({ blocked: 1 });
+    expect(verified.ok).toBe(false);
+  });
+
+  it('a timed-out PATCH that still runs cannot undo a later clean rollback', async () => {
+    const { trail, options } = setup();
+    const api = gateway();
+    const realUpdate = api.updateAgent.bind(api);
+    let first = true;
+    let delayed: (() => Promise<void>) | undefined;
+    api.updateAgent = async (id, body, expected) => {
+      if (first) {
+        first = false;
+        delayed = () => realUpdate(id, body, expected);
+        throw new RetargetGatewayError('uncertain', 'network');
+      }
+      await realUpdate(id, body, expected);
+    };
+    await planRetarget(list, api, options);
+    expect((await applyRetarget(list, api, { ...options, trail: trail.slice() })).ok).toBe(true);
+    const migrated = trail.find((r) => r.outcome === 'migrated') as TrailRecord;
+    expect((await rollbackRetarget(list, migrated, api, options)).outcome).toBe('rolled_back');
+
+    await expect(delayed?.()).rejects.toThrow('precondition_failed');
+
+    expect((await methods.getAgent({ id: 'agent_store_a' }))?.model).toBe(SOURCE.model);
+    const versions = (await methods.getAgentVersions({ id: 'agent_store_a' })) ?? [];
+    expect(versions.map((v) => (v as { model?: string }).model)).toEqual([
+      SOURCE.model,
+      TARGET.model,
+      SOURCE.model,
+    ]);
   });
 
   it('blocks an agent that stores the model in its parameters, writing nothing', async () => {

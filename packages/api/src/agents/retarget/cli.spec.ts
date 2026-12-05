@@ -32,14 +32,19 @@ function fakeStack() {
     const agent = agents.get(id);
     if (!agent) return { status: 404, body: {} };
     if (method === 'GET') return { status: 200, body: agent };
+    /** The agents API's precondition: the write lands only on the revision it was decided on. */
+    const { expected, ...update } = body as { expected: { version: number; updatedAt: string } };
+    if (expected.version !== agent.version || expected.updatedAt !== agent.updatedAt) {
+      return { status: 409, body: {} };
+    }
     const next = {
       ...agent,
-      ...(body as object),
+      ...update,
       version: agent.version + 1,
       updatedAt: `t${agent.version}`,
     };
     agents.set(id, next);
-    return { status: 200, body: next };
+    return { status: 200, body: next, headers: { 'x-agent-precondition': 'applied' } };
   };
   return { agents, methods, request };
 }

@@ -10,6 +10,7 @@ const { execFileSync } = require('child_process');
 const REQUIRED_SUITES = {
   'http.spec.js': 103,
   'reporter.spec.js': 4,
+  'retarget.spec.js': 6,
   'search.spec.js': 4,
   'surface.spec.js': 38,
   'vectors.spec.js': 7,

@@ -22,6 +22,14 @@ async function kindOf(promise: Promise<unknown>): Promise<string> {
   }
 }
 
+const REVISION = {
+  updatedAt: '2026-12-01T00:00:00.000Z',
+  version: 3,
+  provider: 'p0',
+  model: 'm0',
+};
+const APPLIED = { 'x-agent-precondition': 'applied' };
+
 describe('retarget HTTP gateway', () => {
   it('reads the expanded agent through the ACL-checked route', async () => {
     const { request, calls } = respond({ status: 200, body: { id: 'agent_a', model: 'm' } });
@@ -59,7 +67,12 @@ describe('retarget HTTP gateway', () => {
 
   it.each([
     [{ status: 400, body: {} }, 'rejected:http_400'],
-    [{ status: 409, body: {} }, 'rejected:http_409'],
+    [{ status: 409, body: {} }, 'rejected:precondition_failed'],
+    [{ status: 200, body: {} }, 'unprotected:precondition_not_applied'],
+    [
+      { status: 200, body: {}, headers: { 'x-agent-precondition': 'no' } },
+      'unprotected:precondition_not_applied',
+    ],
     [{ status: 429, body: {} }, 'transient:http_429'],
     [{ status: 500, body: {} }, 'uncertain:http_500'],
     [{ status: 504, body: {} }, 'uncertain:http_504'],
@@ -68,21 +81,22 @@ describe('retarget HTTP gateway', () => {
     const { request } = respond(response);
     const gateway = createRetargetGateway(request);
 
-    expect(await kindOf(gateway.updateAgent('agent_a', { provider: 'p', model: 'm' }))).toBe(
-      expected,
-    );
+    expect(
+      await kindOf(gateway.updateAgent('agent_a', { provider: 'p', model: 'm' }, REVISION)),
+    ).toBe(expected);
   });
 
-  it('sends only provider and model on the write, whatever else the caller passes', async () => {
-    const { request, calls } = respond({ status: 200, body: { id: 'agent_a' } });
+  it('sends only provider, model and the precondition, whatever else the caller passes', async () => {
+    const { request, calls } = respond({ status: 200, body: { id: 'agent_a' }, headers: APPLIED });
     const update = { provider: 'p', model: 'm', model_parameters: { model: 'm' } };
+    const revision = { ...REVISION, extra: 'x' };
 
-    await createRetargetGateway(request).updateAgent('agent_a', update);
+    await createRetargetGateway(request).updateAgent('agent_a', update, revision);
 
     expect(calls[0]).toEqual({
       method: 'PATCH',
       path: '/api/agents/agent_a',
-      body: { provider: 'p', model: 'm' },
+      body: { provider: 'p', model: 'm', expected: REVISION },
     });
   });
 

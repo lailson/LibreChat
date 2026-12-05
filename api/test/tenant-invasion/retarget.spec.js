@@ -1,0 +1,256 @@
+// The shared setup replaces ~/config with a logger stub; these suites boot the real routes.
+jest.unmock('~/config');
+process.env.TENANT_ISOLATION_STRICT = 'true';
+process.env.SEARCH = 'false';
+process.env.USE_REDIS = 'false';
+
+const jwt = require('jsonwebtoken');
+const request = require('supertest');
+const mongoose = require('mongoose');
+const { randomUUID } = require('crypto');
+const {
+  planRetarget,
+  applyRetarget,
+  verifyRetarget,
+  rollbackRetarget,
+  createRetargetGateway,
+} = require('@librechat/api');
+const { ResourceType, PrincipalType, PrincipalModel } = require('librechat-data-provider');
+const { createHarness, BROWSER_USER_AGENT } = require('./harness');
+
+/**
+ * The retarget tool (packages/api/src/agents/retarget) end to end through the real agents
+ * routes: JWT authentication, tenant context, the agent CREATE permission, the EDIT ACL and the
+ * conditional PATCH. Every request goes through the harness, which also checks that each
+ * database command it caused stayed in the caller's tenant and that tenant B did not change.
+ * Only the model catalog is synthetic (`/api/models` needs the provider configuration).
+ */
+const SOURCE = { provider: 'openAI', model: 'gpt-5.4-mini' };
+const TARGET = { provider: 'openAI', model: 'gpt-6-luna' };
+const KEY = Buffer.alloc(32, 5);
+
+describe('agent retarget through the authenticated agents API', () => {
+  let harness;
+  /** Tenant A users: EDIT through an ACL grant only, no system capability. */
+  let editor;
+  let noCreate;
+  let agentId;
+
+  beforeAll(async () => {
+    harness = await createHarness();
+    const { a, models } = harness;
+    const user = async (role) => {
+      const _id = new mongoose.Types.ObjectId();
+      await models.User.collection.insertOne({
+        _id,
+        tenantId: a.tenantId,
+        email: `${randomUUID()}@example.test`,
+        name: 'retarget operator',
+        provider: 'local',
+        role,
+        emailVerified: true,
+      });
+      return {
+        tenantId: a.tenantId,
+        userId: String(_id),
+        token: jwt.sign({ id: String(_id) }, process.env.JWT_SECRET, { expiresIn: '1h' }),
+      };
+    };
+    await models.Role.collection.insertOne({
+      tenantId: a.tenantId,
+      name: 'RETARGET_NO_CREATE',
+      permissions: { AGENTS: { USE: true, CREATE: false } },
+    });
+    editor = await user(a.role);
+    noCreate = await user('RETARGET_NO_CREATE');
+  }, 120000);
+
+  afterAll(async () => {
+    await harness?.close();
+  });
+
+  /** A fresh tenant-A agent, as `createAgent` stores it, with EDIT granted to the operators. */
+  beforeEach(async () => {
+    const { a, models } = harness;
+    agentId = `agent_${randomUUID()}`;
+    const _id = new mongoose.Types.ObjectId();
+    const now = new Date();
+    const fields = {
+      id: agentId,
+      name: 'Synthetic retarget',
+      instructions: 'synthetic',
+      ...SOURCE,
+      tools: ['file_search'],
+      model_parameters: { max_tokens: 512 },
+      author: new mongoose.Types.ObjectId(a.userId),
+    };
+    await models.Agent.collection.insertOne({
+      _id,
+      tenantId: a.tenantId,
+      ...fields,
+      versions: [{ ...fields, createdAt: now, updatedAt: now }],
+      createdAt: now,
+      updatedAt: now,
+    });
+    for (const operator of [editor, noCreate]) {
+      await models.AclEntry.collection.insertOne({
+        tenantId: a.tenantId,
+        resourceType: ResourceType.AGENT,
+        resourceId: _id,
+        principalType: PrincipalType.USER,
+        principalModel: PrincipalModel.USER,
+        principalId: new mongoose.Types.ObjectId(operator.userId),
+        permBits: 3,
+      });
+    }
+  });
+
+  /** The CLI's HTTP seam, served by the real routes as `actor`. */
+  function gatewayAs(actor) {
+    const request = async (method, url, body) => {
+      const response = await harness.call(actor, method.toLowerCase(), url, body);
+      return { status: response.status, body: response.body, headers: response.headers };
+    };
+    return {
+      ...createRetargetGateway(request),
+      getCatalog: async () => ({ openAI: [SOURCE.model, TARGET.model] }),
+    };
+  }
+
+  const list = () => ({
+    stack: 'invasion',
+    origin: 'https://stack.example',
+    tenantId: harness.a.tenantId,
+    target: TARGET,
+    agents: [{ id: agentId, from: SOURCE }],
+  });
+
+  function trailOf() {
+    const trail = [];
+    return {
+      trail,
+      options: { digestKey: KEY, sink: (r) => void trail.push(r), sleep: async () => {} },
+    };
+  }
+
+  async function stored() {
+    const { a, models } = harness;
+    return harness.inTenant(a, () => models.Agent.findOne({ id: agentId }).lean().exec());
+  }
+
+  it('migrates, verifies and rolls back for an editor, keeping every other field and the history', async () => {
+    const api = gatewayAs(editor);
+    const { trail, options } = trailOf();
+
+    const plan = await planRetarget(list(), api, options);
+    const applied = await applyRetarget(list(), api, { ...options, trail: trail.slice() });
+    const verified = await verifyRetarget(list(), trail.slice(), api, options);
+    const migrated = trail.find((r) => r.outcome === 'migrated');
+    const rolledBack = await rollbackRetarget(list(), migrated, api, options);
+
+    expect(plan.summary.ok).toBe(true);
+    expect(applied).toEqual({ counts: { migrated: 1 }, ok: true, halted: false });
+    expect(verified.counts).toEqual({ verified: 1 });
+    expect(rolledBack.outcome).toBe('rolled_back');
+    const agent = await stored();
+    expect(agent.versions.map((v) => v.model)).toEqual([SOURCE.model, TARGET.model, SOURCE.model]);
+    expect(agent.model).toBe(SOURCE.model);
+    expect(agent.tools).toEqual(['file_search']);
+    expect(agent.model_parameters).toEqual({ max_tokens: 512 });
+    expect(agent.versions.some((v) => 'expected' in v)).toBe(false);
+  });
+
+  it('refuses a replay of the migration PATCH after the rollback (409, nothing written)', async () => {
+    const api = gatewayAs(editor);
+    const { trail, options } = trailOf();
+    await planRetarget(list(), api, options);
+    await applyRetarget(list(), api, { ...options, trail: trail.slice() });
+    const migrated = trail.find((r) => r.outcome === 'migrated');
+    await rollbackRetarget(list(), migrated, api, options);
+
+    const replay = await harness.call(editor, 'patch', `/api/agents/${agentId}`, {
+      ...TARGET,
+      expected: {
+        updatedAt: migrated.before.updatedAt,
+        version: migrated.before.version,
+        provider: SOURCE.provider,
+        model: SOURCE.model,
+      },
+    });
+
+    expect(replay.status).toBe(409);
+    expect(replay.body.details).toEqual({
+      code: 'agent_precondition_failed',
+      fields: expect.arrayContaining(['updatedAt', 'version']),
+    });
+    const agent = await stored();
+    expect(agent.model).toBe(SOURCE.model);
+    expect(agent.versions).toHaveLength(3);
+  });
+
+  it('writes nothing for an editor without the agent CREATE permission', async () => {
+    const api = gatewayAs(noCreate);
+    const { trail, options } = trailOf();
+    await planRetarget(list(), api, options);
+
+    const applied = await applyRetarget(list(), api, { ...options, trail: trail.slice() });
+
+    expect(applied.ok).toBe(false);
+    expect(trail.at(-1).reasons).toContain('write_rejected:http_403');
+    expect((await stored()).versions).toHaveLength(1);
+  });
+
+  it('writes nothing for a member without EDIT on the agent, whatever the precondition says', async () => {
+    const api = gatewayAs(harness.plain);
+    const { options } = trailOf();
+
+    const plan = await planRetarget(list(), api, options).catch((error) => error);
+    const direct = await harness.call(harness.plain, 'patch', `/api/agents/${agentId}`, {
+      ...TARGET,
+      expected: { version: 1, provider: SOURCE.provider, model: SOURCE.model },
+    });
+
+    /** `/expanded` is EDIT-gated: the read itself is refused, before any write is decided. */
+    expect(plan).toMatchObject({ kind: 'rejected', code: 'http_403' });
+    expect(direct.status).toBe(403);
+    expect((await stored()).versions).toHaveLength(1);
+  });
+
+  it('does not find a tenant-A agent from tenant B, and writes nothing there', async () => {
+    const api = gatewayAs(harness.b);
+    const { trail, options } = trailOf();
+    const fromB = { ...list(), tenantId: harness.b.tenantId };
+
+    await planRetarget(fromB, api, options);
+    const applied = await applyRetarget(fromB, api, { ...options, trail: trail.slice() });
+    const direct = await harness.call(harness.b, 'patch', `/api/agents/${agentId}`, {
+      ...TARGET,
+      expected: { version: 1, provider: SOURCE.provider, model: SOURCE.model },
+    });
+
+    expect(applied.ok).toBe(false);
+    expect(trail.filter((r) => r.mode === 'plan').at(-1).reasons).toContain('not_found');
+    expect([403, 404]).toContain(direct.status);
+    expect((await stored()).versions).toHaveLength(1);
+  });
+
+  it('refuses an invalid token before any agent is read', async () => {
+    /** Not through `call`: a refused token reaches no database command for it to judge. */
+    const token = jwt.sign({ id: editor.userId }, 'not-the-server-secret', { expiresIn: '1h' });
+    const send = (method, url) =>
+      request(harness.app)
+        [method](url)
+        .set('Authorization', `Bearer ${token}`)
+        .set('User-Agent', BROWSER_USER_AGENT);
+
+    const read = await send('get', `/api/agents/${agentId}/expanded`);
+    const write = await send('patch', `/api/agents/${agentId}`).send({
+      ...TARGET,
+      expected: { version: 1, provider: SOURCE.provider, model: SOURCE.model },
+    });
+
+    expect(read.status).toBe(401);
+    expect(write.status).toBe(401);
+    expect((await stored()).versions).toHaveLength(1);
+  });
+});

@@ -13,7 +13,14 @@ export type {
 export { RetargetGatewayError, RetargetSafeError } from './types';
 export { parseRetargetList, normalizeOrigin, MAX_RETARGET_AGENTS } from './list';
 export { RetargetReason, RetargetWarning } from './checks';
-export { applyRetarget, planRetarget, verifyRetarget, rollbackRetarget } from './engine';
+export {
+  planRetarget,
+  applyRetarget,
+  verifyRetarget,
+  resolveRetarget,
+  rollbackRetarget,
+  rollbackSourceRecord,
+} from './engine';
 export { createRetargetGateway, createRetargetReader } from './http';
 export {
   readTrail,

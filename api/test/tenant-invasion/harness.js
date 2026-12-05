@@ -694,4 +694,4 @@ async function createHarness() {
   };
 }
 
-module.exports = { createHarness };
+module.exports = { createHarness, BROWSER_USER_AGENT };
