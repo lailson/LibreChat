@@ -212,6 +212,23 @@ function casosAdversarios(real) {
         '      foo_note: a\r      image_divisor: 5.5',
       ),
     },
+    // --- Comitê r9: merge key com número. O js-yaml padrão recusa o arquivo;
+    // o número guardado com o texto (Literal) é objeto e passava no merge.
+    {
+      nome: 'merge "<<: 5" em meta',
+      tipo: 'negativa',
+      texto: trocar(negativa, /^(meta:\n)/m, '$1  <<: 5\n'),
+    },
+    {
+      nome: 'merge "<<: 5.5" na raiz',
+      tipo: 'negativa',
+      texto: `<<: 5.5\n${negativa}`,
+    },
+    {
+      nome: 'merge "<<: [1, 2]" fora de meta.fx',
+      tipo: 'negativa',
+      texto: `${negativa}\nzz: {<<: [1, 2]}\n`,
+    },
     {
       nome: 'meta renomeado: sem meta.fx',
       tipo: 'negativa',
@@ -231,6 +248,9 @@ const JS_YAML_RECUSA = new Set([
   'documento inteiro como escalar ("--- |")',
   'image_divisor com NBSP depois do dois-pontos',
   "'image_divisor' citado a 8 espaços no lugar do divisor",
+  'merge "<<: 5" em meta',
+  'merge "<<: 5.5" na raiz',
+  'merge "<<: [1, 2]" fora de meta.fx',
   '"margin_floor_pct" citado a 8 espaços no lugar do piso',
 ]);
 

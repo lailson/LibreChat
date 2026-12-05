@@ -182,6 +182,10 @@ const objeto = (v) => Object.prototype.toString.call(v) === '[object Object]';
 function readFx(texto) {
   let doc;
   try {
+    // Primeiro o js-yaml padrão decide se o arquivo é legível; só então o schema
+    // que guarda o texto dos números. O Literal é objeto, e um merge `<<: 5` que
+    // o js-yaml recusa passava por ele (Fable, r9 da #387).
+    yaml.load(texto, { schema: yaml.DEFAULT_SCHEMA });
     doc = yaml.load(texto, { schema: SCHEMA });
   } catch (erro) {
     throw new Error(`meta.fx: o yaml não é lido pelo js-yaml: ${erro.message.split('\n')[0]}`);

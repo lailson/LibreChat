@@ -743,6 +743,8 @@ for (const caso of casos) {
       codigo = await run({ texto: caso.texto, now: NOVO_DIA, env, fetchImpl: impl, log: calado });
     } catch (erro) {
       assert.match(erro.message, RECUSA);
+      // A recusa não fecha nada, nem a fx-sensor-unreadable (Fable, r9 da #387).
+      assert.ok(!chamadas.some((c) => c.chave.startsWith('PATCH')), 'fechou uma issue');
       assert.ok(
         chamadas.every(
           (c) => c.chave.includes(UNREADABLE_ISSUE_LABEL) || c.chave.includes('/issues/24'),
@@ -938,14 +940,21 @@ for (const [campo, v, numero] of [
   });
 }
 
+// A prova do domínio é o readFx, que confere o TEXTO do yaml. Conferir
+// String(n) aqui recusava um piso válido: 0.00000001 escreve-se 1e-8 no JS e o
+// selftest ficava vermelho em todo PR (Astra, r9 da #387).
 test('o arquivo real e o fixture estão dentro do domínio', () => {
-  for (const arquivo of [TABELA, FIXTURE]) {
-    const { BRL } = readFx(fs.readFileSync(arquivo, 'utf8'));
-    for (const [campo, { min, max }] of Object.entries(DOMINIO_FX)) {
-      assert.ok(BRL[campo] >= min && BRL[campo] <= max, `${arquivo}: ${campo}`);
-      assert.match(String(BRL[campo]), /^\d+(?:\.\d{1,8})?$/, `${arquivo}: ${campo}`);
-    }
+  const textos = {
+    [TABELA]: fs.readFileSync(TABELA, 'utf8'),
+    [FIXTURE]: FIXO,
+    'fixture com o piso mínimo': valor('margin_floor_pct', '0.00000001', FIXO),
+    'fixture com o piso 0.0000001': valor('margin_floor_pct', '0.0000001', FIXO),
+  };
+  for (const [nome, texto] of Object.entries(textos)) {
+    const { BRL } = readFx(texto);
+    for (const campo of Object.keys(DOMINIO_FX)) assert.ok(campo in BRL, `${nome}: ${campo}`);
   }
+  assert.equal(readFx(textos['fixture com o piso mínimo']).BRL.margin_floor_pct, 1e-8);
   assert.equal(CASAS_FX, 8);
 });
 
