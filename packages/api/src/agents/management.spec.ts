@@ -54,6 +54,12 @@ describe('Agent Management contract', () => {
     ).toBe(false);
   });
   describe('inputs', () => {
+    it('does not offer the browser precondition: expected is an unknown field', () => {
+      expect(
+        agentManagementUpdateSchema.safeParse({ model: 'm', expected: { version: 1 } }).success,
+      ).toBe(false);
+    });
+
     it('keeps create and update fields aligned with the browser Agent validators', () => {
       expect(
         agentManagementCreateSchema.parse({

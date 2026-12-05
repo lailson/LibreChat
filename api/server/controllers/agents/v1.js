@@ -2,7 +2,7 @@ const { z } = require('zod');
 const { load } = require('js-yaml');
 const fs = require('fs').promises;
 const { nanoid } = require('nanoid');
-const { logger } = require('@librechat/data-schemas');
+const { logger, assertAgentPrecondition } = require('@librechat/data-schemas');
 const {
   refreshS3Url,
   splitMCPToolKey,
@@ -48,6 +48,9 @@ const {
   resolveAgentWorkspaceRestoreConfiguration,
   shouldValidateAgentWorkspaceDefaultBinding,
   validateAgentWorkspaceDefaultBinding,
+  takeAgentUpdatePrecondition,
+  AGENT_PRECONDITION_HEADER,
+  AGENT_PRECONDITION_APPLIED,
 } = require('@librechat/api');
 const {
   Time,
@@ -1083,6 +1086,11 @@ const updateAgentHandler = async (req, res) => {
     const id = req.params.id;
     /** See the create path: retain hydrated file IDs through validation. */
     normalizeToolResourceFiles(req.body?.tool_resources);
+    const precondition = takeAgentUpdatePrecondition(req.body);
+    if (!precondition.ok) {
+      return res.status(400).json({ error: 'Invalid request data', details: precondition.error });
+    }
+    const expected = precondition.value;
     const validatedData = agentUpdateSchema.parse(req.body);
     // Preserve explicit null for avatar to allow resetting the avatar
     const {
@@ -1370,12 +1378,22 @@ const updateAgentHandler = async (req, res) => {
       updateData.$unset = { ...updateData.$unset, git_identity: 1 };
     }
 
-    let updatedAgent =
-      Object.keys(updateData).length > 0
-        ? await db.updateAgent({ id }, updateData, {
-            updatingUserId: req.user.id,
-          })
-        : existingAgent;
+    const hasUpdate = Object.keys(updateData).length > 0;
+    if (!hasUpdate && expected) {
+      assertAgentPrecondition(existingAgent, expected);
+    }
+    let updatedAgent = hasUpdate
+      ? await db.updateAgent({ id }, updateData, {
+          updatingUserId: req.user.id,
+          expected,
+        })
+      : existingAgent;
+    if (!updatedAgent) {
+      return res.status(404).json({ error: 'Agent not found' });
+    }
+    if (expected) {
+      res.set(AGENT_PRECONDITION_HEADER, AGENT_PRECONDITION_APPLIED);
+    }
 
     // Add version count to the response
     updatedAgent.version = updatedAgent.versions ? updatedAgent.versions.length : 0;

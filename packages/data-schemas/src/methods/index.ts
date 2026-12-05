@@ -183,6 +183,13 @@ import {
   type AgentGraphAccessContext,
   type AgentFileAttribution,
 } from './agent';
+import {
+  AgentPreconditionError,
+  AGENT_PRECONDITION_FAILED,
+  assertAgentPrecondition,
+  type AgentUpdatePrecondition,
+  type AgentPreconditionField,
+} from './agentPrecondition';
 /* Config */
 import { createConfigMethods, type ConfigMethods } from './config';
 import {
@@ -205,6 +212,11 @@ import { createInsightsMethods, type InsightsMethods } from './insights';
 export {
   runAfterTransaction,
   RoleConflictError,
+  AgentPreconditionError,
+  AGENT_PRECONDITION_FAILED,
+  assertAgentPrecondition,
+  type AgentUpdatePrecondition,
+  type AgentPreconditionField,
   MCPAuthorityProofError,
   MAX_MCP_AUTHORITY_TARGETS,
   DEFAULT_REFRESH_TOKEN_EXPIRY,

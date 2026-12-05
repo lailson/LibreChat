@@ -1117,6 +1117,17 @@ export type AgentCreateParams = {
 >;
 
 export type AgentUpdateParams = {
+  /**
+   * Optimistic concurrency: apply the update only if the agent still matches this read, else
+   * 409 `agent_precondition_failed`. The server confirms enforcement with the response header
+   * `X-Agent-Precondition: applied`; a server without the feature ignores the field.
+   */
+  expected?: {
+    updatedAt?: string;
+    version?: number;
+    provider?: string;
+    model?: string | null;
+  };
   name?: string | null;
   description?: string | null;
   avatar?: AgentAvatar | null;
