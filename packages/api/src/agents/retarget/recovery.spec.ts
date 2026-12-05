@@ -1345,3 +1345,113 @@ describe('committee r2 on #393', () => {
     expect(rollback.outcome).toBe('rolled_back');
   });
 });
+
+/** Committee r3 on #393: the guards that were left without a test. */
+describe('committee r3 on #393', () => {
+  const failNextRead = (api: Fleet, code: string) => {
+    const realRead = api.readAgent.bind(api);
+    api.readAgent = async () => {
+      api.readAgent = realRead;
+      throw new RetargetGatewayError('rejected', code);
+    };
+  };
+
+  /** Run 1 loses the answer of a PATCH that never lands: its intent stays pending. */
+  async function pendingIntentRun() {
+    const ctx = setup(['agent_a']);
+    await planRetarget(ctx.list, ctx.api, ctx.options);
+    const real = ctx.api.updateAgent.bind(ctx.api);
+    ctx.api.updateAgent = async () => {
+      throw new RetargetGatewayError('uncertain', 'timeout');
+    };
+    await ctx.apply();
+    ctx.api.updateAgent = real;
+    return { ...ctx, real };
+  }
+
+  it('keeps the pending write when the rollback restore lands without the precondition (1)', async () => {
+    const { api, trail, apply, list, options } = await pendingIntentRun();
+    /** The late PATCH lands, then the restore reaches a handler without the precondition. */
+    api.edit('agent_a', { ...TARGET });
+    api.legacyPatches = true;
+    const source = rollbackSourceRecord(list, trail.slice(), 'agent_a', options) as TrailRecord;
+    const rollback = await rollbackRetarget(list, source, api, options);
+    api.legacyPatches = false;
+
+    expect(rollback.reasons).toContain('precondition_not_applied');
+    expect(rollback.reasons).toContain('earlier_write_unconfirmed');
+    await expect(
+      resolveRetarget(list, 'agent_a', api, { ...options, trail: trail.slice() }),
+    ).rejects.toThrow('refused:');
+    await apply();
+    expect(last(applies(trail, 'agent_a'))?.reasons).toContain('unresolved_intent');
+  });
+
+  it('asks no review for a write refused outright whose re-read failed, and the next run migrates (2)', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    const real = api.updateAgent.bind(api);
+    api.updateAgent = async () => {
+      failNextRead(api, 'http_503');
+      throw new RetargetGatewayError('rejected', 'http_403');
+    };
+    await apply();
+    api.updateAgent = real;
+
+    expect(last(applies(trail, 'agent_a'))?.reasons).toEqual([
+      'write_rejected:http_403',
+      'read_failed:http_503',
+    ]);
+    const next = await apply();
+    expect(next.counts).toEqual({ migrated: 1 });
+  });
+
+  it('keeps the review for a 409 whose re-read failed: another writer changed the agent (2)', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    const real = api.updateAgent.bind(api);
+    api.updateAgent = async (id, update, expected) => {
+      api.edit(id, { description: 'owner edit' });
+      failNextRead(api, 'http_503');
+      return real(id, update, expected);
+    };
+    await apply();
+    api.updateAgent = real;
+
+    expect(last(applies(trail, 'agent_a'))?.reasons).toEqual([
+      'write_rejected:precondition_failed',
+      'read_failed:http_503',
+      'state_changed_after_failed_write',
+      MANUAL_REVIEW,
+    ]);
+    const next = await apply();
+    expect(next.counts).toEqual({ blocked: 1 });
+  });
+
+  it('does not mark a rollback from a migration as leaving an earlier write pending (3, P3)', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    await apply();
+    api.updateAgent = async () => {
+      throw new RetargetGatewayError('rejected', 'http_403');
+    };
+    const source = rollbackSourceRecord(list, trail.slice(), 'agent_a', options) as TrailRecord;
+    expect(source.outcome).toBe('migrated');
+    const rollback = await rollbackRetarget(list, source, api, options);
+
+    expect(rollback.reasons).toEqual(['rollback_rejected:http_403', MANUAL_REVIEW]);
+  });
+
+  it('does not add the earlier marker to a restore already left write_unconfirmed (3, P5)', async () => {
+    const { api, trail, list, options } = await pendingIntentRun();
+    api.edit('agent_a', { ...TARGET });
+    api.updateAgent = async () => {
+      throw new RetargetGatewayError('uncertain', 'timeout');
+    };
+    const source = rollbackSourceRecord(list, trail.slice(), 'agent_a', options) as TrailRecord;
+    const rollback = await rollbackRetarget(list, source, api, options);
+
+    expect(rollback.reasons).toContain(WRITE_UNCONFIRMED);
+    expect(rollback.reasons).not.toContain('earlier_write_unconfirmed');
+  });
+});
