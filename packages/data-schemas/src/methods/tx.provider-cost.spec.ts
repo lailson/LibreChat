@@ -30,10 +30,16 @@ const { staleQuotes, readFx, marginAlerts } = require('../../../../scripts/fx-qu
   marginAlerts: (fx: Record<string, FxLinha>) => { vermelhos: string[]; amarelos: string[] };
 };
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { casosAdversarios } = require('../../../../scripts/fx-quote-age.casos.cjs') as {
-  casosAdversarios: (real: string) => {
-    casos: { nome: string; texto: string; tipo: 'negativa' | 'baixa' }[];
+const { casosAdversarios, fronteiras } = require('../../../../scripts/fx-quote-age.casos.cjs') as {
+  casosAdversarios: (base: string) => {
+    casos: { nome: string; texto: string; tipo: 'negativa' | 'baixa'; yaml: 'le' | 'recusa' }[];
   };
+  fronteiras: (base: string) => {
+    nome: string;
+    texto: string;
+    margem: 'alarma' | 'fecha';
+    margemBaixa: 'alarma' | 'fecha';
+  }[];
 };
 
 // One instant for the file: the yaml side (`vigente`) and the image side read the
@@ -204,6 +210,45 @@ function vigiadosJsYaml(texto: string): Record<string, Record<string, unknown>> 
  * O veredito do sensor sobre cada issue: 'alarma' (abre ou comenta) ou 'fecha'
  * (fecha a aberta). É o que o run() faz com as listas de achados.
  */
+const FIXTURE_FX = path.join(
+  __dirname,
+  '..',
+  '..',
+  '..',
+  '..',
+  'scripts',
+  'fx-quote-age.fixture.yaml',
+);
+const ESCALA = BigInt(10) ** BigInt(12);
+const CEM = BigInt(100);
+/** Valor em 10^-12 (toFixed), sem passar pela aritmética do sensor. */
+const escalado = (n: number) => BigInt(n.toFixed(12).replace('.', ''));
+/**
+ * Veredito de REFERÊNCIA, calculado à parte a partir dos valores do js-yaml:
+ * idade em dias de calendário e margem em inteiros de 10^-12, sem chamar
+ * marginAlerts nem staleQuotes. Comparar o sensor com ele mesmo não pegava erro
+ * de decisão (Astra, r7 da #387: margem arredondada a 0,5% fechava fx-margin-low).
+ */
+function referencia(fx: Record<string, Record<string, unknown>>, now: number) {
+  const hoje = Math.floor(now / 86400000);
+  let idade = false;
+  let margem = false;
+  let margemBaixa = false;
+  for (const linha of Object.values(fx)) {
+    const em = Date.parse(`${String(linha.checked_at)}T00:00:00Z`) / 86400000;
+    const dias = hoje - em;
+    if (!(dias >= 0 && dias < Number(linha.staleness_days) + 1)) idade = true;
+    if (!('image_divisor' in linha)) continue;
+    const c = escalado(linha.per_usd as number);
+    const d = escalado(linha.image_divisor as number);
+    const p = escalado((linha.margin_floor_pct as number | undefined) ?? 0.5);
+    if (c <= d) margem = true;
+    else if (CEM * ESCALA * (c - d) < p * d) margemBaixa = true;
+  }
+  const acao = (alarma: boolean) => (alarma ? 'alarma' : 'fecha');
+  return { idade: acao(idade), margem: acao(margem), margemBaixa: acao(margemBaixa) };
+}
+
 function veredito(fx: Record<string, FxLinha>, now: number) {
   const acao = (achados: string[]) => (achados.length > 0 ? 'alarma' : 'fecha');
   const { vermelhos, amarelos } = marginAlerts(fx);
@@ -331,8 +376,14 @@ describe('o preço da frota contra o custo do provedor', () => {
     }
   });
 
+  // Do arquivo de preços VIVO só se exige que o sensor o leia com os valores do
+  // js-yaml; nada sobre a cotação de hoje estar saudável, que deixaria vermelho
+  // todo PR no dia em que o câmbio cair (Fable, r7 da #387). As variantes e os
+  // vereditos usam o fixture fixo.
   it('o sensor lê meta.fx com os valores do js-yaml', () => {
-    const texto = fs.readFileSync(TABELA, 'utf8');
+    const real = fs.readFileSync(TABELA, 'utf8');
+    expect(readFx(real)).toEqual(vigiadosJsYaml(real));
+    const texto = fs.readFileSync(FIXTURE_FX, 'utf8');
     const variantes = [
       texto,
       texto.replace(/^( {6}image_divisor:)/m, '\n    # nota\n$1'),
@@ -348,16 +399,25 @@ describe('o preço da frota contra o custo do provedor', () => {
     }
   });
 
-  // As formas de YAML com que Astra e Fable fizeram o leitor feito à mão ler
-  // outro câmbio (rodadas 5 e 6 da #387): o sensor tem de ler o valor do js-yaml
-  // ou RECUSAR. Recusar quando o js-yaml lê é o lado seguro (o esquema do sensor
-  // é mais estrito); ler outro valor nunca. O run() de cada caso, com as issues,
-  // está na prova do sensor.
-  it('reproduções de Astra e Fable: o sensor lê o valor do js-yaml ou recusa', () => {
-    const { casos } = casosAdversarios(fs.readFileSync(TABELA, 'utf8'));
-    expect(casos.length).toBeGreaterThanOrEqual(16);
+  // As formas de YAML com que Astra, Fable e GLM fizeram o leitor ler outro
+  // câmbio (rodadas 5 a 7 da #387). Cada caso chega ao ponto que anuncia: o
+  // js-yaml instalado lê o documento (ou o recusa, nos declarados inválidos), e
+  // o sensor lê o MESMO valor ou recusa. O run() de cada caso está na prova.
+  it('reproduções de Astra, Fable e GLM: o sensor lê o valor do js-yaml ou recusa', () => {
+    const { casos } = casosAdversarios(fs.readFileSync(FIXTURE_FX, 'utf8'));
+    expect(casos.length).toBeGreaterThanOrEqual(25);
     const lidos: string[] = [];
     for (const caso of casos) {
+      let jsYamlLe = true;
+      try {
+        yaml.load(caso.texto);
+      } catch {
+        jsYamlLe = false;
+      }
+      expect({ caso: caso.nome, yaml: jsYamlLe ? 'le' : 'recusa' }).toEqual({
+        caso: caso.nome,
+        yaml: caso.yaml,
+      });
       let lido: Record<string, FxLinha>;
       try {
         lido = readFx(caso.texto);
@@ -372,23 +432,23 @@ describe('o preço da frota contra o custo do provedor', () => {
       });
     }
     // Controle: há casos que o sensor lê, e não só recusas.
-    expect(lidos.length).toBeGreaterThanOrEqual(4);
+    expect(lidos.length).toBeGreaterThanOrEqual(8);
   });
 
-  // GLM 5.4 (r6): comparar campos não basta, o que importa é o que o sensor faz
-  // com cada issue. Para o arquivo real e cada caso, o veredito do sensor sobre
-  // idade, margem e margem baixa é o mesmo que o dos valores do js-yaml, ou o
-  // sensor recusa (exit 2, nenhuma dessas issues mexida). E nenhum caso que o
-  // sensor lê fecha a issue que o caso exige aberta.
-  it('o veredito do sensor sobre cada issue é o dos valores do js-yaml, ou recusa', () => {
-    const real = fs.readFileSync(TABELA, 'utf8');
+  // GLM 5.4 (r6) e Astra (r7): o que importa é o que o sensor faz com cada
+  // issue, e a régua não pode ser o próprio sensor. Para o fixture, cada caso e
+  // cada fronteira exata da margem, o veredito do sensor (idade, margem, margem
+  // baixa) é o da REFERÊNCIA independente sobre os valores do js-yaml, ou o
+  // sensor recusa. Nenhum caso lido fecha a issue que exige aberta, e cada
+  // fronteira dá o veredito calculado à mão.
+  it('o veredito do sensor sobre cada issue é o da referência independente, ou recusa', () => {
+    const fixo = fs.readFileSync(FIXTURE_FX, 'utf8');
     const agora = Date.parse('2026-12-01T12:00:00Z');
-    const { casos } = casosAdversarios(real);
     const exige = { negativa: 'margem', baixa: 'margemBaixa' } as const;
     const lidos: string[] = [];
     for (const { nome, texto, tipo } of [
-      { nome: 'real', texto: real, tipo: undefined },
-      ...casos,
+      { nome: 'fixture', texto: fixo, tipo: undefined },
+      ...casosAdversarios(fixo).casos,
     ]) {
       let doSensor: ReturnType<typeof veredito>;
       try {
@@ -397,12 +457,25 @@ describe('o preço da frota contra o custo do provedor', () => {
         continue;
       }
       lidos.push(nome);
-      const doJsYaml = veredito(vigiadosJsYaml(texto) as Record<string, FxLinha>, agora);
-      expect({ nome, veredito: doSensor }).toEqual({ nome, veredito: doJsYaml });
+      expect({ nome, veredito: doSensor }).toEqual({
+        nome,
+        veredito: referencia(vigiadosJsYaml(texto), agora),
+      });
       if (tipo) expect({ nome, acao: doSensor[exige[tipo]] }).toEqual({ nome, acao: 'alarma' });
     }
-    expect(lidos).toContain('real');
-    expect(lidos.length).toBeGreaterThanOrEqual(5);
+    expect(lidos).toContain('fixture');
+    expect(lidos.length).toBeGreaterThanOrEqual(8);
+    for (const f of fronteiras(fixo)) {
+      const esperado = { idade: 'fecha', margem: f.margem, margemBaixa: f.margemBaixa };
+      expect({ nome: f.nome, ref: referencia(vigiadosJsYaml(f.texto), agora) }).toEqual({
+        nome: f.nome,
+        ref: esperado,
+      });
+      expect({ nome: f.nome, sensor: veredito(readFx(f.texto), agora) }).toEqual({
+        nome: f.nome,
+        sensor: esperado,
+      });
+    }
   });
 
   it('o gate de PR ainda pega câmbio ilegível ou datado no futuro', () => {

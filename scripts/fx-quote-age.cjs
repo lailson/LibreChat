@@ -141,7 +141,7 @@ function readFx(texto) {
     if (!MOEDA_FX.test(moeda)) recusa('moeda fora da forma "XXX" (três maiúsculas)');
     if (!objeto(campos)) recusa('a moeda não é um mapa');
     for (const [chave, valor] of Object.entries(campos)) {
-      if (chave in CAMPOS_FX) continue;
+      if (Object.hasOwn(CAMPOS_FX, chave)) continue;
       if (!TEXTO_FX.test(chave)) recusa(`chave desconhecida ${JSON.stringify(chave)}`);
       if (typeof valor !== 'string') recusa(`${chave} tem de ser texto`);
     }
@@ -177,6 +177,14 @@ function staleQuotes(fx, now) {
       vencidas.push(`${moeda}: checked_at/staleness_days ilegível — o sensor não sabe a idade`);
       continue;
     }
+    // Data depois de hoje (UTC) não é cotação em dia: é erro de digitação, e
+    // tratá-la como fresca fecharia a issue de idade por anos (Astra, r5).
+    if (em > fimDoDia) {
+      vencidas.push(
+        `${moeda}: checked_at ${linha.checked_at} no futuro — o sensor não sabe a idade`,
+      );
+      continue;
+    }
     const idade = (fimDoDia - em) / DIA_MS;
     if (idade > linha.staleness_days + FOLGA_SENSOR_DIAS) {
       vencidas.push(
@@ -188,20 +196,43 @@ function staleQuotes(fx, now) {
 }
 
 /**
- * Margem em %, arredondada a MARGEM_CASAS casas decimais. Sem o arredondamento,
- * 5,5275 / 5,5 - 1 dá 0,49999999999998934% em ponto flutuante e a margem
- * decimal de 0,5% exatos ficava "abaixo do piso de 0,5%". Seis casas de % são
- * 1e-8 da razão: muito abaixo do passo da cotação (1e-4) e do divisor.
+ * O número como fração decimal EXATA `{ num, den }` (BigInt), a partir da forma
+ * decimal mais curta que o JS dá para ele, que é a que o yaml escreveu (até 15
+ * dígitos). 5.52749999 vira 552749999 / 10^8.
  */
-const MARGEM_CASAS = 6;
-const margemPct = (cotacao, divisor) =>
-  Number(((cotacao / divisor - 1) * 100).toFixed(MARGEM_CASAS));
+function racional(n) {
+  const [mantissa, expoente = '0'] = String(n).split('e');
+  const [inteira, fracao = ''] = mantissa.split('.');
+  const e = Number(expoente) - fracao.length;
+  const num = BigInt(inteira + fracao);
+  return e >= 0 ? { num: num * 10n ** BigInt(e), den: 1n } : { num, den: 10n ** BigInt(-e) };
+}
+
 /**
- * Margem positiva exibida com 2 casas TRUNCADAS: arredondar mostrava 0,4999%
- * como "0.50%, abaixo do piso de 0.5%". Pelo texto, não por Math.floor, que
- * erra em 0,29 * 100 = 28,999….
+ * Margem comparada SEM arredondar: com frações decimais exatas, não com ponto
+ * flutuante. Arredondar a margem para decidir dava falso verde (Astra, r7 da
+ * #387): 5.52749999 / 5.5 - 1 = 0,4999998%, arredondada a 0,5%, "não abaixo do
+ * piso", e a issue fx-margin-low fechava. E o ponto flutuante sozinho dava o
+ * falso amarelo oposto: 5.5275 / 5.5 - 1 = 0,49999999999998934%, quando o
+ * decimal é 0,5% exatos. `negativa`: cotação <= divisor; `abaixo`: margem < piso.
+ * `centesimos` (truncados) é só para a mensagem.
  */
-const truncado = (margem) => margem.toFixed(MARGEM_CASAS).replace(/(\.\d{2})\d*$/, '$1');
+function margemExata(cotacao, divisor, piso) {
+  const c = racional(cotacao);
+  const d = racional(divisor);
+  const p = racional(piso);
+  // c/d - 1 = (cn*dd - dn*cd) / (dn*cd); tudo positivo nos denominadores.
+  const dif = c.num * d.den - d.num * c.den;
+  const base = d.num * c.den;
+  return {
+    negativa: dif <= 0n,
+    // 100 * dif / base < pn / pd  <=>  100 * pd * dif < pn * base
+    abaixo: 100n * p.den * dif < p.num * base,
+    centesimos: dif > 0n ? (10000n * dif) / base : undefined,
+  };
+}
+/** Centésimos de ponto percentual, truncados, como texto: 49n vira '0.49'. */
+const pct = (centesimos) => `${centesimos / 100n}.${String(centesimos % 100n).padStart(2, '0')}`;
 
 /**
  * Margem da tabela de cada moeda com `image_divisor`: `vermelhos` quando a
@@ -228,14 +259,15 @@ function marginAlerts(fx) {
       );
       continue;
     }
-    const margem = margemPct(cotacao, divisor);
-    if (cotacao <= divisor) {
+    const margem = margemExata(cotacao, divisor, piso);
+    if (margem.negativa) {
+      const exibida = ((cotacao / divisor - 1) * 100).toFixed(2);
       vermelhos.push(
-        `${moeda}: cotação ${cotacao} <= divisor da imagem ${divisor} — a tabela ${moeda} vende abaixo do custo (margem ${margem.toFixed(2)}%)`,
+        `${moeda}: cotação ${cotacao} <= divisor da imagem ${divisor} — a tabela ${moeda} vende abaixo do custo (margem ${exibida}%)`,
       );
-    } else if (margem < piso) {
+    } else if (margem.abaixo) {
       amarelos.push(
-        `${moeda}: margem da tabela ${moeda} de ${truncado(margem)}% (cotação ${cotacao}, divisor ${divisor}), abaixo do piso de ${piso}%`,
+        `${moeda}: margem da tabela ${moeda} de ${pct(margem.centesimos)}% (cotação ${cotacao}, divisor ${divisor}), abaixo do piso de ${piso}%`,
       );
     }
   }

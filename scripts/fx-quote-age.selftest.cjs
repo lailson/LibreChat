@@ -10,8 +10,10 @@
  *   node --test scripts/fx-quote-age.selftest.cjs
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const { spawnSync } = require('child_process');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
@@ -31,9 +33,16 @@ const {
   exitCode,
   run,
 } = require('./fx-quote-age.cjs');
-const { casosAdversarios } = require('./fx-quote-age.casos.cjs');
+const { casosAdversarios, fronteiras } = require('./fx-quote-age.casos.cjs');
+const yaml = require('./vendor/js-yaml/js-yaml.js');
 
 const TABELA = path.join(__dirname, '..', 'pricing', 'provider-costs.yaml');
+/**
+ * Fixture FIXO (cotação 5.5593, divisor 5.5, piso 0.5, checked_at 2026-12-01):
+ * os controles não dependem da cotação viva, que muda toda semana. Do arquivo
+ * de preços a prova só exige que seja legível (Fable, r7 da #387).
+ */
+const FIXTURE = path.join(__dirname, 'fx-quote-age.fixture.yaml');
 const WORKFLOW = path.join(__dirname, '..', '.github', 'workflows', 'labschat-fx-quote-age.yml');
 const REPO = 'acme/repo';
 const BASE = `https://api.github.com/repos/${REPO}`;
@@ -67,12 +76,18 @@ function fakeFetch(rotas) {
   return { impl, chamadas };
 }
 
-test('lê a linha BRL do yaml real', () => {
+// Só LEGÍVEL: nada sobre a margem ou a idade da cotação de hoje, que mudam toda
+// semana e não podem deixar vermelho o job changes de toda PR.
+test('o arquivo de preços real é legível pelo esquema (sem conferir se está saudável)', () => {
   const fx = readFx(fs.readFileSync(TABELA, 'utf8'));
-  assert.deepEqual(Object.keys(fx), ['BRL']);
-  assert.ok(fx.BRL.per_usd > 0);
-  assert.match(fx.BRL.checked_at, /^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(fx.BRL.staleness_days, 7);
+  assert.ok('BRL' in fx);
+  assert.deepEqual(Object.keys(fx.BRL).sort(), [
+    'checked_at',
+    'image_divisor',
+    'margin_floor_pct',
+    'per_usd',
+    'staleness_days',
+  ]);
 });
 
 // A régua conta até o FIM do dia UTC e dá FOLGA_SENSOR_DIAS além de
@@ -191,8 +206,8 @@ test('erro da API sobe — o job tem de ficar vermelho', async () => {
 // cotação / divisor - 1 (o cliente paga preço/divisor em crédito; o custo é
 // preço/cotação).
 
-test('lê o divisor e o piso de margem do yaml real', () => {
-  const fx = readFx(fs.readFileSync(TABELA, 'utf8'));
+test('lê o divisor e o piso de margem do fixture', () => {
+  const fx = readFx(fs.readFileSync(FIXTURE, 'utf8'));
   assert.equal(fx.BRL.image_divisor, 5.5);
   assert.equal(fx.BRL.margin_floor_pct, 0.5);
   assert.equal(MARGEM_PISO_PADRAO_PCT, 0.5);
@@ -208,8 +223,8 @@ test('cotação 5,49 contra divisor 5,5: margem negativa é vermelho', () => {
 
 // Pelo parser, no texto do yaml real: o divisor e o piso vêm DEPOIS de blocos
 // `note:` multilinha, e um corte de moeda sem âncora os perdia em silêncio.
-test('yaml real: 5,49 vermelho, 5,52 amarelo, 5,5593 nada', () => {
-  const real = fs.readFileSync(TABELA, 'utf8');
+test('fixture: 5,49 vermelho, 5,52 amarelo, 5,5593 nada', () => {
+  const real = fs.readFileSync(FIXTURE, 'utf8');
   const com = (cotacao) =>
     marginAlerts({ BRL: readFx(noBRL(real, /^( {6}per_usd:\s*)[0-9.]+/m, `$1${cotacao}`)).BRL });
   assert.equal(com(5.49).vermelhos.length, 1);
@@ -334,13 +349,13 @@ test('exitCode: margem negativa derruba o job, margem baixa não', () => {
 // outro câmbio. Agora o valor é o do js-yaml, e o esquema de meta.fx é conferido
 // à parte: o que não é número finito > 0, data 'AAAA-MM-DD' entre aspas,
 // inteiro > 0 ou chave conhecida é RECUSADO (exit 2), não lido como ausente.
-const REAL = fs.readFileSync(TABELA, 'utf8');
-const valor = (campo, v, texto = REAL) =>
+const FIXO = fs.readFileSync(FIXTURE, 'utf8');
+const valor = (campo, v, texto = FIXO) =>
   noBRL(texto, new RegExp(`^( {6}${campo}:)[^\\n]*`, 'm'), `$1 ${v}`);
-const antes = (campo, inserir, texto = REAL) =>
+const antes = (campo, inserir, texto = FIXO) =>
   noBRL(texto, new RegExp(`^( {6}${campo}:)`, 'm'), `${inserir}$1`);
 const a549 = valor('per_usd', '5.49');
-const RECUSA = /meta\.fx/;
+const RECUSA = /^meta\.fx/;
 
 // A cópia é exatamente a do tarball publicado no npm, não uma edição local.
 // Origem: https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.2.tgz, integrity
@@ -366,11 +381,11 @@ test('o cron continua sem instalar nada e só com issues: write', () => {
   assert.match(wf, /permissions:\n {6}contents: read\n {6}issues: write\n {4}steps:/);
 });
 
-test('o yaml real lê exatamente os campos que a regra usa (controle)', () => {
-  assert.deepEqual(readFx(REAL), {
+test('o fixture lê exatamente os campos que a regra usa (controle)', () => {
+  assert.deepEqual(readFx(FIXO), {
     BRL: {
-      per_usd: readFx(REAL).BRL.per_usd,
-      checked_at: readFx(REAL).BRL.checked_at,
+      per_usd: 5.5593,
+      checked_at: '2026-12-01',
       staleness_days: 7,
       image_divisor: 5.5,
       margin_floor_pct: 0.5,
@@ -459,30 +474,93 @@ for (const [campo, v, lido] of [
   });
 }
 
+// Cada recusa afirma o SEU motivo: um /meta\.fx/ genérico casava com qualquer
+// mensagem, e um ramo do validador podia sumir sem nenhum teste vermelho
+// (mutações do Fable e do GLM, r7 da #387).
+const FX_BLOCO = /^ {2}fx:\n(?:(?: {4,}[^\n]*)?\n)*/m;
 const RECUSADOS = {
-  'chave vigiada escrita errado': (t) => noBRL(t, /^( {6})image_divisor:/m, '$1image_divsor:'),
-  'chave desconhecida na moeda': (t) => antes('image_divisor', '      x: 1\n', t),
-  'nota que não é texto': (t) => noBRL(t, /^( {6}source:)[^\n]*/m, '$1 5'),
-  'moeda fora da forma XXX': (t) => t.replace(/^ {4}BRL:$/m, '    brl:'),
-  'BRL sem per_usd': (t) => noBRL(t, /^ {6}per_usd:[^\n]*\n/m, ''),
-  'BRL sem checked_at': (t) => noBRL(t, /^ {6}checked_at:[^\n]*\n/m, ''),
-  'moeda que não é mapa': (t) => t.replace(/^( {4}BRL:)$/m, '$1 5'),
-  'fx vazio': (t) => t.replace(/^( {2}fx:)\n(?:(?: {4,}[^\n]*)?\n)*/m, '$1 {}\n'),
-  'yaml que não parseia (chave duplicada)': (t) => antes('image_divisor', '      per_usd: 9\n', t),
-  'tab na indentação': (t) => t.replace(/^ {6}(image_divisor:)/m, '\t$1'),
+  'yaml que não parseia (chave duplicada)': [
+    (t) => antes('image_divisor', '      per_usd: 9\n', t),
+    /o yaml não é lido pelo js-yaml: duplicated mapping key/,
+  ],
+  'tab na indentação': [
+    (t) => t.replace(/^ {6}(image_divisor:)/m, '\t$1'),
+    /o yaml não é lido pelo js-yaml/,
+  ],
+  'documento que não é mapa': [() => '- meta\n', /meta\.fx: o documento não é um mapa/],
+  'meta que não é mapa': [() => 'meta: 5\n', /meta\.fx: o documento não tem o mapa meta/],
+  'fx que não é mapa': [() => 'meta:\n  fx: 5\n', /meta\.fx: meta não tem o mapa fx/],
+  'fx vazio': [(t) => t.replace(FX_BLOCO, '  fx: {}\n'), /meta\.fx: bloco sem nenhuma moeda/],
+  'fx só com EUR (sem BRL)': [
+    (t) =>
+      t.replace(
+        FX_BLOCO,
+        "  fx:\n    EUR:\n      per_usd: 0.9\n      checked_at: '2026-12-01'\n      staleness_days: 7\n",
+      ),
+    /meta\.fx: sem a moeda BRL, cuja margem é vigiada/,
+  ],
+  'moeda fora da forma XXX ao lado do BRL': [
+    (t) => t.replace(/^( {2}fx:\n)/m, '$1    brl:\n      per_usd: 1\n'),
+    /meta\.fx\.brl: moeda fora da forma "XXX"/,
+  ],
+  'moeda que não é mapa': [
+    (t) => t.replace(FX_BLOCO, '  fx:\n    BRL: 5\n'),
+    /meta\.fx\.BRL: a moeda não é um mapa/,
+  ],
+  'chave vigiada escrita errado': [
+    (t) => noBRL(t, /^( {6})image_divisor:/m, '$1image_divsor:'),
+    /meta\.fx\.BRL: chave desconhecida "image_divsor"/,
+  ],
+  'chave desconhecida com valor de texto': [
+    (t) => antes('image_divisor', "      x: 'a'\n", t),
+    /meta\.fx\.BRL: chave desconhecida "x"/,
+  ],
+  'chave do protótipo (constructor)': [
+    (t) => antes('image_divisor', "      constructor: 'a'\n", t),
+    /meta\.fx\.BRL: chave desconhecida "constructor"/,
+  ],
+  'nota que não é texto': [
+    (t) => noBRL(t, /^( {6}source:)[^\n]*/m, '$1 5'),
+    /meta\.fx\.BRL: source tem de ser texto/,
+  ],
+  'BRL sem per_usd': [(t) => noBRL(t, /^ {6}per_usd:[^\n]*\n/m, ''), /meta\.fx\.BRL: sem per_usd/],
+  'BRL sem checked_at': [
+    (t) => noBRL(t, /^ {6}checked_at:[^\n]*\n/m, ''),
+    /meta\.fx\.BRL: sem checked_at/,
+  ],
+  'BRL sem staleness_days': [
+    (t) => noBRL(t, /^ {6}staleness_days:[^\n]*\n/m, ''),
+    /meta\.fx\.BRL: sem staleness_days/,
+  ],
+  'BRL sem image_divisor': [
+    (t) => noBRL(t, /^ {6}image_divisor:[^\n]*\n/m, ''),
+    /meta\.fx\.BRL: sem image_divisor/,
+  ],
+  'BRL sem margin_floor_pct': [
+    (t) => noBRL(t, /^ {6}margin_floor_pct:[^\n]*\n/m, ''),
+    /meta\.fx\.BRL: sem margin_floor_pct/,
+  ],
+  "checked_at só com ano e mês ('2026-12')": [
+    (t) => valor('checked_at', "'2026-12'", t),
+    /meta\.fx\.BRL: checked_at tem de ser/,
+  ],
+  "checked_at só com o ano ('2026')": [
+    (t) => valor('checked_at', "'2026'", t),
+    /meta\.fx\.BRL: checked_at tem de ser/,
+  ],
 };
 
-for (const [nome, quebra] of Object.entries(RECUSADOS)) {
-  test(`${nome}: o leitor recusa`, () => {
+for (const [nome, [quebra, motivo]] of Object.entries(RECUSADOS)) {
+  test(`${nome}: o leitor recusa pelo motivo certo`, () => {
     assert.notEqual(quebra(a549), a549, 'a variante não mudou o yaml');
-    assert.throws(() => readFx(quebra(a549)), RECUSA);
+    assert.throws(() => readFx(quebra(a549)), motivo);
   });
 }
 
 test('EUR sem image_divisor é opcional por contrato, e source/notas são texto (controle)', () => {
   const eur =
     "    EUR:\n      per_usd: 0.9\n      checked_at: '2026-12-01'\n      staleness_days: 7\n      source: bce\n      eur_note: x\n";
-  const fx = readFx(REAL.replace(/^( {2}fx:\n)/m, `$1${eur}`));
+  const fx = readFx(FIXO.replace(/^( {2}fx:\n)/m, `$1${eur}`));
   assert.deepEqual(fx.EUR, { per_usd: 0.9, checked_at: '2026-12-01', staleness_days: 7 });
   assert.deepEqual(marginAlerts({ EUR: fx.EUR }), { vermelhos: [], amarelos: [] });
 });
@@ -533,7 +611,7 @@ test('margem recuperada de verdade: fecha a issue negativa (controle)', async ()
     [MARGEM_BAIXA_LISTA]: [200, []],
   });
   assert.equal(
-    await run({ texto: REAL, now: meioDia(REAL), env, fetchImpl: impl, log: calado }),
+    await run({ texto: FIXO, now: meioDia(FIXO), env, fetchImpl: impl, log: calado }),
     0,
   );
 });
@@ -542,13 +620,14 @@ test('margem recuperada de verdade: fecha a issue negativa (controle)', async ()
 // A recusa derruba o job (exit 2) e, com token, abre ou comenta uma issue
 // própria: o vermelho genérico do Actions não pode ser o único sinal enquanto o
 // alarme de margem está mudo. As issues de idade e de margem NÃO são tocadas.
-const quebrado = RECUSADOS['chave vigiada escrita errado'](a549);
+const [quebra, MOTIVO_QUEBRADO] = RECUSADOS['chave vigiada escrita errado'];
+const quebrado = quebra(a549);
 
 test('recusa sem token: rejeita sem nenhuma chamada à API', async () => {
   const { impl, chamadas } = fakeFetch({});
   await assert.rejects(
     run({ texto: quebrado, now: 0, env: {}, fetchImpl: impl, log: calado }),
-    RECUSA,
+    MOTIVO_QUEBRADO,
   );
   assert.equal(chamadas.length, 0);
 });
@@ -559,7 +638,10 @@ test('recusa com token: abre a issue de sensor ilegível e não toca nas outras'
     [`POST ${BASE}/labels`]: [201, {}],
     [`POST ${BASE}/issues`]: [201, { number: 13 }],
   });
-  await assert.rejects(run({ texto: quebrado, now: 0, env, fetchImpl: impl, log: calado }), RECUSA);
+  await assert.rejects(
+    run({ texto: quebrado, now: 0, env, fetchImpl: impl, log: calado }),
+    MOTIVO_QUEBRADO,
+  );
   assert.deepEqual(
     chamadas.map((c) => c.chave),
     [ILEGIVEL_LISTA, `POST ${BASE}/labels`, `POST ${BASE}/issues`],
@@ -578,7 +660,10 @@ test('recusa com a issue de sensor ilegível aberta: comenta, não duplica', asy
     [ILEGIVEL_LISTA]: [200, [{ number: 13 }]],
     [`POST ${BASE}/issues/13/comments`]: [201, {}],
   });
-  await assert.rejects(run({ texto: quebrado, now: 0, env, fetchImpl: impl, log: calado }), RECUSA);
+  await assert.rejects(
+    run({ texto: quebrado, now: 0, env, fetchImpl: impl, log: calado }),
+    MOTIVO_QUEBRADO,
+  );
   assert.equal(chamadas.length, 2);
 });
 
@@ -592,7 +677,7 @@ test('leitura boa fecha a issue de sensor ilegível aberta (controle)', async ()
     [MARGEM_BAIXA_LISTA]: [200, []],
   });
   assert.equal(
-    await run({ texto: REAL, now: meioDia(REAL), env, fetchImpl: impl, log: calado }),
+    await run({ texto: FIXO, now: meioDia(FIXO), env, fetchImpl: impl, log: calado }),
     0,
   );
   assert.deepEqual(
@@ -633,7 +718,7 @@ function todasAbertas() {
   return { impl, chamadas };
 }
 
-const { casos } = casosAdversarios(REAL);
+const { casos } = casosAdversarios(FIXO);
 for (const caso of casos) {
   test(`${caso.nome}: recusa ou alarma, nunca fecha fx-margin-${caso.tipo === 'negativa' ? 'negative' : 'low'}`, async () => {
     const issue = caso.tipo === 'negativa' ? 22 : 23;
@@ -656,3 +741,124 @@ for (const caso of casos) {
     assert.equal(codigo, caso.tipo === 'negativa' ? 1 : 0);
   });
 }
+
+// Cada caso chega ao ponto que anuncia: o js-yaml lê o documento (ou o recusa de
+// propósito), e só então o sensor recusa ou lê o MESMO valor. A isca com aspas
+// sem dobrar fazia três casos morrerem no parser antes da âncora, da tag e do
+// `?` (Fable, r7 da #387).
+const CAMPOS = ['per_usd', 'checked_at', 'staleness_days', 'image_divisor', 'margin_floor_pct'];
+for (const caso of casos) {
+  test(`${caso.nome}: o js-yaml ${caso.yaml === 'le' ? 'lê o documento' : 'recusa'} e o sensor recusa ou lê o mesmo`, () => {
+    let doc;
+    try {
+      doc = yaml.load(caso.texto);
+    } catch {
+      assert.equal(caso.yaml, 'recusa', 'o js-yaml recusou um caso que devia chegar ao sensor');
+      assert.throws(() => readFx(caso.texto), /o yaml não é lido pelo js-yaml/);
+      return;
+    }
+    assert.equal(caso.yaml, 'le', 'o js-yaml leu um caso declarado como YAML inválido');
+    let lido;
+    try {
+      lido = readFx(caso.texto);
+    } catch (erro) {
+      assert.match(erro.message, RECUSA);
+      return;
+    }
+    const bruto = doc.meta.fx;
+    for (const moeda of Object.keys(lido)) {
+      for (const campo of CAMPOS) {
+        assert.equal(lido[moeda][campo], bruto[moeda][campo], `${moeda}.${campo}`);
+      }
+    }
+  });
+}
+
+test('há casos lidos que alarmam fx-margin-low, não só recusas (controle)', () => {
+  const baixas = casos.filter((c) => c.tipo === 'baixa');
+  const lidas = baixas.filter((c) => {
+    try {
+      return marginAlerts(readFx(c.texto)).amarelos.length === 1;
+    } catch {
+      return false;
+    }
+  });
+  assert.ok(lidas.length >= 1, 'nenhum caso "baixa" é lido');
+});
+
+// --- Fronteiras exatas da margem (Astra, r7 da #387) -------------------------
+// A decisão compara frações decimais exatas: 5.52749999 contra 5.5 é 0,4999998%,
+// abaixo do piso de 0,5%, e não pode fechar fx-margin-low; 5.5275 é 0,5% exato e
+// fecha. O veredito esperado de cada caso foi calculado à mão, não pela marginAlerts.
+for (const f of fronteiras(FIXO)) {
+  test(`fronteira ${f.nome}: margem ${f.margem}, margem baixa ${f.margemBaixa}`, async () => {
+    const { impl, chamadas } = todasAbertas();
+    const codigo = await run({ texto: f.texto, now: NOVO_DIA, env, fetchImpl: impl, log: calado });
+    const acao = (n) =>
+      chamadas.some((c) => c.chave === `PATCH ${BASE}/issues/${n}`) ? 'fecha' : 'alarma';
+    assert.equal(acao(22), f.margem, 'fx-margin-negative');
+    assert.equal(acao(23), f.margemBaixa, 'fx-margin-low');
+    assert.equal(codigo, f.margem === 'alarma' ? 1 : 0);
+  });
+}
+
+test('números que o JS escreve com expoente entram na conta exata pelo valor', () => {
+  // String(1e-7) é '1e-7': sem o expoente o piso viraria 1% e daria amarelo.
+  assert.deepEqual(marginAlerts(cambio(5.5000001, { margin_floor_pct: 1e-7 })), {
+    vermelhos: [],
+    amarelos: [],
+  });
+  assert.equal(marginAlerts(cambio(5.5000001, { margin_floor_pct: 1e-5 })).amarelos.length, 1);
+  assert.deepEqual(readFx(valor('margin_floor_pct', '1e-7', FIXO)).BRL.margin_floor_pct, 1e-7);
+  assert.deepEqual(marginAlerts(cambio(1e21, { image_divisor: 1e20 })), {
+    vermelhos: [],
+    amarelos: [],
+  });
+});
+
+// --- Data no futuro (Astra, r5 da #387) ----------------------------------------
+test('checked_at depois de hoje não é cotação em dia', () => {
+  const hoje = Date.parse('2026-12-01T12:00:00Z');
+  assert.deepEqual(staleQuotes(linha('2026-12-01'), hoje), []);
+  assert.deepEqual(staleQuotes(linha('2026-12-02'), hoje), [
+    'BRL: checked_at 2026-12-02 no futuro — o sensor não sabe a idade',
+  ]);
+  assert.equal(staleQuotes(linha('2099-01-01'), hoje).length, 1);
+});
+
+// --- O processo de verdade (Fable, r7 da #387) -------------------------------
+// run() rejeitar não basta: é o main() que transforma a recusa em exit 2. Roda o
+// script numa cópia, sem token e sem rede, com a data de hoje no fixture para a
+// idade não depender do dia em que a prova roda.
+function processo(texto) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fx-quote-age-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'pricing'));
+    fs.cpSync(path.join(__dirname, 'vendor'), path.join(dir, 'scripts', 'vendor'), {
+      recursive: true,
+    });
+    fs.copyFileSync(
+      path.join(__dirname, 'fx-quote-age.cjs'),
+      path.join(dir, 'scripts', 'fx-quote-age.cjs'),
+    );
+    fs.writeFileSync(path.join(dir, 'pricing', 'provider-costs.yaml'), texto);
+    return spawnSync(process.execPath, [path.join(dir, 'scripts', 'fx-quote-age.cjs')], {
+      env: { PATH: process.env.PATH },
+      encoding: 'utf8',
+      timeout: 30000,
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+const hoje = new Date().toISOString().slice(0, 10);
+const deHoje = (t) => valor('checked_at', `'${hoje}'`, t);
+
+test('o processo sai 2 na recusa, 1 na margem negativa e 0 no fixture saudável', () => {
+  const recusa = processo(deHoje(quebrado));
+  assert.equal(recusa.status, 2, recusa.stderr);
+  assert.match(recusa.stderr, /fx-quote-age: meta\.fx\.BRL: chave desconhecida "image_divsor"/);
+  assert.equal(processo(deHoje(a549)).status, 1);
+  const saudavel = processo(deHoje(FIXO));
+  assert.equal(saudavel.status, 0, saudavel.stderr);
+});

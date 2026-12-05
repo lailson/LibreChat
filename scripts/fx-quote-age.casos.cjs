@@ -1,7 +1,8 @@
 /**
- * Formas de YAML com que revisões da #387 (Astra e Fable, rodadas 5 e 6)
- * fizeram o leitor feito à mão do sensor ler outro câmbio e FECHAR a issue de
- * margem. Cada caso parte do yaml real com um câmbio que tem de alarmar:
+ * Formas de YAML com que revisões da #387 (Astra, Fable e GLM, rodadas 5 a 7)
+ * fizeram o sensor ler outro câmbio ou FECHAR a issue de margem. Cada caso
+ * parte do fixture fixo (scripts/fx-quote-age.fixture.yaml, nunca o arquivo de
+ * preços vivo) com um câmbio que tem de alarmar:
  *
  * - `negativa`: per_usd 5.49 contra divisor 5.5 (margem < 0). O certo é
  *   vermelho (exit 1) ou recusa; nunca fechar a issue fx-margin-negative.
@@ -29,14 +30,17 @@ function casosAdversarios(real) {
   const negativa = trocar(real, /^( {6}per_usd:) [\d.]+$/m, '$1 5.49');
   const baixa = trocar(real, /^( {6}margin_floor_pct:) [\d.]+$/m, '$1 2');
   const linhas = negativa.split('\n');
-  const iModels = linhas.indexOf('models:');
-  const corpoMeta = linhas.slice(1, iModels);
+  const iModels = linhas.findIndex((l) => l.startsWith('models:'));
+  const iMeta = linhas.indexOf('meta:');
+  const corpoMeta = linhas.slice(iMeta + 1, iModels);
   const saudavel = corpoMeta.join('\n').replace('per_usd: 5.49', 'per_usd: 5.5593');
   const isca = [
     '  fx:',
     '    BRL:',
     '      per_usd: 5.5593',
-    "      checked_at: '2026-12-01'",
+    // Dentro de string entre aspas simples: a aspa da data vai dobrada. Sem isso
+    // o js-yaml morria na isca, antes da âncora/tag/`?` que o caso anuncia (Fable r7).
+    "      checked_at: ''2026-12-01''",
     '      staleness_days: 7',
     '      image_divisor: 5.5',
     '  fim: x',
@@ -86,12 +90,14 @@ function casosAdversarios(real) {
     {
       nome: 'isca em string citada no topo e "&m meta:"',
       tipo: 'negativa',
-      texto: ["isca: '", 'meta:', ...isca, "'", '&m meta:', ...linhas.slice(1)].join('\n'),
+      texto: ["isca: '", 'meta:', ...isca, "'", '&m meta:', ...linhas.slice(iMeta + 1)].join('\n'),
     },
     {
       nome: 'isca em string citada no topo e "!!str meta:"',
       tipo: 'negativa',
-      texto: ["isca: '", 'meta:', ...isca, "'", '!!str meta:', ...linhas.slice(1)].join('\n'),
+      texto: ["isca: '", 'meta:', ...isca, "'", '!!str meta:', ...linhas.slice(iMeta + 1)].join(
+        '\n',
+      ),
     },
     {
       nome: 'isca em string citada dentro de meta e "? fx" em fluxo',
@@ -178,13 +184,91 @@ function casosAdversarios(real) {
       tipo: 'negativa',
       texto: trocar(negativa, /^( {6}checked_at:) '([^']*)'/m, "$1 '$2 # x'"),
     },
+    // --- Comitê r7 ---
+    {
+      nome: 'fx só com EUR (sem BRL, a margem não seria conferida)',
+      tipo: 'negativa',
+      texto: trocar(
+        negativa,
+        FX_BLOCO,
+        "  fx:\n    EUR:\n      per_usd: 0.9\n      checked_at: '2026-12-01'\n      staleness_days: 7\n",
+      ),
+    },
+    {
+      nome: 'CR solto depois de nota de texto e piso 2 (lido, tem de alarmar)',
+      tipo: 'baixa',
+      texto: trocar(
+        baixa,
+        /^ {6}margin_floor_pct: 2$/m,
+        '      foo_note: a\r      margin_floor_pct: 2',
+      ),
+    },
+    {
+      nome: 'CR solto depois de nota de texto e divisor (lido, tem de alarmar)',
+      tipo: 'negativa',
+      texto: trocar(
+        negativa,
+        /^ {6}image_divisor: 5\.5$/m,
+        '      foo_note: a\r      image_divisor: 5.5',
+      ),
+    },
     {
       nome: 'meta renomeado: sem meta.fx',
       tipo: 'negativa',
       texto: trocar(negativa, /^meta:$/m, 'unrelated:'),
     },
   ];
+  for (const caso of casos) caso.yaml = JS_YAML_RECUSA.has(caso.nome) ? 'recusa' : 'le';
   return { negativa, baixa, casos };
 }
 
-module.exports = { casosAdversarios, FX_BLOCO };
+/**
+ * Casos que o js-yaml RECUSA de propósito (YAML inválido); todos os outros
+ * chegam ao ponto que anunciam: o js-yaml lê o documento, e só então o sensor
+ * recusa ou lê o mesmo valor. A prova confere as duas listas.
+ */
+const JS_YAML_RECUSA = new Set([
+  'documento inteiro como escalar ("--- |")',
+  'image_divisor com NBSP depois do dois-pontos',
+  "'image_divisor' citado a 8 espaços no lugar do divisor",
+  '"margin_floor_pct" citado a 8 espaços no lugar do piso',
+]);
+
+/**
+ * Fronteiras exatas da margem (divisor 5.5): o veredito certo de cada issue,
+ * calculado à mão em decimal. `margem` é fx-margin-negative; `margemBaixa`,
+ * fx-margin-low. 'fecha' é o certo quando não há achado (o run() fecha a aberta).
+ */
+function fronteiras(base) {
+  // Define o valor (pode coincidir com o do fixture); lança se a linha sumiu.
+  const definir = (texto, re, valor) => {
+    if (!re.test(texto)) throw new Error(`fronteira não casou: ${re}`);
+    return texto.replace(re, `$1 ${valor}`);
+  };
+  const com = (cotacao, piso) =>
+    definir(
+      definir(base, /^( {6}per_usd:) [\d.]+$/m, cotacao),
+      /^( {6}margin_floor_pct:) [\d.]+$/m,
+      piso,
+    );
+  return [
+    ['5.5275', '0.5', 'fecha', 'fecha', 'margem 0,5% exata: não está abaixo do piso'],
+    ['5.52749999', '0.5', 'fecha', 'alarma', 'margem 0,4999998%: abaixo do piso'],
+    ['5.5274', '0.5', 'fecha', 'alarma', 'margem 0,4982%'],
+    ['5.5276', '0.5', 'fecha', 'fecha', 'margem 0,5018%'],
+    ['5.5', '0.5', 'alarma', 'fecha', 'cotação igual ao divisor: margem zero'],
+    ['5.49999999', '0.5', 'alarma', 'fecha', 'margem logo abaixo de zero'],
+    ['5.50000001', '0.5', 'fecha', 'alarma', 'margem logo acima de zero'],
+    ['5.555', '1', 'fecha', 'fecha', 'piso 1%: margem 1% exata'],
+    ['5.55499999', '1', 'fecha', 'alarma', 'piso 1%: logo abaixo'],
+  ].map(([cotacao, piso, margem, margemBaixa, nota]) => ({
+    nome: `${cotacao} contra 5.5, piso ${piso} (${nota})`,
+    texto: com(cotacao, piso),
+    cotacao: Number(cotacao),
+    piso: Number(piso),
+    margem,
+    margemBaixa,
+  }));
+}
+
+module.exports = { casosAdversarios, fronteiras, FX_BLOCO };
