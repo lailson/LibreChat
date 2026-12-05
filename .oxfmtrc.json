@@ -7,5 +7,11 @@
   "sortTailwindcss": {
     "config": "./client/tailwind.config.cjs"
   },
-  "ignorePatterns": ["helm/**", "**/*.handlebars", "**/*.mdx", "**/package-lock.json"]
+  "ignorePatterns": [
+    "helm/**",
+    "**/*.handlebars",
+    "**/*.mdx",
+    "**/package-lock.json",
+    "scripts/vendor/**"
+  ]
 }

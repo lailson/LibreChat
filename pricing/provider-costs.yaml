@@ -27,6 +27,14 @@ meta:
         da tabela BRL sobre o custo caiu de ~7,96% para ~1,07% sem o divisor mexer: o real
         valorizou. Decisao do dono em 01/12/2026: manter o divisor 5,5 e o preco (margem ~1%).
         Mudar este numero e mudar preco: pede decisao do dono, nao renovacao de cotacao.'
+      margin_floor_pct: 0.5
+      margin_floor_note:
+        'piso da margem da tabela BRL (cotacao / image_divisor - 1), task #648. O sensor
+        scripts/fx-quote-age.cjs fica VERMELHO e abre a issue fx-margin-negative com a cotacao <=
+        image_divisor (margem <= 0); abaixo deste piso abre a issue fx-margin-low e o job fica
+        verde. 0,5% vem da decisao do dono de 01/12/2026 (manter 5,5 com margem ~1,08% e reavaliar
+        se o cambio cair mais): chama o dono quando a margem cai cerca de metade. E alarme, nao
+        preco: nao mexe no divisor nem na banda.'
   served_note:
     'served: false = nenhum spec do inventario aponta para esta chave, entao ela nao esta em
     FLEET_MODELS e o portao de preco nao a alcanca — nao porque um filtro a exclua, mas porque a ANCORA

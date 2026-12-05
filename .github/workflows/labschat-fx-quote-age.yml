@@ -8,6 +8,17 @@ name: labschat-fx-quote-age
 # fx-quote-stale. Com a cotação renovada, fecha a issue. Regra e prova:
 # staleQuotes em scripts/fx-quote-age.cjs, importada pelo próprio spec.
 #
+# Vigia também a MARGEM da tabela BRL (task #648): cotação <= image_divisor
+# (margem <= 0) fica vermelho e abre a issue fx-margin-negative; margem abaixo
+# de meta.fx.BRL.margin_floor_pct (0,5%) abre a issue fx-margin-low e o job
+# fica verde. Regra: marginAlerts, no mesmo script.
+#
+# O yaml é lido pelo js-yaml vendorizado em scripts/vendor/js-yaml (cópia
+# exata do 4.3.2 do npm; o job continua sem instalar nada). Yaml que não
+# parseia ou meta.fx fora do esquema é RECUSADO: o job sai com 2 e abre (ou
+# comenta) a issue fx-sensor-unreadable, sem tocar nas issues de idade e de
+# margem. Usa a mesma permissão issues: write; nada novo.
+#
 # Roda também no push da main que muda o yaml: a renovação fecha a issue na
 # hora, em vez de esperar a segunda seguinte. A `concurrency` enfileira (não
 # cancela) para que um cron e um push simultâneos não abram duas issues.

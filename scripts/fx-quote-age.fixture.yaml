@@ -1,0 +1,77 @@
+# Fixture FIXO do sensor de câmbio (scripts/fx-quote-age.cjs), congelado do bloco meta de
+# pricing/provider-costs.yaml em 01/12/2026 (cotação 5.5593, divisor 5.5, piso 0.5).
+# As provas usam ESTE arquivo, não o de preços: a cotação real muda toda semana, e um
+# controle que espera o arquivo real saudável deixaria vermelho o job changes de toda PR
+# quando o câmbio entrasse na faixa amarela ou vermelha. Do arquivo real a prova só
+# exige que seja LEGÍVEL. Não atualize este arquivo junto com a cotação.
+meta:
+  purpose:
+    'Custo do provedor, por modelo servido. Fonte unica do preco: a tabela da imagem e o price
+    do catalogo sao conferidos CONTRA este arquivo.'
+  scope:
+    Apenas modelos que algum tenant serve, mais as linhas served false com motivo em served_note.
+    Precificar os 276 da imagem nao seria auditavel.
+  staleness_days: 45
+  fx:
+    BRL:
+      per_usd: 5.5593
+      source: https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL
+      # conferido 2026-12-01T13:10Z: a fonte devolveu 5.5593 (fixing do BCE de 2026-11-30);
+      # antes 5.938 (fixing de 2026-11-20), queda de 6,38%
+      checked_at: '2026-12-01'
+      # A idade e conferida pelo sensor semanal (labschat-fx-quote-age.yml), nao pelo
+      # spec de PR: vencida, ele abre a issue fx-quote-stale e fica vermelho.
+      staleness_days: 7
+      note:
+        'linha propria e vencimento curto: BRL/USD anda 5-10% em meses, mais rapido que as tarifas
+        que este arquivo vigia'
+      image_divisor: 5.5
+      image_divisor_note:
+        'o divisor que a tabela da imagem usa, fixo em codigo. 5,5 e DECISAO COMERCIAL do dono
+        (23/11/2026, task #495, opcao B), NAO erro de cambio: o divisor e o preco que o cliente
+        paga no Sabia e nas ferramentas da Maritaca. Com a cotacao de 01/12/2026 (5,5593) a margem
+        da tabela BRL sobre o custo caiu de ~7,96% para ~1,07% sem o divisor mexer: o real
+        valorizou. Decisao do dono em 01/12/2026: manter o divisor 5,5 e o preco (margem ~1%).
+        Mudar este numero e mudar preco: pede decisao do dono, nao renovacao de cotacao.'
+      margin_floor_pct: 0.5
+      margin_floor_note:
+        'piso da margem da tabela BRL (cotacao / image_divisor - 1), task #648. O sensor
+        scripts/fx-quote-age.cjs fica VERMELHO e abre a issue fx-margin-negative com a cotacao <=
+        image_divisor (margem <= 0); abaixo deste piso abre a issue fx-margin-low e o job fica
+        verde. 0,5% vem da decisao do dono de 01/12/2026 (manter 5,5 com margem ~1,08% e reavaliar
+        se o cambio cair mais): chama o dono quando a margem cai cerca de metade. E alarme, nao
+        preco: nao mexe no divisor nem na banda.'
+  served_note:
+    'served: false = nenhum spec do inventario aponta para esta chave, entao ela nao esta em
+    FLEET_MODELS e o portao de preco nao a alcanca — nao porque um filtro a exclua, mas porque a ANCORA
+    e o fixture. A linha continua exigindo fonte, data e forma. No dia em que um spec apontar, ela entra
+    em FLEET_MODELS e passa a ser comparada sem que nada aqui mude.'
+  fallback_band_note:
+    'Tolerancia entre o divisor da imagem e a cotacao, em modelo de moeda estrangeira. FIXA e com
+    TETO de 10% asserido no teste (BANDA_TETO_PCT) — nao derivada da deriva, que foi tentado e e
+    circular: o desvio medido E a deriva cambial, entao banda calculada dela cobre a si mesma e o portao
+    nunca acende. Era 5%; o dono a alargou para 10% em 23/11/2026 (task #495) ao manter o divisor 5,5
+    como preco. Em 01/12/2026 o divisor 5,50 contra cotacao 5,5593 da 1,07% (era 7,96% contra
+    5,938); passando de 10% a decisao volta ao dono (repinar o preco ou rever a margem), nao a este
+    numero.'
+  share_staleness_days: 90
+  share_staleness_note:
+    'off_peak_share e uma medicao de TRAFEGO, nao de preco: ela envelhece sem o provedor
+    mexer em nada. Se a mistura mudar de 93,3% para 80% fora de pico, a media declarada vira mentira com
+    a pagina de preco intacta.'
+  epistemic_note:
+    Este arquivo e leitura DATADA DE CATALOGO, nao fatura. Sobretaxa de credito, BYOK e
+    desconto negociado divergem dele em silencio. Como ancora de auditoria serve; como verdade de custo,
+    nao.
+  dated_step_note:
+    'dated_step e o preco a partir de from, que a imagem cobra sozinha (datedTokenValues).
+    Cobrar depende de a frota rodar essa imagem antes de from; quem conferiu o inventario dos tenants
+    escreve fleet_since (data do ultimo anel) depois da promocao. Ate la o pricing-watch avisa a 30 dias
+    e fica vermelho a 14. O CI so confere a forma: exigir a promocao travaria a release que a carrega.'
+  fallback_band_pct: 10.0
+  expiry_warn_days: 21
+  expiry_warn_note:
+    'quantos dias antes do vencimento o teste avisa. Vermelho no dia da virada relata
+    prejuizo ja correndo: ainda falta construir, taguear, publicar e convergir, e a frota cobra o numero
+    velho o tempo todo. Mesmo raciocinio do FLEET_LEAD_DAYS de DATED_RATES.'
+models: []
