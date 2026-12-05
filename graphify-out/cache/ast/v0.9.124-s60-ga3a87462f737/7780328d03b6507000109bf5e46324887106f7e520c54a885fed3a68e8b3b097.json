@@ -1,0 +1,298 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_provider_errors_md",
+      "label": "provider-errors.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "label": "Provider error log line",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_provider_errors_logql",
+      "label": "LogQL",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L43"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_provider_errors_md",
+      "target": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "target": "$graphify-root$_docs_provider_errors_logql",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L43",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "warn",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "warn",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L4"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "createTerminalRunErrorObserver",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "createTerminalRunErrorObserver",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L5"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/agents/failures/terminal.ts",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L6",
+      "path": "packages/api/src/agents/failures/terminal.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "provider",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "provider",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L15"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "ls_provider",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ls_provider",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L15"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "openai",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "openai",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L15"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "anthropic",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "anthropic",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L15"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "openrouter",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "openrouter",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L15"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "endpoint",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "endpoint",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L16"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "model",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "model",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L17"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "ls_model_name",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ls_model_name",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L17"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "status",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "status",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L18"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "errcode",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "errcode",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L19"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "errtype",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "errtype",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L19"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "error",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "error",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L19"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "cause",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "cause",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L19"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "insufficient_credits",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "insufficient_credits",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L19"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "ECONNRESET",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ECONNRESET",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L19"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "UND_ERR_SOCKET",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "UND_ERR_SOCKET",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L19"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "other",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "other",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L19"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "sk_",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "sk_",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L23"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "pk_",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pk_",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L23"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "rk_",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "rk_",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L23"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "librechat.yaml",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L26",
+      "path": "librechat.yaml"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "code",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "code",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L36"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_provider_error_log_line",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "terminal.logging.spec.ts",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L41",
+      "path": "terminal.logging.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provider_errors_logql",
+      "callee": "container",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "container",
+      "source_file": "docs/provider-errors.md",
+      "source_location": "L62"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

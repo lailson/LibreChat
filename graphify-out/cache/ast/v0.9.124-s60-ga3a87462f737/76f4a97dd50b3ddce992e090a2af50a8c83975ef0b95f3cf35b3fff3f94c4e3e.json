@@ -1,0 +1,1147 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_yml",
+      "label": "labschat-browser-smoke.yml",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_run_name",
+      "label": "run-name",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L52"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_on",
+      "label": "on",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L54"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_on_schedule",
+      "label": "schedule",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L55"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_schedule_cron",
+      "label": "cron",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L56"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_on_workflow_dispatch",
+      "label": "workflow_dispatch",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L57"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_workflow_dispatch_inputs",
+      "label": "inputs",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L58"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_nonce",
+      "label": "nonce",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L59"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_nonce_description",
+      "label": "description",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L60"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_nonce_required",
+      "label": "required",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L61"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_nonce_default",
+      "label": "default",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L62"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_url",
+      "label": "url",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L63"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_url_description",
+      "label": "description",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L64"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_url_required",
+      "label": "required",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L65"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_url_default",
+      "label": "default",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L66"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_anexo_desligado",
+      "label": "anexo_desligado",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L71"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_anexo_desligado_description",
+      "label": "description",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L72"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_anexo_desligado_required",
+      "label": "required",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L73"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_anexo_desligado_default",
+      "label": "default",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L74"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_versao",
+      "label": "versao",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L75"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_versao_description",
+      "label": "description",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L76"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_versao_required",
+      "label": "required",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L77"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_versao_default",
+      "label": "default",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L78"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_permissions",
+      "label": "permissions",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L80"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_permissions_contents",
+      "label": "contents",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L81"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_concurrency",
+      "label": "concurrency",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L94"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_concurrency_group",
+      "label": "group",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L95"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_concurrency_cancel_in_progress",
+      "label": "cancel-in-progress",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L96"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_env",
+      "label": "env",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L98"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_env_playwright_version",
+      "label": "PLAYWRIGHT_VERSION",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L103"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_jobs",
+      "label": "jobs",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L105"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_jobs_smoke",
+      "label": "smoke",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L106"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L107"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_runs_on",
+      "label": "runs-on",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L115"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_timeout_minutes",
+      "label": "timeout-minutes",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L118"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "label": "steps",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L119"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L120"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "label": "env",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L121"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_nonce",
+      "label": "SMOKE_NONCE",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L122"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_run_id",
+      "label": "SMOKE_RUN_ID",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L123"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_run",
+      "label": "run",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L124"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_uses",
+      "label": "uses",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L131"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_with",
+      "label": "with",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L136"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_with_node_version",
+      "label": "node-version",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L137"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_with_package_manager_cache",
+      "label": "package-manager-cache",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L138"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_env_url_alvo",
+      "label": "URL_ALVO",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L144"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_user",
+      "label": "SMOKE_USER",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L183"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_pass",
+      "label": "SMOKE_PASS",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L184"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_screenshot_dir",
+      "label": "SMOKE_SCREENSHOT_DIR",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L198"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_env_node_path",
+      "label": "NODE_PATH",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L199"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_anexo_desligado",
+      "label": "SMOKE_ANEXO_DESLIGADO",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L207"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_versao_alvo",
+      "label": "SMOKE_VERSAO_ALVO",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L210"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_env_cron_disparado",
+      "label": "CRON_DISPARADO",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L212"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_if",
+      "label": "if",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L223"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_with_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L226"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_with_path",
+      "label": "path",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L227"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_with_if_no_files_found",
+      "label": "if-no-files-found",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L228"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_browser_smoke_with_retention_days",
+      "label": "retention-days",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L229"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_yml",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_yml",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_run_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L52",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_yml",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L54",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_on",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_on_schedule",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L55",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_on_schedule",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_schedule_cron",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L56",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_on",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_on_workflow_dispatch",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L57",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_on_workflow_dispatch",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_workflow_dispatch_inputs",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L58",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_workflow_dispatch_inputs",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_nonce",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L59",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_nonce",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_nonce_description",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L60",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_nonce",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_nonce_required",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L61",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_nonce",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_nonce_default",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L62",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_workflow_dispatch_inputs",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_url",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L63",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_url",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_url_description",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L64",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_url",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_url_required",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L65",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_url",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_url_default",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L66",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_workflow_dispatch_inputs",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_anexo_desligado",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L71",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_anexo_desligado",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_anexo_desligado_description",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L72",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_anexo_desligado",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_anexo_desligado_required",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L73",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_anexo_desligado",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_anexo_desligado_default",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L74",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_workflow_dispatch_inputs",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_versao",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L75",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_versao",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_versao_description",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L76",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_versao",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_versao_required",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L77",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_inputs_versao",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_versao_default",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L78",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_yml",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_permissions",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L80",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_permissions",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_permissions_contents",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L81",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_yml",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_concurrency",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L94",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_concurrency",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_concurrency_group",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L95",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_concurrency",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_concurrency_cancel_in_progress",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L96",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_yml",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L98",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_env",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_env_playwright_version",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L103",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_yml",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_jobs",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L105",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_jobs",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_jobs_smoke",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L106",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_jobs_smoke",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L107",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_jobs_smoke",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_runs_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L115",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_jobs_smoke",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_timeout_minutes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L118",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_jobs_smoke",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L119",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L120",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L121",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_nonce",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L122",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_run_id",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L123",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L124",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_uses",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L131",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_uses",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L135",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_with",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L136",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_with",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_with_node_version",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L137",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_with",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_with_package_manager_cache",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L138",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L142",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L143",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_env_url_alvo",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L144",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L145",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L152",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L153",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L163",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L164",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L181",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L182",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_user",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L183",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_pass",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L184",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L185",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L191",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L192",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_user",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L196",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_pass",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L197",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_screenshot_dir",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L198",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_env_node_path",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L199",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_env_url_alvo",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L205",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_anexo_desligado",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L207",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_env_smoke_versao_alvo",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L210",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_env_cron_disparado",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L212",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L213",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L222",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_if",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L223",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_uses",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L224",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_smoke_steps",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_with",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L225",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_with",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_with_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L226",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_with",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_with_path",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L227",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_with",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_with_if_no_files_found",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L228",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_steps_with",
+      "target": "$graphify-root$_github_workflows_labschat_browser_smoke_with_retention_days",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L229",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_yml",
+      "target": "$graphify-root$_scripts_smoke_url_cjs",
+      "relation": "invokes",
+      "confidence": "INFERRED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L145",
+      "weight": 1.0,
+      "context": "script_invocation",
+      "target_file": "$graphify-root$/scripts/smoke-url.cjs"
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_browser_smoke_yml",
+      "target": "$graphify-root$_scripts_browser_smoke_cjs",
+      "relation": "invokes",
+      "confidence": "INFERRED",
+      "source_file": ".github/workflows/labschat-browser-smoke.yml",
+      "source_location": "L219",
+      "weight": 1.0,
+      "context": "script_invocation",
+      "target_file": "$graphify-root$/scripts/browser-smoke.cjs"
+    }
+  ],
+  "_cached_target_files": [
+    "$graphify-root$/scripts/browser-smoke.cjs",
+    "$graphify-root$/scripts/smoke-url.cjs"
+  ]
+}

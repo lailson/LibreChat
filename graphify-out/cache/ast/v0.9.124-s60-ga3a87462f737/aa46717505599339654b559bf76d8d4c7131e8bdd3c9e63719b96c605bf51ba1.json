@@ -1,0 +1,624 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_packages_api_src_agents_triggers_readme_md",
+      "label": "README.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_packages_api_src_agents_triggers_readme_agent_trigger_delivery",
+      "label": "Agent trigger delivery",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_packages_api_src_agents_triggers_readme_adapter_contract",
+      "label": "Adapter contract",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L7"
+    },
+    {
+      "id": "$graphify-root$_packages_api_src_agents_triggers_readme_guarantees",
+      "label": "Guarantees",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L47"
+    },
+    {
+      "id": "$graphify-root$_packages_api_src_agents_triggers_readme_idle_recovery",
+      "label": "Idle recovery",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L75"
+    },
+    {
+      "id": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "label": "Remote event ingress",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L117"
+    },
+    {
+      "id": "$graphify-root$_packages_api_src_agents_triggers_readme_event_driven_child_actors",
+      "label": "Event-driven child actors",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L162"
+    },
+    {
+      "id": "$graphify-root$_packages_api_src_agents_triggers_readme_coalescing_observational_child_events",
+      "label": "Coalescing observational child events",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L238"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_packages_api_src_agents_triggers_readme_md",
+      "target": "$graphify-root$_packages_api_src_agents_triggers_readme_agent_trigger_delivery",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_api_src_agents_triggers_readme_agent_trigger_delivery",
+      "target": "$graphify-root$_packages_api_src_agents_triggers_readme_adapter_contract",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L7",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_api_src_agents_triggers_readme_agent_trigger_delivery",
+      "target": "$graphify-root$_packages_api_src_agents_triggers_readme_guarantees",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L47",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_api_src_agents_triggers_readme_agent_trigger_delivery",
+      "target": "$graphify-root$_packages_api_src_agents_triggers_readme_idle_recovery",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L75",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_api_src_agents_triggers_readme_agent_trigger_delivery",
+      "target": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L117",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "target": "$graphify-root$_packages_api_src_agents_triggers_readme_event_driven_child_actors",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L162",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "target": "$graphify-root$_packages_api_src_agents_triggers_readme_coalescing_observational_child_events",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L238",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_agent_trigger_delivery",
+      "callee": "enqueueAgentTrigger",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "enqueueAgentTrigger",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L5"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_adapter_contract",
+      "callee": "payload",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "event.payload",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L10",
+      "qualifiers": ["event"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_adapter_contract",
+      "callee": "id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "event.id",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L11",
+      "qualifiers": ["event"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_adapter_contract",
+      "callee": "deliveryId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "deliveryId",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L11"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_adapter_contract",
+      "callee": "requestId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "requestId",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L12"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_adapter_contract",
+      "callee": "receivedAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "receivedAt",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L12"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_adapter_contract",
+      "callee": "continue",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "continue",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L14"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_adapter_contract",
+      "callee": "conversationId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "conversationId",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L14"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_adapter_contract",
+      "callee": "parentMessageId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "parentMessageId",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L14"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_adapter_contract",
+      "callee": "agentId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agentId",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L17"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_adapter_contract",
+      "callee": "orderingKey",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "orderingKey",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L19"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_guarantees",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "config/delete-user.js",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L69",
+      "path": "config/delete-user.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_guarantees",
+      "callee": "getAgentTriggerDeadLetters",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "getAgentTriggerDeadLetters",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L72"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_guarantees",
+      "callee": "requeueAgentTrigger",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "requeueAgentTrigger",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L72"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_idle_recovery",
+      "callee": "idlePolling",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "endpoints.agents.eventDriven.idlePolling",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L94",
+      "qualifiers": ["endpoints", "agents", "eventDriven"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_idle_recovery",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "librechat.yaml",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L94",
+      "path": "librechat.yaml"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_idle_recovery",
+      "callee": "queuedTurnMaxIntervalMs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "queuedTurnMaxIntervalMs",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L99"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_idle_recovery",
+      "callee": "maintenanceMaxIntervalMs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "maintenanceMaxIntervalMs",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L100"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_idle_recovery",
+      "callee": "deliveryMaxIntervalMs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "deliveryMaxIntervalMs",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L101"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_idle_recovery",
+      "callee": "completionWaitMaxIntervalMs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "completionWaitMaxIntervalMs",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L102"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "source",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "event.source",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L124",
+      "qualifiers": ["event"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "id",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L148"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "Location",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "Location",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L148"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "pending",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pending",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L149"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "leased",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "leased",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L149"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "succeeded",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "succeeded",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L149"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "dead",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "dead",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L149"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "steer",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "steer",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L150"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "payload",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "event.payload",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L152",
+      "qualifiers": ["event"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "continue",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "continue",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L154"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "handling",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "handling",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L155"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "started",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "started",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L156"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "applied",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "applied",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L156"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "completed_no_action",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "completed_no_action",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L156"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "failed",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "failed",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L156"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "cancelled",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "cancelled",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L156"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_remote_event_ingress",
+      "callee": "expectedAction",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "expectedAction",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L157"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_event_driven_child_actors",
+      "callee": "agent_ids",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "subagents.agent_ids",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L166",
+      "qualifiers": ["subagents"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_event_driven_child_actors",
+      "callee": "AGENT_TRIGGERS_SELF_URL",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "AGENT_TRIGGERS_SELF_URL",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L169"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_event_driven_child_actors",
+      "callee": "selfUrl",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "endpoints.agents.eventDriven.selfUrl",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L170",
+      "qualifiers": ["endpoints", "agents", "eventDriven"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_event_driven_child_actors",
+      "callee": "id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "id",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L196"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_event_driven_child_actors",
+      "callee": "threadId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "threadId",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L196"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_event_driven_child_actors",
+      "callee": "applied",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "applied",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L227"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_event_driven_child_actors",
+      "callee": "completed_no_action",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "completed_no_action",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L228"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_event_driven_child_actors",
+      "callee": "failed",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "failed",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L228"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_event_driven_child_actors",
+      "callee": "cancelled",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "cancelled",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L228"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_coalescing_observational_child_events",
+      "callee": "continue",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "continue",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L240"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_coalescing_observational_child_events",
+      "callee": "kind",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "kind",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L261"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_coalescing_observational_child_events",
+      "callee": "agent_event_batch",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "librechat.agent_event_batch",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L261",
+      "qualifiers": ["librechat"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_coalescing_observational_child_events",
+      "callee": "coalesce",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "coalesce",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L267"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_coalescing_observational_child_events",
+      "callee": "fire",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "fire",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L268"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_coalescing_observational_child_events",
+      "callee": "steer",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "steer",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L268"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_api_src_agents_triggers_readme_coalescing_observational_child_events",
+      "callee": "expectedAction",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "expectedAction",
+      "source_file": "packages/api/src/agents/triggers/README.md",
+      "source_location": "L270"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

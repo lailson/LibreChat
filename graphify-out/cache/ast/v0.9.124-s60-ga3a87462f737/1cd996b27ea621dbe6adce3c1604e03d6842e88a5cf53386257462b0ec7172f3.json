@@ -1,0 +1,91 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_packages_data_provider_check_updates_sh",
+      "label": "check_updates.sh",
+      "file_type": "code",
+      "source_file": "packages/data-provider/check_updates.sh",
+      "source_location": "L1",
+      "metadata": { "language": "bash", "kind": "file" }
+    },
+    {
+      "id": "$graphify-root$_packages_data_provider_check_updates_sh__entry",
+      "label": "check_updates.sh script",
+      "file_type": "code",
+      "source_file": "packages/data-provider/check_updates.sh",
+      "source_location": "L1",
+      "metadata": { "language": "bash", "kind": "bash_entrypoint" }
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_packages_data_provider_check_updates_sh",
+      "target": "$graphify-root$_packages_data_provider_check_updates_sh__entry",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-provider/check_updates.sh",
+      "source_location": "L1",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "language": "bash",
+      "callee": "date",
+      "caller_nid": "$graphify-root$_packages_data_provider_check_updates_sh__entry",
+      "source_file": "packages/data-provider/check_updates.sh",
+      "source_location": "L8"
+    },
+    {
+      "language": "bash",
+      "callee": "jq",
+      "caller_nid": "$graphify-root$_packages_data_provider_check_updates_sh__entry",
+      "source_file": "packages/data-provider/check_updates.sh",
+      "source_location": "L12"
+    },
+    {
+      "language": "bash",
+      "callee": "echo",
+      "caller_nid": "$graphify-root$_packages_data_provider_check_updates_sh__entry",
+      "source_file": "packages/data-provider/check_updates.sh",
+      "source_location": "L21"
+    },
+    {
+      "language": "bash",
+      "callee": "npm",
+      "caller_nid": "$graphify-root$_packages_data_provider_check_updates_sh__entry",
+      "source_file": "packages/data-provider/check_updates.sh",
+      "source_location": "L23"
+    },
+    {
+      "language": "bash",
+      "callee": "read",
+      "caller_nid": "$graphify-root$_packages_data_provider_check_updates_sh__entry",
+      "source_file": "packages/data-provider/check_updates.sh",
+      "source_location": "L26"
+    },
+    {
+      "language": "bash",
+      "callee": "tr",
+      "caller_nid": "$graphify-root$_packages_data_provider_check_updates_sh__entry",
+      "source_file": "packages/data-provider/check_updates.sh",
+      "source_location": "L29"
+    },
+    {
+      "language": "bash",
+      "callee": "xargs",
+      "caller_nid": "$graphify-root$_packages_data_provider_check_updates_sh__entry",
+      "source_file": "packages/data-provider/check_updates.sh",
+      "source_location": "L29"
+    },
+    {
+      "language": "bash",
+      "callee": "printf",
+      "caller_nid": "$graphify-root$_packages_data_provider_check_updates_sh__entry",
+      "source_file": "packages/data-provider/check_updates.sh",
+      "source_location": "L51"
+    }
+  ],
+  "bash_sources": [],
+  "bash_var_sources": []
+}

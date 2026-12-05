@@ -1,0 +1,54 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_tenant_welcome_emails_cli_md",
+      "label": "tenant-welcome-emails-cli.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/tenant-welcome-emails-cli.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_welcome_emails_cli_tenant_selection_for_welcome_emails",
+      "label": "Tenant selection for welcome emails",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-welcome-emails-cli.md",
+      "source_location": "L1"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_tenant_welcome_emails_cli_md",
+      "target": "$graphify-root$_docs_tenant_welcome_emails_cli_tenant_selection_for_welcome_emails",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-welcome-emails-cli.md",
+      "source_location": "L1",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_welcome_emails_cli_tenant_selection_for_welcome_emails",
+      "callee": "LIBRECHAT_CLI_TENANT_ID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LIBRECHAT_CLI_TENANT_ID",
+      "source_file": "docs/tenant-welcome-emails-cli.md",
+      "source_location": "L3"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_welcome_emails_cli_tenant_selection_for_welcome_emails",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "send-welcome-emails-list.js",
+      "source_file": "docs/tenant-welcome-emails-cli.md",
+      "source_location": "L5",
+      "path": "send-welcome-emails-list.js"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

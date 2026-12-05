@@ -1,0 +1,877 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docker_compose_yml",
+      "label": "docker-compose.yml",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_services",
+      "label": "services",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L4"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_services_api",
+      "label": "api",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L5"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_api_container_name",
+      "label": "container_name",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L6"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_api_ports",
+      "label": "ports",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L7"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_api_depends_on",
+      "label": "depends_on",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L9"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_api_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L12"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_api_restart",
+      "label": "restart",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L13"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_api_user",
+      "label": "user",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L14"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_api_extra_hosts",
+      "label": "extra_hosts",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L15"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_api_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L17"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_api_volumes",
+      "label": "volumes",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L31"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_volumes_type",
+      "label": "type",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L32"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_volumes_source",
+      "label": "source",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L33"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_volumes_target",
+      "label": "target",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L34"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_services_admin_panel",
+      "label": "admin-panel",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L40"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_admin_panel_container_name",
+      "label": "container_name",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L41"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_admin_panel_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L42"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_admin_panel_ports",
+      "label": "ports",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L43"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_admin_panel_depends_on",
+      "label": "depends_on",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L45"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_admin_panel_restart",
+      "label": "restart",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L47"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_admin_panel_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L48"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_services_mongodb",
+      "label": "mongodb",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L56"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_mongodb_container_name",
+      "label": "container_name",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L57"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_mongodb_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L58"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_mongodb_restart",
+      "label": "restart",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L59"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_mongodb_user",
+      "label": "user",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L60"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_mongodb_volumes",
+      "label": "volumes",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L61"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_mongodb_command",
+      "label": "command",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L63"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_services_meilisearch",
+      "label": "meilisearch",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L64"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_meilisearch_container_name",
+      "label": "container_name",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L65"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_meilisearch_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L66"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_meilisearch_restart",
+      "label": "restart",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L67"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_meilisearch_user",
+      "label": "user",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L68"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_meilisearch_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L69"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_meilisearch_volumes",
+      "label": "volumes",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L73"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_services_vectordb",
+      "label": "vectordb",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L75"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_vectordb_container_name",
+      "label": "container_name",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L76"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_vectordb_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L77"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_vectordb_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L78"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_environment_postgres_db",
+      "label": "POSTGRES_DB",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L79"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_environment_postgres_user",
+      "label": "POSTGRES_USER",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L80"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_environment_postgres_password",
+      "label": "POSTGRES_PASSWORD",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L81"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_vectordb_restart",
+      "label": "restart",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L82"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_vectordb_volumes",
+      "label": "volumes",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L83"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_services_rag_api",
+      "label": "rag_api",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L85"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_rag_api_container_name",
+      "label": "container_name",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L86"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_rag_api_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L87"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_rag_api_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L88"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_rag_api_restart",
+      "label": "restart",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L91"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_rag_api_depends_on",
+      "label": "depends_on",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L92"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_rag_api_env_file",
+      "label": "env_file",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L94"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_volumes",
+      "label": "volumes",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L97"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_volumes_pgdata2",
+      "label": "pgdata2",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L98"
+    },
+    {
+      "id": "$graphify-root$_docker_compose_volumes_librechat_data",
+      "label": "librechat-data",
+      "file_type": "code",
+      "source_file": "docker-compose.yml",
+      "source_location": "L99"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docker_compose_yml",
+      "target": "$graphify-root$_docker_compose_services",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L4",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services",
+      "target": "$graphify-root$_docker_compose_services_api",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L5",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_api",
+      "target": "$graphify-root$_docker_compose_api_container_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L6",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_api",
+      "target": "$graphify-root$_docker_compose_api_ports",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L7",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_api",
+      "target": "$graphify-root$_docker_compose_api_depends_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L9",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_api",
+      "target": "$graphify-root$_docker_compose_api_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L12",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_api",
+      "target": "$graphify-root$_docker_compose_api_restart",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L13",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_api",
+      "target": "$graphify-root$_docker_compose_api_user",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L14",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_api",
+      "target": "$graphify-root$_docker_compose_api_extra_hosts",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L15",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_api",
+      "target": "$graphify-root$_docker_compose_api_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L17",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_api",
+      "target": "$graphify-root$_docker_compose_api_volumes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L31",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_api_volumes",
+      "target": "$graphify-root$_docker_compose_volumes_type",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L32",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_api_volumes",
+      "target": "$graphify-root$_docker_compose_volumes_source",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L33",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_api_volumes",
+      "target": "$graphify-root$_docker_compose_volumes_target",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L34",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services",
+      "target": "$graphify-root$_docker_compose_services_admin_panel",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L40",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_admin_panel",
+      "target": "$graphify-root$_docker_compose_admin_panel_container_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L41",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_admin_panel",
+      "target": "$graphify-root$_docker_compose_admin_panel_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L42",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_admin_panel",
+      "target": "$graphify-root$_docker_compose_admin_panel_ports",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L43",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_admin_panel",
+      "target": "$graphify-root$_docker_compose_admin_panel_depends_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L45",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_admin_panel",
+      "target": "$graphify-root$_docker_compose_admin_panel_restart",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L47",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_admin_panel",
+      "target": "$graphify-root$_docker_compose_admin_panel_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L48",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services",
+      "target": "$graphify-root$_docker_compose_services_mongodb",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L56",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_mongodb",
+      "target": "$graphify-root$_docker_compose_mongodb_container_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L57",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_mongodb",
+      "target": "$graphify-root$_docker_compose_mongodb_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L58",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_mongodb",
+      "target": "$graphify-root$_docker_compose_mongodb_restart",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L59",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_mongodb",
+      "target": "$graphify-root$_docker_compose_mongodb_user",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L60",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_mongodb",
+      "target": "$graphify-root$_docker_compose_mongodb_volumes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L61",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_mongodb",
+      "target": "$graphify-root$_docker_compose_mongodb_command",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L63",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services",
+      "target": "$graphify-root$_docker_compose_services_meilisearch",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L64",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_meilisearch",
+      "target": "$graphify-root$_docker_compose_meilisearch_container_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L65",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_meilisearch",
+      "target": "$graphify-root$_docker_compose_meilisearch_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L66",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_meilisearch",
+      "target": "$graphify-root$_docker_compose_meilisearch_restart",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L67",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_meilisearch",
+      "target": "$graphify-root$_docker_compose_meilisearch_user",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L68",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_meilisearch",
+      "target": "$graphify-root$_docker_compose_meilisearch_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L69",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_meilisearch",
+      "target": "$graphify-root$_docker_compose_meilisearch_volumes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L73",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services",
+      "target": "$graphify-root$_docker_compose_services_vectordb",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L75",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_vectordb",
+      "target": "$graphify-root$_docker_compose_vectordb_container_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L76",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_vectordb",
+      "target": "$graphify-root$_docker_compose_vectordb_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L77",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_vectordb",
+      "target": "$graphify-root$_docker_compose_vectordb_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L78",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_vectordb_environment",
+      "target": "$graphify-root$_docker_compose_environment_postgres_db",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L79",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_vectordb_environment",
+      "target": "$graphify-root$_docker_compose_environment_postgres_user",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L80",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_vectordb_environment",
+      "target": "$graphify-root$_docker_compose_environment_postgres_password",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L81",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_vectordb",
+      "target": "$graphify-root$_docker_compose_vectordb_restart",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L82",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_vectordb",
+      "target": "$graphify-root$_docker_compose_vectordb_volumes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L83",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services",
+      "target": "$graphify-root$_docker_compose_services_rag_api",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L85",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_rag_api",
+      "target": "$graphify-root$_docker_compose_rag_api_container_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L86",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_rag_api",
+      "target": "$graphify-root$_docker_compose_rag_api_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L87",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_rag_api",
+      "target": "$graphify-root$_docker_compose_rag_api_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L88",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_rag_api",
+      "target": "$graphify-root$_docker_compose_rag_api_restart",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L91",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_rag_api",
+      "target": "$graphify-root$_docker_compose_rag_api_depends_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L92",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_services_rag_api",
+      "target": "$graphify-root$_docker_compose_rag_api_env_file",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L94",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_yml",
+      "target": "$graphify-root$_docker_compose_volumes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L97",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_volumes",
+      "target": "$graphify-root$_docker_compose_volumes_pgdata2",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L98",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docker_compose_volumes",
+      "target": "$graphify-root$_docker_compose_volumes_librechat_data",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docker-compose.yml",
+      "source_location": "L99",
+      "weight": 1.0
+    }
+  ]
+}

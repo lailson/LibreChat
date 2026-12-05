@@ -1,0 +1,291 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_helm_librechat_examples_dns_configuration_yaml",
+      "label": "dns-configuration.yaml",
+      "file_type": "code",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_examples_dns_configuration_doc0_doc_0",
+      "label": "doc 0",
+      "file_type": "code",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L5"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_0_dnspolicy",
+      "label": "dnsPolicy",
+      "file_type": "code",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L5"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_0_dnsconfig",
+      "label": "dnsConfig",
+      "file_type": "code",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L6"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_examples_dns_configuration_dnsconfig_nameservers",
+      "label": "nameservers",
+      "file_type": "code",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L7"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_examples_dns_configuration_dnsconfig_searches",
+      "label": "searches",
+      "file_type": "code",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L10"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_examples_dns_configuration_dnsconfig_options",
+      "label": "options",
+      "file_type": "code",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L13"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_examples_dns_configuration_options_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L14"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_examples_dns_configuration_options_value",
+      "label": "value",
+      "file_type": "code",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L15"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_examples_dns_configuration_doc1_doc_1",
+      "label": "doc 1",
+      "file_type": "code",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L20"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_1_dnspolicy",
+      "label": "dnsPolicy",
+      "file_type": "code",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L20"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_1_dnsconfig",
+      "label": "dnsConfig",
+      "file_type": "code",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L21"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_examples_dns_configuration_doc2_doc_2",
+      "label": "doc 2",
+      "file_type": "code",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L29"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_2_dnspolicy",
+      "label": "dnsPolicy",
+      "file_type": "code",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L29"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_2_dnsconfig",
+      "label": "dnsConfig",
+      "file_type": "code",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L30"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_yaml",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_doc0_doc_0",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L5",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_doc0_doc_0",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_0_dnspolicy",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L5",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_doc0_doc_0",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_0_dnsconfig",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L6",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_0_dnsconfig",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_dnsconfig_nameservers",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L7",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_0_dnsconfig",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_dnsconfig_searches",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L10",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_0_dnsconfig",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_dnsconfig_options",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L13",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_dnsconfig_options",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_options_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L14",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_dnsconfig_options",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_options_value",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L15",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_yaml",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_doc1_doc_1",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L20",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_doc1_doc_1",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_1_dnspolicy",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L20",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_doc1_doc_1",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_1_dnsconfig",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L21",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_1_dnsconfig",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_dnsconfig_nameservers",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L22",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_yaml",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_doc2_doc_2",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L29",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_doc2_doc_2",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_2_dnspolicy",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L29",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_doc2_doc_2",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_2_dnsconfig",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L30",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_doc_2_dnsconfig",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_dnsconfig_options",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L31",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_dnsconfig_options",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_options_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L32",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_dnsconfig_options",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_options_value",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L33",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_dnsconfig_options",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_options_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L34",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_examples_dns_configuration_dnsconfig_options",
+      "target": "$graphify-root$_helm_librechat_examples_dns_configuration_options_value",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/examples/dns-configuration.yaml",
+      "source_location": "L35",
+      "weight": 1.0
+    }
+  ]
+}

@@ -1,0 +1,2554 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_helm_librechat_values_yaml",
+      "label": "values.yaml",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_replicacount",
+      "label": "replicaCount",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L5"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_global",
+      "label": "global",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L9"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_global_librechat",
+      "label": "librechat",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L18"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_librechat_existingsecretname",
+      "label": "existingSecretName",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L23"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_librechat_existingsecretapikey",
+      "label": "existingSecretApiKey",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L25"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_librechat",
+      "label": "librechat",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L39"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_librechat_adminpanelurl",
+      "label": "adminPanelUrl",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L44"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_librechat_configenv",
+      "label": "configEnv",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L46"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_librechat_configyamlcontent",
+      "label": "configYamlContent",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L59"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_librechat_existingconfigyaml",
+      "label": "existingConfigYaml",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L110"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_librechat_imagevolume",
+      "label": "imageVolume",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L113"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_imagevolume_enabled",
+      "label": "enabled",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L114"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_imagevolume_size",
+      "label": "size",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L115"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_imagevolume_accessmodes",
+      "label": "accessModes",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L116"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_librechat_rag_api",
+      "label": "librechat-rag-api",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L120"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_librechat_rag_api_enabled",
+      "label": "enabled",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L121"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_librechat_rag_api_embeddingsprovider",
+      "label": "embeddingsProvider",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L123"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L126"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_image_repository",
+      "label": "repository",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L127"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_image_registry",
+      "label": "registry",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L128"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_image_pullpolicy",
+      "label": "pullPolicy",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L129"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_image_tag",
+      "label": "tag",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L131"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_imagepullsecrets",
+      "label": "imagePullSecrets",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L134"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_nameoverride",
+      "label": "nameOverride",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L135"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_fullnameoverride",
+      "label": "fullnameOverride",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L136"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_serviceaccount",
+      "label": "serviceAccount",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L139"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_serviceaccount_create",
+      "label": "create",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L141"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_serviceaccount_automount",
+      "label": "automount",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L143"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_serviceaccount_annotations",
+      "label": "annotations",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L145"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_serviceaccount_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L148"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_lifecycle",
+      "label": "lifecycle",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L150"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_podannotations",
+      "label": "podAnnotations",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L158"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_podlabels",
+      "label": "podLabels",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L159"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_deploymentannotations",
+      "label": "deploymentAnnotations",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L160"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_deploymentlabels",
+      "label": "deploymentLabels",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L161"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_enableservicelinks",
+      "label": "enableServiceLinks",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L166"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_podsecuritycontext",
+      "label": "podSecurityContext",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L168"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_podsecuritycontext_fsgroup",
+      "label": "fsGroup",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L169"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_securitycontext",
+      "label": "securityContext",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L171"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_securitycontext_capabilities",
+      "label": "capabilities",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L172"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_capabilities_drop",
+      "label": "drop",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L173"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_securitycontext_runasnonroot",
+      "label": "runAsNonRoot",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L176"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_securitycontext_runasuser",
+      "label": "runAsUser",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L177"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_service",
+      "label": "service",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L179"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_service_type",
+      "label": "type",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L180"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_service_port",
+      "label": "port",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L181"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_service_targetport",
+      "label": "targetPort",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L182"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_service_containerport",
+      "label": "containerPort",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L183"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_service_annotations",
+      "label": "annotations",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L184"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_ingress",
+      "label": "ingress",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L186"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_ingress_enabled",
+      "label": "enabled",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L187"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_ingress_classname",
+      "label": "className",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L188"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_ingress_annotations",
+      "label": "annotations",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L189"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_ingress_hosts",
+      "label": "hosts",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L192"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_hosts_host",
+      "label": "host",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L193"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_hosts_paths",
+      "label": "paths",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L194"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_paths_path",
+      "label": "path",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L195"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_paths_pathtype",
+      "label": "pathType",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L196"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_ingress_tls",
+      "label": "tls",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L197"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_resources",
+      "label": "resources",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L202"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_autoscaling",
+      "label": "autoscaling",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L215"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_autoscaling_enabled",
+      "label": "enabled",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L216"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_autoscaling_minreplicas",
+      "label": "minReplicas",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L217"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_autoscaling_maxreplicas",
+      "label": "maxReplicas",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L218"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_autoscaling_targetcpuutilizationpercentage",
+      "label": "targetCPUUtilizationPercentage",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L219"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_livenessprobe",
+      "label": "livenessProbe",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L228"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_livenessprobe_httpget",
+      "label": "httpGet",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L229"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_httpget_path",
+      "label": "path",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L230"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_httpget_port",
+      "label": "port",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L231"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_readinessprobe",
+      "label": "readinessProbe",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L232"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_readinessprobe_httpget",
+      "label": "httpGet",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L233"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_initcontainers",
+      "label": "initContainers",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L238"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_volumes",
+      "label": "volumes",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L245"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_volumemounts",
+      "label": "volumeMounts",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L252"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_nodeselector",
+      "label": "nodeSelector",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L257"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_tolerations",
+      "label": "tolerations",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L259"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_affinity",
+      "label": "affinity",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L261"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_hostaliases",
+      "label": "hostAliases",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L264"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_dnspolicy",
+      "label": "dnsPolicy",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L273"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_dnsconfig",
+      "label": "dnsConfig",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L274"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_updatestrategy",
+      "label": "updateStrategy",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L291"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_updatestrategy_type",
+      "label": "type",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L292"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "label": "langfuseFanout",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L294"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_enabled",
+      "label": "enabled",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L295"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_replicacount",
+      "label": "replicaCount",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L296"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L297"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_otelcollector",
+      "label": "otelCollector",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L301"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_otelcollector_receiverendpoint",
+      "label": "receiverEndpoint",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L302"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_otelcollector_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L303"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_otelcollector_resources",
+      "label": "resources",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L307"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_service",
+      "label": "service",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L308"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_central",
+      "label": "central",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L312"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_central_baseurl",
+      "label": "baseUrl",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L313"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_central_authheadersecret",
+      "label": "authHeaderSecret",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L314"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_authheadersecret_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L315"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_authheadersecret_key",
+      "label": "key",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L316"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_metrics",
+      "label": "metrics",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L317"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_metrics_secret",
+      "label": "secret",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L318"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_secret_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L321"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_secret_key",
+      "label": "key",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L322"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_redis",
+      "label": "redis",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L323"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_redis_uri",
+      "label": "uri",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L327"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_redis_username",
+      "label": "username",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L328"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_redis_passwordsecret",
+      "label": "passwordSecret",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L329"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_passwordsecret_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L330"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_passwordsecret_key",
+      "label": "key",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L331"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_redis_keyprefix",
+      "label": "keyPrefix",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L332"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_tenant",
+      "label": "tenant",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L333"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_tenant_destinations",
+      "label": "destinations",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L336"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_destinations_eu",
+      "label": "eu",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L337"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_eu_baseurl",
+      "label": "baseUrl",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L338"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_destinations_us",
+      "label": "us",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L339"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_us_baseurl",
+      "label": "baseUrl",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L340"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_destinations_jp",
+      "label": "jp",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L341"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_jp_baseurl",
+      "label": "baseUrl",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L342"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_upstreamtimeout",
+      "label": "upstreamTimeout",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L343"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_publicurl",
+      "label": "publicUrl",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L346"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_tracecollectorurl",
+      "label": "traceCollectorUrl",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L347"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_memorylimitmib",
+      "label": "memoryLimitMiB",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L348"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_memoryspikelimitmib",
+      "label": "memorySpikeLimitMiB",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L349"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_batchtimeout",
+      "label": "batchTimeout",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L350"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_batchsendsize",
+      "label": "batchSendSize",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L351"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_metadatacardinalitylimit",
+      "label": "metadataCardinalityLimit",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L352"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_livenessprobe",
+      "label": "livenessProbe",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L353"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_readinessprobe",
+      "label": "readinessProbe",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L357"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_resources",
+      "label": "resources",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L361"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_podannotations",
+      "label": "podAnnotations",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L362"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_langfusefanout_podlabels",
+      "label": "podLabels",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L363"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_additionalconfigmaps",
+      "label": "additionalConfigMaps",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L366"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_mongodb",
+      "label": "mongodb",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L376"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_mongodb_enabled",
+      "label": "enabled",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L377"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_mongodb_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L380"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_mongodb_auth",
+      "label": "auth",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L382"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_auth_enabled",
+      "label": "enabled",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L383"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_mongodb_databases",
+      "label": "databases",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L384"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_meilisearch",
+      "label": "meilisearch",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L390"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_meilisearch_enabled",
+      "label": "enabled",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L391"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_meilisearch_persistence",
+      "label": "persistence",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L392"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_persistence_enabled",
+      "label": "enabled",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L393"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_persistence_storageclass",
+      "label": "storageClass",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L394"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_meilisearch_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L395"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_meilisearch_auth",
+      "label": "auth",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L397"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_auth_existingmasterkeysecret",
+      "label": "existingMasterKeySecret",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L400"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_redis",
+      "label": "redis",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L403"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_redis_enabled",
+      "label": "enabled",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L404"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_redis_architecture",
+      "label": "architecture",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L405"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_values_redis_auth",
+      "label": "auth",
+      "file_type": "code",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L406"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_replicacount",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L5",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_global",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L9",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_global",
+      "target": "$graphify-root$_helm_librechat_values_global_librechat",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L18",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_global_librechat",
+      "target": "$graphify-root$_helm_librechat_values_librechat_existingsecretname",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L23",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_global_librechat",
+      "target": "$graphify-root$_helm_librechat_values_librechat_existingsecretapikey",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L25",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_librechat",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L39",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_librechat",
+      "target": "$graphify-root$_helm_librechat_values_librechat_adminpanelurl",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L44",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_librechat",
+      "target": "$graphify-root$_helm_librechat_values_librechat_configenv",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L46",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_librechat",
+      "target": "$graphify-root$_helm_librechat_values_librechat_existingsecretname",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L56",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_librechat",
+      "target": "$graphify-root$_helm_librechat_values_librechat_configyamlcontent",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L59",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_librechat",
+      "target": "$graphify-root$_helm_librechat_values_librechat_existingconfigyaml",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L110",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_librechat",
+      "target": "$graphify-root$_helm_librechat_values_librechat_imagevolume",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L113",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_librechat_imagevolume",
+      "target": "$graphify-root$_helm_librechat_values_imagevolume_enabled",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L114",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_librechat_imagevolume",
+      "target": "$graphify-root$_helm_librechat_values_imagevolume_size",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L115",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_librechat_imagevolume",
+      "target": "$graphify-root$_helm_librechat_values_imagevolume_accessmodes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L116",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_librechat_rag_api",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L120",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_librechat_rag_api",
+      "target": "$graphify-root$_helm_librechat_values_librechat_rag_api_enabled",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L121",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_librechat_rag_api",
+      "target": "$graphify-root$_helm_librechat_values_librechat_rag_api_embeddingsprovider",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L123",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L126",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_image",
+      "target": "$graphify-root$_helm_librechat_values_image_repository",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L127",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_image",
+      "target": "$graphify-root$_helm_librechat_values_image_registry",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L128",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_image",
+      "target": "$graphify-root$_helm_librechat_values_image_pullpolicy",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L129",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_image",
+      "target": "$graphify-root$_helm_librechat_values_image_tag",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L131",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_imagepullsecrets",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L134",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_nameoverride",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L135",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_fullnameoverride",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L136",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_serviceaccount",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L139",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_serviceaccount",
+      "target": "$graphify-root$_helm_librechat_values_serviceaccount_create",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L141",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_serviceaccount",
+      "target": "$graphify-root$_helm_librechat_values_serviceaccount_automount",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L143",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_serviceaccount",
+      "target": "$graphify-root$_helm_librechat_values_serviceaccount_annotations",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L145",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_serviceaccount",
+      "target": "$graphify-root$_helm_librechat_values_serviceaccount_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L148",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_lifecycle",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L150",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_podannotations",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L158",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_podlabels",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L159",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_deploymentannotations",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L160",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_deploymentlabels",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L161",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_enableservicelinks",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L166",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_podsecuritycontext",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L168",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_podsecuritycontext",
+      "target": "$graphify-root$_helm_librechat_values_podsecuritycontext_fsgroup",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L169",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_securitycontext",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L171",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_securitycontext",
+      "target": "$graphify-root$_helm_librechat_values_securitycontext_capabilities",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L172",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_securitycontext_capabilities",
+      "target": "$graphify-root$_helm_librechat_values_capabilities_drop",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L173",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_securitycontext",
+      "target": "$graphify-root$_helm_librechat_values_securitycontext_runasnonroot",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L176",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_securitycontext",
+      "target": "$graphify-root$_helm_librechat_values_securitycontext_runasuser",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L177",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_service",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L179",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_service",
+      "target": "$graphify-root$_helm_librechat_values_service_type",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L180",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_service",
+      "target": "$graphify-root$_helm_librechat_values_service_port",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L181",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_service",
+      "target": "$graphify-root$_helm_librechat_values_service_targetport",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L182",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_service",
+      "target": "$graphify-root$_helm_librechat_values_service_containerport",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L183",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_service",
+      "target": "$graphify-root$_helm_librechat_values_service_annotations",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L184",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_ingress",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L186",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_ingress",
+      "target": "$graphify-root$_helm_librechat_values_ingress_enabled",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L187",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_ingress",
+      "target": "$graphify-root$_helm_librechat_values_ingress_classname",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L188",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_ingress",
+      "target": "$graphify-root$_helm_librechat_values_ingress_annotations",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L189",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_ingress",
+      "target": "$graphify-root$_helm_librechat_values_ingress_hosts",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L192",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_ingress_hosts",
+      "target": "$graphify-root$_helm_librechat_values_hosts_host",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L193",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_ingress_hosts",
+      "target": "$graphify-root$_helm_librechat_values_hosts_paths",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L194",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_hosts_paths",
+      "target": "$graphify-root$_helm_librechat_values_paths_path",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L195",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_hosts_paths",
+      "target": "$graphify-root$_helm_librechat_values_paths_pathtype",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L196",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_ingress",
+      "target": "$graphify-root$_helm_librechat_values_ingress_tls",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L197",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_resources",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L202",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_autoscaling",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L215",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_autoscaling",
+      "target": "$graphify-root$_helm_librechat_values_autoscaling_enabled",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L216",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_autoscaling",
+      "target": "$graphify-root$_helm_librechat_values_autoscaling_minreplicas",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L217",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_autoscaling",
+      "target": "$graphify-root$_helm_librechat_values_autoscaling_maxreplicas",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L218",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_autoscaling",
+      "target": "$graphify-root$_helm_librechat_values_autoscaling_targetcpuutilizationpercentage",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L219",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_livenessprobe",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L228",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_livenessprobe",
+      "target": "$graphify-root$_helm_librechat_values_livenessprobe_httpget",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L229",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_livenessprobe_httpget",
+      "target": "$graphify-root$_helm_librechat_values_httpget_path",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L230",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_livenessprobe_httpget",
+      "target": "$graphify-root$_helm_librechat_values_httpget_port",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L231",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_readinessprobe",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L232",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_readinessprobe",
+      "target": "$graphify-root$_helm_librechat_values_readinessprobe_httpget",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L233",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_readinessprobe_httpget",
+      "target": "$graphify-root$_helm_librechat_values_httpget_path",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L234",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_readinessprobe_httpget",
+      "target": "$graphify-root$_helm_librechat_values_httpget_port",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L235",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_initcontainers",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L238",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_volumes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L245",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_volumemounts",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L252",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_nodeselector",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L257",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_tolerations",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L259",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_affinity",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L261",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_hostaliases",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L264",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_dnspolicy",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L273",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_dnsconfig",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L274",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_updatestrategy",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L291",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_updatestrategy",
+      "target": "$graphify-root$_helm_librechat_values_updatestrategy_type",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L292",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L294",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_enabled",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L295",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_replicacount",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L296",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L297",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_image",
+      "target": "$graphify-root$_helm_librechat_values_image_repository",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L298",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_image",
+      "target": "$graphify-root$_helm_librechat_values_image_tag",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L299",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_image",
+      "target": "$graphify-root$_helm_librechat_values_image_pullpolicy",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L300",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_otelcollector",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L301",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_otelcollector",
+      "target": "$graphify-root$_helm_librechat_values_otelcollector_receiverendpoint",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L302",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_otelcollector",
+      "target": "$graphify-root$_helm_librechat_values_otelcollector_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L303",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_otelcollector_image",
+      "target": "$graphify-root$_helm_librechat_values_image_repository",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L304",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_otelcollector_image",
+      "target": "$graphify-root$_helm_librechat_values_image_tag",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L305",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_otelcollector_image",
+      "target": "$graphify-root$_helm_librechat_values_image_pullpolicy",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L306",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_otelcollector",
+      "target": "$graphify-root$_helm_librechat_values_otelcollector_resources",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L307",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_service",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L308",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_service",
+      "target": "$graphify-root$_helm_librechat_values_service_type",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L309",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_service",
+      "target": "$graphify-root$_helm_librechat_values_service_port",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L310",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_service",
+      "target": "$graphify-root$_helm_librechat_values_service_annotations",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L311",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_central",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L312",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_central",
+      "target": "$graphify-root$_helm_librechat_values_central_baseurl",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L313",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_central",
+      "target": "$graphify-root$_helm_librechat_values_central_authheadersecret",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L314",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_central_authheadersecret",
+      "target": "$graphify-root$_helm_librechat_values_authheadersecret_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L315",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_central_authheadersecret",
+      "target": "$graphify-root$_helm_librechat_values_authheadersecret_key",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L316",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_metrics",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L317",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_metrics",
+      "target": "$graphify-root$_helm_librechat_values_metrics_secret",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L318",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_metrics_secret",
+      "target": "$graphify-root$_helm_librechat_values_secret_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L321",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_metrics_secret",
+      "target": "$graphify-root$_helm_librechat_values_secret_key",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L322",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_redis",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L323",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_redis",
+      "target": "$graphify-root$_helm_librechat_values_redis_uri",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L327",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_redis",
+      "target": "$graphify-root$_helm_librechat_values_redis_username",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L328",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_redis",
+      "target": "$graphify-root$_helm_librechat_values_redis_passwordsecret",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L329",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_redis_passwordsecret",
+      "target": "$graphify-root$_helm_librechat_values_passwordsecret_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L330",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_redis_passwordsecret",
+      "target": "$graphify-root$_helm_librechat_values_passwordsecret_key",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L331",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_redis",
+      "target": "$graphify-root$_helm_librechat_values_redis_keyprefix",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L332",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_tenant",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L333",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_tenant",
+      "target": "$graphify-root$_helm_librechat_values_tenant_destinations",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L336",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_tenant_destinations",
+      "target": "$graphify-root$_helm_librechat_values_destinations_eu",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L337",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_destinations_eu",
+      "target": "$graphify-root$_helm_librechat_values_eu_baseurl",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L338",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_tenant_destinations",
+      "target": "$graphify-root$_helm_librechat_values_destinations_us",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L339",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_destinations_us",
+      "target": "$graphify-root$_helm_librechat_values_us_baseurl",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L340",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_tenant_destinations",
+      "target": "$graphify-root$_helm_librechat_values_destinations_jp",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L341",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_destinations_jp",
+      "target": "$graphify-root$_helm_librechat_values_jp_baseurl",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L342",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_upstreamtimeout",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L343",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_publicurl",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L346",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_tracecollectorurl",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L347",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_memorylimitmib",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L348",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_memoryspikelimitmib",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L349",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_batchtimeout",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L350",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_batchsendsize",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L351",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_metadatacardinalitylimit",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L352",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_livenessprobe",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L353",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_livenessprobe",
+      "target": "$graphify-root$_helm_librechat_values_livenessprobe_httpget",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L354",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_livenessprobe_httpget",
+      "target": "$graphify-root$_helm_librechat_values_httpget_path",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L355",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_livenessprobe_httpget",
+      "target": "$graphify-root$_helm_librechat_values_httpget_port",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L356",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_readinessprobe",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L357",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout_readinessprobe",
+      "target": "$graphify-root$_helm_librechat_values_readinessprobe_httpget",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L358",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_readinessprobe_httpget",
+      "target": "$graphify-root$_helm_librechat_values_httpget_path",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L359",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_readinessprobe_httpget",
+      "target": "$graphify-root$_helm_librechat_values_httpget_port",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L360",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_resources",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L361",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_podannotations",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L362",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_langfusefanout",
+      "target": "$graphify-root$_helm_librechat_values_langfusefanout_podlabels",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L363",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_additionalconfigmaps",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L366",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_mongodb",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L376",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_mongodb",
+      "target": "$graphify-root$_helm_librechat_values_mongodb_enabled",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L377",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_mongodb",
+      "target": "$graphify-root$_helm_librechat_values_mongodb_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L380",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_mongodb_image",
+      "target": "$graphify-root$_helm_librechat_values_image_repository",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L381",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_mongodb",
+      "target": "$graphify-root$_helm_librechat_values_mongodb_auth",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L382",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_mongodb_auth",
+      "target": "$graphify-root$_helm_librechat_values_auth_enabled",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L383",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_mongodb",
+      "target": "$graphify-root$_helm_librechat_values_mongodb_databases",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L384",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_meilisearch",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L390",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_meilisearch",
+      "target": "$graphify-root$_helm_librechat_values_meilisearch_enabled",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L391",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_meilisearch",
+      "target": "$graphify-root$_helm_librechat_values_meilisearch_persistence",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L392",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_meilisearch_persistence",
+      "target": "$graphify-root$_helm_librechat_values_persistence_enabled",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L393",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_meilisearch_persistence",
+      "target": "$graphify-root$_helm_librechat_values_persistence_storageclass",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L394",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_meilisearch",
+      "target": "$graphify-root$_helm_librechat_values_meilisearch_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L395",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_meilisearch_image",
+      "target": "$graphify-root$_helm_librechat_values_image_tag",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L396",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_meilisearch",
+      "target": "$graphify-root$_helm_librechat_values_meilisearch_auth",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L397",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_meilisearch_auth",
+      "target": "$graphify-root$_helm_librechat_values_auth_existingmasterkeysecret",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L400",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_yaml",
+      "target": "$graphify-root$_helm_librechat_values_redis",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L403",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_redis",
+      "target": "$graphify-root$_helm_librechat_values_redis_enabled",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L404",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_redis",
+      "target": "$graphify-root$_helm_librechat_values_redis_architecture",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L405",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_redis",
+      "target": "$graphify-root$_helm_librechat_values_redis_auth",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L406",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_values_redis_auth",
+      "target": "$graphify-root$_helm_librechat_values_auth_enabled",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/values.yaml",
+      "source_location": "L407",
+      "weight": 1.0
+    }
+  ]
+}

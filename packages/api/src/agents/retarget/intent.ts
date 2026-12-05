@@ -10,6 +10,12 @@ import { digestKeyId } from './fingerprint';
 export const MANUAL_REVIEW = 'manual_review_version_history';
 /** A write was sent and its effect is unknown; the next apply reconciles it first. */
 export const WRITE_UNCONFIRMED = 'write_unconfirmed';
+/**
+ * A run whose own write was refused (nothing of it landed) found an earlier write still
+ * unconfirmed: the record keeps that write pending, since an agent read unchanged does not
+ * prove a PATCH still in flight never lands.
+ */
+export const EARLIER_WRITE_UNCONFIRMED = 'earlier_write_unconfirmed';
 /** Prefix of the reason recorded when the capability check before a write failed. */
 export const PROBE_FAILED = 'probe_failed';
 
@@ -55,7 +61,7 @@ function wroteNothing(record: TrailRecord): boolean {
 /** A later record that tells whether the write of an earlier intent landed, or undid it. */
 function settlesIntent(record: TrailRecord): boolean {
   if (PASSIVE.has(record.outcome) || wroteNothing(record)) return false;
-  return !record.reasons.includes(WRITE_UNCONFIRMED);
+  return !record.reasons.some((r) => r === WRITE_UNCONFIRMED || r === EARLIER_WRITE_UNCONFIRMED);
 }
 
 /** This list's actions on the agent (any key: rotating it must not hide a pending review). */
@@ -71,8 +77,9 @@ export function actionsOn(id: string, trail: TrailRecord[], scope: TrailScope): 
 /**
  * The agent's latest apply intent in scope, when that write's effect is still unknown: no
  * later record settled it. A later run that halted before the agent (`not_attempted`), could
- * not read it (`read_failed`), stopped at the capability check (`probe_failed`) or left its own
- * write unconfirmed does not settle it; a rollback or a resolution recorded since does.
+ * not read it (`read_failed`), stopped at the capability check (`probe_failed`), left its own
+ * write unconfirmed or had it refused over this one (`earlier_write_unconfirmed`) does not
+ * settle it; a reconciliation, a rollback or a resolution recorded since does.
  */
 export function pendingIntent(
   id: string,
@@ -95,7 +102,10 @@ export function pendingIntent(
  * recorded a resolution since. Re-running apply must not turn that into a skip or a success.
  */
 export function reviewPending(id: string, trail: TrailRecord[], scope: TrailScope): boolean {
-  const meaningful = actionsOn(id, trail, scope).filter((r) => !PASSIVE.has(r.outcome));
+  /** A run that could not read the agent or check the stack wrote nothing: the review stands. */
+  const meaningful = actionsOn(id, trail, scope).filter(
+    (r) => !PASSIVE.has(r.outcome) && !wroteNothing(r),
+  );
   const latest = meaningful[meaningful.length - 1];
   return latest != null && latest.mode !== 'resolve' && latest.reasons.includes(MANUAL_REVIEW);
 }
@@ -122,7 +132,9 @@ export function rollbackSource(
       continue;
     }
     if (ROLLBACK_SOURCES.has(record.outcome)) return record;
-    const unconfirmed = record.outcome === 'failed' && record.reasons.includes(WRITE_UNCONFIRMED);
+    const unconfirmed =
+      record.outcome === 'failed' &&
+      record.reasons.some((r) => r === WRITE_UNCONFIRMED || r === EARLIER_WRITE_UNCONFIRMED);
     const passive = PASSIVE.has(record.outcome) || wroteNothing(record);
     if (record.outcome === 'skipped' || passive || unconfirmed) continue;
     return record;

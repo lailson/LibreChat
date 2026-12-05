@@ -1,0 +1,233 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_chat_default_tools_md",
+      "label": "chat-default-tools.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_chat_default_tools_ferramentas_padr\u00e3o_do_chat_sem_agente",
+      "label": "Ferramentas padr\u00e3o do chat sem agente",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_chat_default_tools_calculadora",
+      "label": "Calculadora",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L6"
+    },
+    {
+      "id": "$graphify-root$_docs_chat_default_tools_como_mudar_o_padr\u00e3o",
+      "label": "Como mudar o padr\u00e3o",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L62"
+    },
+    {
+      "id": "$graphify-root$_docs_chat_default_tools_executor_de_c\u00f3digo",
+      "label": "Executor de c\u00f3digo",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L82"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_chat_default_tools_md",
+      "target": "$graphify-root$_docs_chat_default_tools_ferramentas_padr\u00e3o_do_chat_sem_agente",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_chat_default_tools_ferramentas_padr\u00e3o_do_chat_sem_agente",
+      "target": "$graphify-root$_docs_chat_default_tools_calculadora",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L6",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_chat_default_tools_calculadora",
+      "target": "$graphify-root$_docs_chat_default_tools_como_mudar_o_padr\u00e3o",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L62",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_chat_default_tools_ferramentas_padr\u00e3o_do_chat_sem_agente",
+      "target": "$graphify-root$_docs_chat_default_tools_executor_de_c\u00f3digo",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L82",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_calculadora",
+      "callee": "calculator",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "calculator",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L8"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_calculadora",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/agents/calculator.ts",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L27",
+      "path": "packages/api/src/agents/calculator.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_calculadora",
+      "callee": "executeCode",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "executeCode",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L28"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_calculadora",
+      "callee": "webSearch",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "webSearch",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L28"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_calculadora",
+      "callee": "localStorage",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "localStorage",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L35"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_calculadora",
+      "callee": "LAST_CALCULATOR_TOGGLE_pinned",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LAST_CALCULATOR_TOGGLE_pinned",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L37"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_calculadora",
+      "callee": "LAST_CALCULATOR_TOGGLE_new",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LAST_CALCULATOR_TOGGLE_new",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L42"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_calculadora",
+      "callee": "tools",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tools",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L51"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_calculadora",
+      "callee": "capabilities",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "endpoints.agents.capabilities",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L51",
+      "qualifiers": ["endpoints", "agents"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_calculadora",
+      "callee": "ephemeralAgent",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ephemeralAgent",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L57"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_como_mudar_o_padr\u00e3o",
+      "callee": "modelSpecs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "modelSpecs",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L64"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_como_mudar_o_padr\u00e3o",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "assemble-catalog.yml",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L66",
+      "path": "assemble-catalog.yml"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_como_mudar_o_padr\u00e3o",
+      "callee": "tools",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tools",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L69"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_como_mudar_o_padr\u00e3o",
+      "callee": "calculator",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "calculator",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L80"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_como_mudar_o_padr\u00e3o",
+      "callee": "false",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "false",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L80"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_chat_default_tools_executor_de_c\u00f3digo",
+      "callee": "execute_code",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "execute_code",
+      "source_file": "docs/chat-default-tools.md",
+      "source_location": "L85"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

@@ -1,0 +1,321 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_tenant_invasion_suite_md",
+      "label": "tenant-invasion-suite.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_invasion_suite_su\u00edte_de_invas\u00e3o_entre_tenants_card_362_f1_f3",
+      "label": "Su\u00edte de invas\u00e3o entre tenants (card #362, F1\u2013F3)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_invasion_suite_o_que_cada_requisi\u00e7\u00e3o_prova",
+      "label": "O que cada requisi\u00e7\u00e3o prova",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L8"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_invasion_suite_su\u00edtes",
+      "label": "Su\u00edtes",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L28"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_invasion_suite_job_de_ci_e_relat\u00f3rio",
+      "label": "Job de CI e relat\u00f3rio",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L38"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_tenant_invasion_suite_md",
+      "target": "$graphify-root$_docs_tenant_invasion_suite_su\u00edte_de_invas\u00e3o_entre_tenants_card_362_f1_f3",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_invasion_suite_su\u00edte_de_invas\u00e3o_entre_tenants_card_362_f1_f3",
+      "target": "$graphify-root$_docs_tenant_invasion_suite_o_que_cada_requisi\u00e7\u00e3o_prova",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L8",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_invasion_suite_su\u00edte_de_invas\u00e3o_entre_tenants_card_362_f1_f3",
+      "target": "$graphify-root$_docs_tenant_invasion_suite_su\u00edtes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L28",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_invasion_suite_su\u00edte_de_invas\u00e3o_entre_tenants_card_362_f1_f3",
+      "target": "$graphify-root$_docs_tenant_invasion_suite_job_de_ci_e_relat\u00f3rio",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L38",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_o_que_cada_requisi\u00e7\u00e3o_prova",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/test/tenant-invasion/harness.js",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L10",
+      "path": "api/test/tenant-invasion/harness.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_o_que_cada_requisi\u00e7\u00e3o_prova",
+      "callee": "call",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "call",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L10"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_o_que_cada_requisi\u00e7\u00e3o_prova",
+      "callee": "judge",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "judge",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L11"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_o_que_cada_requisi\u00e7\u00e3o_prova",
+      "callee": "attachTenantProbe",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "attachTenantProbe",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L13"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_o_que_cada_requisi\u00e7\u00e3o_prova",
+      "callee": "allowed",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "allowed()",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L15"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_o_que_cada_requisi\u00e7\u00e3o_prova",
+      "callee": "_id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "_id",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L16"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_o_que_cada_requisi\u00e7\u00e3o_prova",
+      "callee": "REVIEWED_JOINS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "REVIEWED_JOINS",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L16"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_o_que_cada_requisi\u00e7\u00e3o_prova",
+      "callee": "sharedLinkAccess",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "sharedLinkAccess",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L17"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_o_que_cada_requisi\u00e7\u00e3o_prova",
+      "callee": "protectedModels",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "protectedModels",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L18"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_o_que_cada_requisi\u00e7\u00e3o_prova",
+      "callee": "touches",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "touches",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L20"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_su\u00edtes",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "http.spec.js",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L32",
+      "path": "http.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_su\u00edtes",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "surface.spec.js",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L33",
+      "path": "surface.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_su\u00edtes",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "vectors.spec.js",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L34",
+      "path": "vectors.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_su\u00edtes",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "search.spec.js",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L35",
+      "path": "search.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_su\u00edtes",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reporter.spec.js",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L36",
+      "path": "reporter.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_job_de_ci_e_relat\u00f3rio",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "labschat-ci.yml",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L40",
+      "path": "labschat-ci.yml"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_job_de_ci_e_relat\u00f3rio",
+      "callee": "api",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L41"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_job_de_ci_e_relat\u00f3rio",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "scripts/lib/ci-paths.sh",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L41",
+      "path": "scripts/lib/ci-paths.sh"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_job_de_ci_e_relat\u00f3rio",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reporter.cjs",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L44",
+      "path": "reporter.cjs"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_job_de_ci_e_relat\u00f3rio",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tenant-invasion-report.json",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L44",
+      "path": "tenant-invasion-report.json"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_job_de_ci_e_relat\u00f3rio",
+      "callee": "headCommit",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "headCommit",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L45"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_job_de_ci_e_relat\u00f3rio",
+      "callee": "testedCommit",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "testedCommit",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L45"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_job_de_ci_e_relat\u00f3rio",
+      "callee": "passedCases",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "passedCases",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L46"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_job_de_ci_e_relat\u00f3rio",
+      "callee": "negative",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "negative",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L47"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_invasion_suite_job_de_ci_e_relat\u00f3rio",
+      "callee": "REQUIRED_SUITES",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "REQUIRED_SUITES",
+      "source_file": "docs/tenant-invasion-suite.md",
+      "source_location": "L47"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

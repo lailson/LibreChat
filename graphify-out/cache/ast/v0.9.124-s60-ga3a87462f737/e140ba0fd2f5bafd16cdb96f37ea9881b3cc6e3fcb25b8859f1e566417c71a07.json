@@ -1,0 +1,428 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_typecheck_debt_md",
+      "label": "typecheck-debt.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_typecheck_debt_typecheck_debt_in_data_schemas_and_api",
+      "label": "Typecheck debt in data-schemas and api",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_typecheck_debt_packages_data_schemas_32",
+      "label": "packages/data-schemas (32)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L17"
+    },
+    {
+      "id": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "label": "packages/api (62)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L26"
+    },
+    {
+      "id": "$graphify-root$_docs_typecheck_debt_plan",
+      "label": "Plan",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L42"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_typecheck_debt_md",
+      "target": "$graphify-root$_docs_typecheck_debt_typecheck_debt_in_data_schemas_and_api",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_typecheck_debt_typecheck_debt_in_data_schemas_and_api",
+      "target": "$graphify-root$_docs_typecheck_debt_packages_data_schemas_32",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L17",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_typecheck_debt_typecheck_debt_in_data_schemas_and_api",
+      "target": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L26",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_typecheck_debt_typecheck_debt_in_data_schemas_and_api",
+      "target": "$graphify-root$_docs_typecheck_debt_plan",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L42",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_typecheck_debt_in_data_schemas_and_api",
+      "callee": "main",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "main",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L3"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_typecheck_debt_in_data_schemas_and_api",
+      "callee": "tsdown",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tsdown",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L5"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_typecheck_debt_in_data_schemas_and_api",
+      "callee": "DigitalOceanIcon",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "DigitalOceanIcon",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L14"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_typecheck_debt_in_data_schemas_and_api",
+      "callee": "className",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "className",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L15"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_data_schemas_32",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "src/methods/tx.provider-cost.spec.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L21",
+      "path": "src/methods/tx.provider-cost.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_data_schemas_32",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "src/methods/tx.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L22",
+      "path": "src/methods/tx.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_data_schemas_32",
+      "callee": "cacheTokenValues",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "cacheTokenValues",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L22"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_data_schemas_32",
+      "callee": "write",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "write",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L22"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_data_schemas_32",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "src/methods/tx.spec.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L23",
+      "path": "src/methods/tx.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_data_schemas_32",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "src/methods/file.spec.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L24",
+      "path": "src/methods/file.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_data_schemas_32",
+      "callee": "deletedFiles",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "result.deletedFiles",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L24",
+      "qualifiers": ["result"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "src/mcp/__tests__/MCPConnectionFactory.test.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L30",
+      "path": "src/mcp/__tests__/MCPConnectionFactory.test.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "deleteOtherInvites",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "deleteOtherInvites",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L30"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "b0af42b9f0",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "b0af42b9f0",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L30"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "src/mcp/__tests__/MCPConnectionFactory.oauthSdk.integration.test.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L31",
+      "path": "src/mcp/__tests__/MCPConnectionFactory.oauthSdk.integration.test.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "src/utils/tokens.sync.spec.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L32",
+      "path": "src/utils/tokens.sync.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "src/utils/tokens.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L33",
+      "path": "src/utils/tokens.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "src/mcp/__tests__/MCPOAuthTokenExpiry.test.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L34",
+      "path": "src/mcp/__tests__/MCPOAuthTokenExpiry.test.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "src/agents/marketplaceCategories.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L35",
+      "path": "src/agents/marketplaceCategories.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "value",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "value",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L35"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "src/endpoints/openai/config.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L36",
+      "path": "src/endpoints/openai/config.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "serverToolsStreaming",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "serverToolsStreaming",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L36"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "src/endpoints/openai/llm.spec.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L37",
+      "path": "src/endpoints/openai/llm.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "reasoning_effort",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reasoning_effort",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L37"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "OAIClientOptions",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "OAIClientOptions",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L37"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "src/endpoints/openai/sol-luna.spec.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L38",
+      "path": "src/endpoints/openai/sol-luna.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "src/endpoints/pricing.spec.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L39",
+      "path": "src/endpoints/pricing.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_packages_api_62",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "src/utils/parity.spec.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L40",
+      "path": "src/utils/parity.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_plan",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tx.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L46",
+      "path": "tx.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_plan",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tokens.ts",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L46",
+      "path": "tokens.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_plan",
+      "callee": "cacheTokenValues",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "cacheTokenValues",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L50"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_plan",
+      "callee": "serverToolsStreaming",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "serverToolsStreaming",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L50"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_plan",
+      "callee": "marketplaceCategories",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "marketplaceCategories",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L51"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_plan",
+      "callee": "value",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "value",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L51"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_plan",
+      "callee": "EndpointTokenConfig",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "EndpointTokenConfig",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L51"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_typecheck_debt_plan",
+      "callee": "deleteOtherInvites",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "deleteOtherInvites",
+      "source_file": "docs/typecheck-debt.md",
+      "source_location": "L53"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

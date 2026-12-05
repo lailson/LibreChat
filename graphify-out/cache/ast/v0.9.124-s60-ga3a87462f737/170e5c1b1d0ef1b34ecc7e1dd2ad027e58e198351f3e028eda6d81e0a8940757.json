@@ -1,0 +1,1032 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_yml",
+      "label": "cache-integration-tests.yml",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_on",
+      "label": "on",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L7"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_on_workflow_dispatch",
+      "label": "workflow_dispatch",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L8"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_permissions",
+      "label": "permissions",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L10"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_permissions_contents",
+      "label": "contents",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L11"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_concurrency",
+      "label": "concurrency",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L13"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_concurrency_group",
+      "label": "group",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L14"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_concurrency_cancel_in_progress",
+      "label": "cancel-in-progress",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L15"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_jobs",
+      "label": "jobs",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L17"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_jobs_cache_integration_tests",
+      "label": "cache_integration_tests",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L18"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L19"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_timeout_minutes",
+      "label": "timeout-minutes",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L20"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_runs_on",
+      "label": "runs-on",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L21"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "label": "steps",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L23"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L24"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_steps_uses",
+      "label": "uses",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L25"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_steps_with",
+      "label": "with",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L29"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_with_node_version",
+      "label": "node-version",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L30"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_steps_timeout_minutes",
+      "label": "timeout-minutes",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L33"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_steps_run",
+      "label": "run",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L34"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_steps_working_directory",
+      "label": "working-directory",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L65"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_steps_id",
+      "label": "id",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L76"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_with_path",
+      "label": "path",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L79"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_with_key",
+      "label": "key",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L85"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_steps_if",
+      "label": "if",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L88"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_steps_env",
+      "label": "env",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L126"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_env_node_env",
+      "label": "NODE_ENV",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L127"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_env_use_redis",
+      "label": "USE_REDIS",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L128"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_env_use_redis_cluster",
+      "label": "USE_REDIS_CLUSTER",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L129"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_cache_integration_tests_env_redis_uri",
+      "label": "REDIS_URI",
+      "file_type": "code",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L130"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_yml",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_yml",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L7",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_on",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_on_workflow_dispatch",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L8",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_yml",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_permissions",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L10",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_permissions",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_permissions_contents",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L11",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_yml",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_concurrency",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L13",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_concurrency",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_concurrency_group",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L14",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_concurrency",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_concurrency_cancel_in_progress",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L15",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_yml",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_jobs",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L17",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_jobs",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_jobs_cache_integration_tests",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L18",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_jobs_cache_integration_tests",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L19",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_jobs_cache_integration_tests",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_timeout_minutes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L20",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_jobs_cache_integration_tests",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_runs_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L21",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_jobs_cache_integration_tests",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L23",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L24",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_uses",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L25",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L27",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_uses",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L28",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_with",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L29",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_with",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_with_node_version",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L30",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L32",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_timeout_minutes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L33",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L34",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L57",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L58",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L64",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_working_directory",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L65",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L66",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L75",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_id",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L76",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_uses",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L77",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_with",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L78",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_with",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_with_path",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L79",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_with",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_with_key",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L85",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L87",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_if",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L88",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L89",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L91",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_id",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L92",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_uses",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L93",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_with",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L94",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_with",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_with_path",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L95",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_with",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_with_key",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L96",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L98",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_if",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L99",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L100",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L102",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_id",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L103",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_uses",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L104",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_with",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L105",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_with",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_with_path",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L106",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_with",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_with_key",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L107",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L109",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_if",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L110",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L111",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L113",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_id",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L114",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_uses",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L115",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_with",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L116",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_with",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_with_path",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L117",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_with",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_with_key",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L118",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L120",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_if",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L121",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L122",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L124",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_working_directory",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L125",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L126",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_env",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_env_node_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L127",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_env",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_env_use_redis",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L128",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_env",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_env_use_redis_cluster",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L129",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_env",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_env_redis_uri",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L130",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L131",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L133",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_working_directory",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L134",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L135",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_env",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_env_node_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L136",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_env",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_env_use_redis",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L137",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_env",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_env_use_redis_cluster",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L138",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_steps_env",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_env_redis_uri",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L139",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L140",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L142",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_if",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L143",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_working_directory",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L144",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L145",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L147",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_if",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L148",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_cache_integration_tests_steps",
+      "target": "$graphify-root$_github_workflows_cache_integration_tests_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L149",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_yml",
+      "target": "$graphify-root$_redis_config_start_cluster_sh__entry",
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L68",
+      "weight": 1.0,
+      "context": "script_invocation",
+      "target_file": "$graphify-root$/redis-config/start-cluster.sh"
+    },
+    {
+      "source": "$graphify-root$_github_workflows_cache_integration_tests_yml",
+      "target": "$graphify-root$_redis_config_stop_cluster_sh__entry",
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/cache-integration-tests.yml",
+      "source_location": "L145",
+      "weight": 1.0,
+      "context": "script_invocation",
+      "target_file": "$graphify-root$/redis-config/stop-cluster.sh"
+    }
+  ],
+  "_cached_target_files": [
+    "$graphify-root$/redis-config/start-cluster.sh",
+    "$graphify-root$/redis-config/stop-cluster.sh"
+  ]
+}

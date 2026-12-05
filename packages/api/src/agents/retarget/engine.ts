@@ -17,6 +17,7 @@ import type { TrailScope } from './intent';
 import {
   trailScope,
   PROBE_FAILED,
+  EARLIER_WRITE_UNCONFIRMED,
   MANUAL_REVIEW,
   reviewPending,
   pendingIntent,
@@ -195,10 +196,15 @@ function planGate(
   return sameRevision(latest.before, now) ? null : 'changed_since_plan';
 }
 
+/** A run wrote an agent whose earlier write was never confirmed and could still land. */
+const REWROTE_OVER_UNCONFIRMED = 'rewrote_over_unconfirmed';
+
 /**
  * Settles an intent left by an interrupted run before the agent is planned again, so a write
- * that landed is never mistaken for "already on target". Returns false only when the intent
- * provably never landed (same revision as recorded), letting the normal path proceed.
+ * that landed is never mistaken for "already on target". Returns false when the agent reads
+ * at the revision the intent recorded: the write has not landed so far, letting the normal path
+ * proceed. That does not prove it never will (a PATCH may still be in flight), so the caller
+ * marks the rewrite with `rewrote_over_unconfirmed`.
  */
 async function reconcileIntent(
   intent: TrailRecord,
@@ -317,6 +323,15 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
   await recorder.intent({ ...planned, outcome: 'writing' });
   const write = await writeOnce(entry, plan.update, plan.before, list.target, gateway, options);
   /**
+   * The earlier write read as not landed, but it may still: a write of this run that landed, or
+   * may have, went over it. A write refused before anything landed did not.
+   */
+  const sent = write.landed || write.unconfirmed === true;
+  const written =
+    pending != null && sent
+      ? { ...planned, warnings: [...plan.warnings, REWROTE_OVER_UNCONFIRMED] }
+      : planned;
+  /**
    * An unprotected or unconfirmed write, or a server that lost the precondition, stops the
    * run: at most one write per run goes without a response confirming the precondition.
    */
@@ -332,13 +347,16 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
       options,
     ));
   } catch (error) {
+    /** A write refused outright left nothing of ours: only an earlier one may be pending. */
+    const refused = !write.landed && !write.unconfirmed;
+    const pendingMark = pending != null ? [EARLIER_WRITE_UNCONFIRMED] : [];
     await recorder.record({
-      ...planned,
+      ...written,
       outcome: 'failed',
       reasons: [
         write.landed ? 'unverified_write' : write.reason,
         `read_failed:${errorCode(error)}`,
-        WRITE_UNCONFIRMED,
+        ...(refused ? pendingMark : [WRITE_UNCONFIRMED]),
         MANUAL_REVIEW,
       ],
     });
@@ -346,7 +364,7 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
   }
   if (!write.landed && write.unprotected) {
     await recorder.record({
-      ...planned,
+      ...written,
       outcome: 'failed',
       reasons: [write.reason, WRITE_UNCONFIRMED, MANUAL_REVIEW],
       after,
@@ -355,18 +373,20 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
   }
   if (!write.landed) {
     const reasons = [write.reason];
-    if (write.unconfirmed || !write.reason.startsWith('write_rejected')) {
-      reasons.push(WRITE_UNCONFIRMED);
-    }
+    if (write.unconfirmed) reasons.push(WRITE_UNCONFIRMED);
+    /** Nothing of this run landed, so the earlier write it went over is still unconfirmed. */ else if (
+      pending != null
+    )
+      reasons.push(EARLIER_WRITE_UNCONFIRMED);
     if (after == null || !sameRevision(plan.before, after)) {
       reasons.push('state_changed_after_failed_write', MANUAL_REVIEW);
     }
-    await recorder.record({ ...planned, outcome: 'failed', reasons, after });
+    await recorder.record({ ...written, outcome: 'failed', reasons, after });
     return;
   }
   if (after == null) {
     await recorder.record({
-      ...planned,
+      ...written,
       outcome: 'failed',
       reasons: ['agent_missing_after_write', MANUAL_REVIEW],
     });
@@ -375,7 +395,7 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
 
   const problems = migrationProblems(plan.before, after, list.target);
   if (problems.length === 0) {
-    await recorder.record({ ...planned, outcome: 'migrated', after });
+    await recorder.record({ ...written, outcome: 'migrated', after });
     return;
   }
   /**
@@ -385,7 +405,7 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
    */
   if (!onlyOurWrite(plan.before, after) || !sameModel(after, list.target)) {
     await recorder.record({
-      ...planned,
+      ...written,
       outcome: 'failed',
       reasons: [...problems, MANUAL_REVIEW],
       after,
@@ -402,7 +422,7 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
   );
   if (rollback.abort) recorder.aborted = true;
   await recorder.record({
-    ...planned,
+    ...written,
     outcome: rollback.outcome,
     reasons: [...problems, ...rollback.reasons],
     after: rollback.after,
@@ -533,10 +553,18 @@ export async function rollbackRetarget(
     gateway,
     options,
   );
+  /**
+   * From an interrupted intent, the apply write is still unconfirmed: a restore that did not land
+   * on a confirmed response leaves it so, and the next apply still reconciles it.
+   */
+  const keepsPending =
+    record.outcome === 'writing' &&
+    !rollback.landed &&
+    !rollback.reasons.includes(WRITE_UNCONFIRMED);
   return recorder.record({
     ...base,
     outcome: rollback.outcome,
-    reasons: rollback.reasons,
+    reasons: keepsPending ? [...rollback.reasons, EARLIER_WRITE_UNCONFIRMED] : rollback.reasons,
     warnings,
     after: rollback.after,
   });
@@ -559,7 +587,7 @@ export async function resolveRetarget(
   const recorder = new Recorder(options, 'resolve', list);
   const intent = pendingIntent(id, options.trail, recorder);
   if (intent != null) {
-    /** Examined: a later run of this agent left the write `write_unconfirmed`. */
+    /** Examined: a later run reached this agent (read it, checked it or wrote it). */
     const examined = options.trail
       .slice(options.trail.lastIndexOf(intent) + 1)
       .some(
@@ -567,11 +595,11 @@ export async function resolveRetarget(
           record.id === id &&
           record.mode === 'apply' &&
           recorder.inScope(record) &&
-          record.reasons.includes(WRITE_UNCONFIRMED),
+          record.outcome !== 'not_attempted',
       );
     throw new RetargetSafeError(
       examined
-        ? 'refused: the last write to the agent is still unconfirmed; run apply where the agent can be read, on a server with the precondition, to reconcile it'
+        ? 'refused: the last write to the agent is still unconfirmed; run apply where the agent can be read and written, on a server with the precondition, to reconcile it (if its write keeps being refused, fix that cause first, or leave the agent out of the run with --only or a new list)'
         : 'refused: an interrupted write for the agent was never examined; run apply first',
     );
   }

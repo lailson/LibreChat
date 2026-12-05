@@ -1,0 +1,1010 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_packages_data_schemas_docs_weekly_md",
+      "label": "weekly.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_docs_weekly_weekly_resets_and_ledger_repair",
+      "label": "Weekly resets and ledger repair",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "label": "`resetWindow` contract",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L5"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_docs_weekly_repair_job",
+      "label": "Repair job",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L20"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "label": "Administrative route",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L26"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "label": "Administrative read of one user's usage",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L38"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_docs_weekly_settlement",
+      "label": "Settlement",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L50"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "label": "Admission of the agents a turn can invoke",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L54"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_packages_data_schemas_docs_weekly_md",
+      "target": "$graphify-root$_packages_data_schemas_docs_weekly_weekly_resets_and_ledger_repair",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_docs_weekly_weekly_resets_and_ledger_repair",
+      "target": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L5",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_docs_weekly_weekly_resets_and_ledger_repair",
+      "target": "$graphify-root$_packages_data_schemas_docs_weekly_repair_job",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L20",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_docs_weekly_weekly_resets_and_ledger_repair",
+      "target": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L26",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_docs_weekly_weekly_resets_and_ledger_repair",
+      "target": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L38",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_docs_weekly_weekly_resets_and_ledger_repair",
+      "target": "$graphify-root$_packages_data_schemas_docs_weekly_settlement",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L50",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_docs_weekly_weekly_resets_and_ledger_repair",
+      "target": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L54",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_weekly_resets_and_ledger_repair",
+      "callee": "buildInitialBalance",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "buildInitialBalance",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L3"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_weekly_resets_and_ledger_repair",
+      "callee": "startBalance",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "startBalance",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L3"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_weekly_resets_and_ledger_repair",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/models/index.js",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L3",
+      "path": "api/models/index.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_weekly_resets_and_ledger_repair",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/index.js",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L3",
+      "path": "api/server/index.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_weekly_resets_and_ledger_repair",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/balance/policy.ts",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L3",
+      "path": "packages/api/src/balance/policy.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "resetWindow",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "resetWindow",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L5"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "used",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "weekly.used",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L7",
+      "qualifiers": ["weekly"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "general",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "general",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L7"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "premium",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "premium",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L7"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "both",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "both",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L7"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "tokenCredits",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tokenCredits",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L7"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "resetsThisWeek",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "resetsThisWeek",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L9"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "INVALID_BAR",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "INVALID_BAR",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L10"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "USER_NOT_FOUND",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "USER_NOT_FOUND",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L10"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "WEEKLY_DISABLED",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "WEEKLY_DISABLED",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L10"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "OPERATION_CONFLICT",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "OPERATION_CONFLICT",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L10"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "RESET_LIMIT_REACHED",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "RESET_LIMIT_REACHED",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L10"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "maxResetsPerWeek",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "maxResetsPerWeek",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L10"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "WINDOW_MISMATCH",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "WINDOW_MISMATCH",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L10"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "expectedWindowStart",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "expectedWindowStart",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L10"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "resets",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "weekly.resets",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L12",
+      "qualifiers": ["weekly"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "pendingWeeklyResets",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pendingWeeklyResets",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L12"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "upsertBalanceRecord",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "upsertBalanceRecord",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L13"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "buildInitialBalance",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "buildInitialBalance",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L13"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_resetwindow_contract",
+      "callee": "startBalance",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "startBalance",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L13"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_repair_job",
+      "callee": "startWeeklyResetRepair",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "startWeeklyResetRepair",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L22"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_repair_job",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/admin/weeklyResetRepair.ts",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L22",
+      "path": "packages/api/src/admin/weeklyResetRepair.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_repair_job",
+      "callee": "repairIntervalMinutes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balance.weekly.repairIntervalMinutes",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L22",
+      "qualifiers": ["balance", "weekly"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_repair_job",
+      "callee": "pendingWeeklyResets",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pendingWeeklyResets",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L24"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "callee": "ACCESS_ADMIN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ACCESS_ADMIN",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L28"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "callee": "READ_BALANCES",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "READ_BALANCES",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L28"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "callee": "MANAGE_BALANCES",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MANAGE_BALANCES",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L28"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "callee": "replayed",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "replayed",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "callee": "weekly_reset",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balance.weekly_reset",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L34",
+      "qualifiers": ["balance"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "callee": "balance",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balance",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L34"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "callee": "adjusted",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balance.adjusted",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L34",
+      "qualifiers": ["balance"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "callee": "operationId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "operationId",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L34"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "callee": "bar",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "bar",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L34"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "callee": "reason",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reason",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L34"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "callee": "applied",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "applied",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L34"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "callee": "windowStart",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "windowStart",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L34"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "callee": "resetAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "resetAt",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L34"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "callee": "resetsThisWeek",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "resetsThisWeek",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L34"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_route",
+      "callee": "onBehalfOf",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "onBehalfOf",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L34"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "ACCESS_ADMIN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ACCESS_ADMIN",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L40"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "READ_BALANCES",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "READ_BALANCES",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L40"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/admin/weeklyUsage.ts",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L40",
+      "path": "packages/api/src/admin/weeklyUsage.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "weeklyLimit",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "weeklyLimit",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L40"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "state",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "state",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L42"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "balance_disabled",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balance_disabled",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L44"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "weekly_disabled",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "weekly_disabled",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L44"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "no_balance",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "no_balance",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L45"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "window",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "window",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L45"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "limits",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "limits",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L45"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "ok",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ok",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L46"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "extra",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "extra",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L46"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "timezone",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "timezone",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "weekday",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "weekday",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "hour",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "hour",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "windowStart",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "windowStart",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "resetsAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "resetsAt",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "recordedWindowStart",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "recordedWindowStart",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "rolledOver",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "rolledOver",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "used",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "used",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "reserved",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reserved",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "includeReservedCredits",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "includeReservedCredits",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "limit",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "limit",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "pctUsed",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pctUsed",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "pctTaken",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pctTaken",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "unavailable",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "unavailable",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "null",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "null",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "source",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "limits.source",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48",
+      "qualifiers": ["limits"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "current",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "limits.current",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48",
+      "qualifiers": ["limits"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "snapshotStale",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "snapshotStale",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "balanceAdmission",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balanceAdmission",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_administrative_read_of_one_user_s_usage",
+      "callee": "failClosed",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "failClosed",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_settlement",
+      "callee": "WEEKLY_SETTLEMENT_CONFLICT",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "WEEKLY_SETTLEMENT_CONFLICT",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L52"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "model",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "usage.model",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L56",
+      "qualifiers": ["usage"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "edges",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "edges",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L56"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "agent_ids",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agent_ids",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L56"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "collectReachableModels",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "collectReachableModels",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L60"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/balance/reach.ts",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L60",
+      "path": "packages/api/src/balance/reach.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "agentConfigs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agentConfigs",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L60"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "discoverConnectedAgents",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "discoverConnectedAgents",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L60"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "checkReachableBars",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "checkReachableBars",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L61"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/middleware/checkBalance.ts",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L61",
+      "path": "packages/api/src/middleware/checkBalance.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "getValueKey",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "getValueKey",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L61"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "reserve",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reserve",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L61"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "barReservations",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "WeeklyCharge.barReservations",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L62",
+      "qualifiers": ["WeeklyCharge"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "settle",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "settle",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L62"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "reservationId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reservationId",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L62"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "configId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "configId",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L63"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "BaseClient",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BaseClient",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L65"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "getReachableModels",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "AgentClient.getReachableModels",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L65",
+      "qualifiers": ["AgentClient"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_docs_weekly_admission_of_the_agents_a_turn_can_invoke",
+      "callee": "details",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "error.details",
+      "source_file": "packages/data-schemas/docs/weekly.md",
+      "source_location": "L65",
+      "qualifiers": ["error"]
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

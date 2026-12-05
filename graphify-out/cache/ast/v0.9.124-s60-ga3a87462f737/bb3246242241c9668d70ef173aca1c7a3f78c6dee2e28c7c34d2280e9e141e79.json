@@ -1,0 +1,812 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_tenant_backfill_md",
+      "label": "tenant-backfill.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_backfill_backfill_legacy_tenant_ids",
+      "label": "Backfill legacy tenant IDs",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_backfill_usage",
+      "label": "Usage",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L10"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_backfill_report_and_exit_status",
+      "label": "Report and exit status",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L82"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "label": "Collection inventory",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L116"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_tenant_backfill_md",
+      "target": "$graphify-root$_docs_tenant_backfill_backfill_legacy_tenant_ids",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_backfill_backfill_legacy_tenant_ids",
+      "target": "$graphify-root$_docs_tenant_backfill_usage",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L10",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_backfill_backfill_legacy_tenant_ids",
+      "target": "$graphify-root$_docs_tenant_backfill_report_and_exit_status",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L82",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_backfill_backfill_legacy_tenant_ids",
+      "target": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L116",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_usage",
+      "callee": "api",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L12"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_usage",
+      "callee": "MONGO_URI",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MONGO_URI",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L15"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_usage",
+      "callee": "LIBRECHAT_CLI_TENANT_ID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LIBRECHAT_CLI_TENANT_ID",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L16"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_usage",
+      "callee": "__SYSTEM__",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "__SYSTEM__",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L17"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_usage",
+      "callee": "REDIS_URI",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "REDIS_URI",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L21"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_usage",
+      "callee": "REDIS_KEY_PREFIX",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "REDIS_KEY_PREFIX",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L22"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_usage",
+      "callee": "REDIS_KEY_PREFIX_VAR",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "REDIS_KEY_PREFIX_VAR",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L22"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_usage",
+      "callee": "AUTH_USER_DOC",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "AUTH_USER_DOC",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L23"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_usage",
+      "callee": "FORCED_IN_MEMORY_CACHE_NAMESPACES",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "FORCED_IN_MEMORY_CACHE_NAMESPACES",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L23"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_usage",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "librechat.yaml",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L35",
+      "path": "librechat.yaml"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_usage",
+      "callee": "indexes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "indexes",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L39"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_usage",
+      "callee": "roles",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "roles",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L41"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_usage",
+      "callee": "configs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "configs",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L42"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_usage",
+      "callee": "seedDatabase",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "seedDatabase",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L42"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_report_and_exit_status",
+      "callee": "null",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "null",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L85"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_report_and_exit_status",
+      "callee": "conflicts",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "conflicts",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L93"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_report_and_exit_status",
+      "callee": "duplicate_entries",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "duplicate_entries",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L94"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_report_and_exit_status",
+      "callee": "after",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "after",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L104"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_report_and_exit_status",
+      "callee": "before",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "before",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L104"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_report_and_exit_status",
+      "callee": "preflight",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "preflight",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L111"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_report_and_exit_status",
+      "callee": "indexes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "indexes",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L111"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_report_and_exit_status",
+      "callee": "write",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "write",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L111"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_report_and_exit_status",
+      "callee": "invalidate",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "invalidate",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L112"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_report_and_exit_status",
+      "callee": "verify",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "verify",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L112"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_report_and_exit_status",
+      "callee": "cache",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "cache",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L112"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/data-schemas/src/migrations/tenantBackfill.ts",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L118",
+      "path": "packages/data-schemas/src/migrations/tenantBackfill.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "applyTenantIsolation",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "applyTenantIsolation",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L119"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "tenantId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tenantId",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L120"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "users",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "users",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L124"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "sessions",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "sessions",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L124"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "tokens",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tokens",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L124"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "keys",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "keys",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L124"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "pluginauths",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pluginauths",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L124"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "refreshtokenbridges",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "refreshtokenbridges",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L124"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "conversations",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "conversations",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L125"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "messages",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "messages",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L125"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "conversationtags",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "conversationtags",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L125"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "chatprojects",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "chatprojects",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L125"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "sharedlinks",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "sharedlinks",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L125"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "files",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "files",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L126"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "codeenvironments",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "codeenvironments",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L126"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "agents",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agents",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L127"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "agentapikeys",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agentapikeys",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L127"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "agentcategories",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agentcategories",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L127"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "actions",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "actions",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L127"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "assistants",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "assistants",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L127"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "toolcalls",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "toolcalls",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L127"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "toolfavorites",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "toolfavorites",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L127"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "prompts",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "prompts",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L128"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "promptgroups",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "promptgroups",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L128"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "presets",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "presets",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L128"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "memoryentries",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "memoryentries",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L128"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "skills",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "skills",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L128"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "skillfiles",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "skillfiles",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L128"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "aclentries",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "aclentries",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L129"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "shareoffers",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "shareoffers",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L129"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "sharegrants",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "sharegrants",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L129"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "roles",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "roles",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L129"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "groups",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "groups",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L129"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "configs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "configs",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L130"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "banners",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "banners",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L130"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "mcpservers",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "mcpservers",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L130"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "transactions",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "transactions",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L131"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "balances",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balances",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L131"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "adminbalanceoperations",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "adminbalanceoperations",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L131"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "agentqueuedturns",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agentqueuedturns",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "agentqueuedturnsequences",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agentqueuedturnsequences",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "agenttriggerdeliveries",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agenttriggerdeliveries",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "agenttriggerlanesequences",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agenttriggerlanesequences",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "agenttriggeruserpurges",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agenttriggeruserpurges",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "schedules",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "schedules",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "scheduleruns",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "scheduleruns",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "accessroles",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "accessroles",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L140"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "methods/accessRole.ts",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L140",
+      "path": "methods/accessRole.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "systemgrants",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "systemgrants",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L141"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "schema/systemGrant.ts",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L141",
+      "path": "schema/systemGrant.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "auditlogs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "auditlogs",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L142"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "schema/auditLog.ts",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L142",
+      "path": "schema/auditLog.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "skillsyncstatuses",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "skillsyncstatuses",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L143"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_backfill_collection_inventory",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "models/skillSyncStatus.ts",
+      "source_file": "docs/tenant-backfill.md",
+      "source_location": "L143",
+      "path": "models/skillSyncStatus.ts"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

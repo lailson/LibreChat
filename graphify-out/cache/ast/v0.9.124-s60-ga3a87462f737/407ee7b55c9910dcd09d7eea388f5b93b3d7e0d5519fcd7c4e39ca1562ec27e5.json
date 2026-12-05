@@ -1,0 +1,248 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_agent_update_precondition_md",
+      "label": "agent-update-precondition.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_agent_update_precondition_conditional_agent_updates_expected_on_patch_api_agents_id",
+      "label": "Conditional agent updates (`expected` on `PATCH /api/agents/:id`)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_agent_update_precondition_contract",
+      "label": "Contract",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L8"
+    },
+    {
+      "id": "$graphify-root$_docs_agent_update_precondition_guarantees",
+      "label": "Guarantees",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L36"
+    },
+    {
+      "id": "$graphify-root$_docs_agent_update_precondition_limitations",
+      "label": "Limitations",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L51"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_agent_update_precondition_md",
+      "target": "$graphify-root$_docs_agent_update_precondition_conditional_agent_updates_expected_on_patch_api_agents_id",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_agent_update_precondition_conditional_agent_updates_expected_on_patch_api_agents_id",
+      "target": "$graphify-root$_docs_agent_update_precondition_contract",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L8",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_agent_update_precondition_conditional_agent_updates_expected_on_patch_api_agents_id",
+      "target": "$graphify-root$_docs_agent_update_precondition_guarantees",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L36",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_agent_update_precondition_conditional_agent_updates_expected_on_patch_api_agents_id",
+      "target": "$graphify-root$_docs_agent_update_precondition_limitations",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L51",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_conditional_agent_updates_expected_on_patch_api_agents_id",
+      "callee": "expected",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "expected",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L1"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_conditional_agent_updates_expected_on_patch_api_agents_id",
+      "callee": "findOneAndUpdate",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "findOneAndUpdate",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L4"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_contract",
+      "callee": "expected",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "expected",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L10"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_contract",
+      "callee": "updatedAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "updatedAt",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L14"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_contract",
+      "callee": "version",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "version",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L15"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_contract",
+      "callee": "versions",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "versions",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L15"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_contract",
+      "callee": "provider",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "provider",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L16"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_contract",
+      "callee": "model",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "model",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L17"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_contract",
+      "callee": "null",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "null",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L17"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_contract",
+      "callee": "fields",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "fields",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L30"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_guarantees",
+      "callee": "expected",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "expected",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L38"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_guarantees",
+      "callee": "_id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "_id",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L38"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_guarantees",
+      "callee": "updatedAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "updatedAt",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L38"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_guarantees",
+      "callee": "versions",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "versions",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L39"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_limitations",
+      "callee": "expected",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "expected",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L53"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_limitations",
+      "callee": "updatedAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "updatedAt",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L57"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_limitations",
+      "callee": "versions",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "versions",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L58"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_agent_update_precondition_limitations",
+      "callee": "tools",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tools",
+      "source_file": "docs/agent-update-precondition.md",
+      "source_location": "L78"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

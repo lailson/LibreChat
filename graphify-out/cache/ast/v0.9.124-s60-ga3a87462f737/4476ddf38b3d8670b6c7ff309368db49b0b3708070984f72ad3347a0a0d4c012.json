@@ -1,0 +1,664 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_yml",
+      "label": "labschat-ghcr-cleanup.yml",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_on",
+      "label": "on",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L32"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_on_schedule",
+      "label": "schedule",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L33"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_schedule_cron",
+      "label": "cron",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L34"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_on_workflow_dispatch",
+      "label": "workflow_dispatch",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L35"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_permissions",
+      "label": "permissions",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L37"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_permissions_packages",
+      "label": "packages",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L38"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_jobs",
+      "label": "jobs",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L40"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_jobs_cleanup",
+      "label": "cleanup",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L41"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L42"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_runs_on",
+      "label": "runs-on",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L43"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_concurrency",
+      "label": "concurrency",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L60"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_concurrency_group",
+      "label": "group",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L61"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_concurrency_cancel_in_progress",
+      "label": "cancel-in-progress",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L62"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_timeout_minutes",
+      "label": "timeout-minutes",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L82"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_strategy",
+      "label": "strategy",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L92"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_strategy_fail_fast",
+      "label": "fail-fast",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L93"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_strategy_matrix",
+      "label": "matrix",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L94"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_matrix_package",
+      "label": "package",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L95"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "label": "steps",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L96"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L131"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_id",
+      "label": "id",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L132"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "label": "env",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L133"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_gh_token",
+      "label": "GH_TOKEN",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L134"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_org",
+      "label": "ORG",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L135"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_package",
+      "label": "PACKAGE",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L136"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_run",
+      "label": "run",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L137"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_ja_existe",
+      "label": "JA_EXISTE",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L208"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_if",
+      "label": "if",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L220"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_keep",
+      "label": "KEEP",
+      "file_type": "code",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L225"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_yml",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_yml",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L32",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_on",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_on_schedule",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L33",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_on_schedule",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_schedule_cron",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L34",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_on",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_on_workflow_dispatch",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L35",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_yml",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_permissions",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L37",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_permissions",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_permissions_packages",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L38",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_yml",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_jobs",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L40",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_jobs",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_jobs_cleanup",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L41",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_jobs_cleanup",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L42",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_jobs_cleanup",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_runs_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L43",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_jobs_cleanup",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_concurrency",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L60",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_concurrency",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_concurrency_group",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L61",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_concurrency",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_concurrency_cancel_in_progress",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L62",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_jobs_cleanup",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_timeout_minutes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L82",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_jobs_cleanup",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_strategy",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L92",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_strategy",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_strategy_fail_fast",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L93",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_strategy",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_strategy_matrix",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L94",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_strategy_matrix",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_matrix_package",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L95",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_jobs_cleanup",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L96",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L131",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_id",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L132",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L133",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_gh_token",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L134",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_org",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L135",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_package",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L136",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L137",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L206",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L207",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_ja_existe",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L208",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_package",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L209",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L210",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L218",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_id",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L219",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_if",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L220",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L221",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_gh_token",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L222",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_org",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L223",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_package",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L224",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_keep",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L225",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L226",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L552",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_if",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L553",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L554",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_gh_token",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L555",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_org",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L556",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_package",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L557",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_env",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_env_keep",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L558",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_cleanup_steps",
+      "target": "$graphify-root$_github_workflows_labschat_ghcr_cleanup_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/labschat-ghcr-cleanup.yml",
+      "source_location": "L559",
+      "weight": 1.0
+    }
+  ]
+}
