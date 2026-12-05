@@ -783,13 +783,14 @@ export function mergeConfigOverrides(baseConfig: AppConfig, configs: IConfig[]):
     if (config.overrides && typeof config.overrides === 'object') {
       const remapped: AnyObject = {};
       const applied: AnyObject = {};
-      for (const [key, value] of Object.entries(stripInvalidOverrides(config, raw))) {
+      for (const [key, stored] of Object.entries(stripInvalidOverrides(config, raw))) {
         if (
           BASE_ONLY_OVERRIDE_SECTIONS.has(key) ||
           (!isBasePrincipal && BASE_PRINCIPAL_OVERRIDE_SECTIONS.has(key))
         ) {
           continue;
         }
+        const value = key === 'balance' ? withoutBaseOnlyBalance(stored, config) : stored;
         applied[key] = value;
         const mappedKey = OVERRIDE_KEY_MAP[key as keyof typeof OVERRIDE_KEY_MAP] ?? key;
         if (mappedKey === 'mcpConfig') {
@@ -844,7 +845,57 @@ export function mergeConfigOverrides(baseConfig: AppConfig, configs: IConfig[]):
     }
   }
 
-  return preserveRuntimeStops(baseConfig, merged);
+  return preserveRuntimeStops(baseConfig, restoreBaseOnlyBalance(baseConfig, merged));
+}
+
+/**
+ * Fork: balance keys only the deployment YAML may set. The monthly allowance is a billing
+ * policy, so a stored override (any principal, the tenant base document included) can neither
+ * set, change nor remove it; the merge drops such a field and restores the YAML value.
+ */
+const BASE_ONLY_BALANCE_KEYS = ['allowance'] as const;
+
+function withoutBaseOnlyBalance(value: unknown, config: IConfig): unknown {
+  if (value == null || typeof value !== 'object' || Array.isArray(value)) {
+    return value;
+  }
+  const balance = value as AnyObject;
+  const blocked = BASE_ONLY_BALANCE_KEYS.filter((key) => key in balance);
+  if (blocked.length === 0) {
+    return value;
+  }
+  logger.warn(
+    `[mergeConfigOverrides] Ignoring base-only override balance.${blocked.join(', balance.')} ` +
+      `for ${config.principalType}:${config.principalId?.toString()}`,
+  );
+  return Object.fromEntries(
+    Object.entries(balance).filter(
+      ([key]) => !(BASE_ONLY_BALANCE_KEYS as readonly string[]).includes(key),
+    ),
+  );
+}
+
+/** Tombstones can still remove `balance` or reach inside it; put the YAML policy back. */
+function restoreBaseOnlyBalance<T extends AppConfig>(baseConfig: AppConfig, merged: T): T {
+  const base = (baseConfig.balance ?? {}) as AnyObject;
+  const current = merged.balance as AnyObject | undefined;
+  let patched: AnyObject | undefined;
+  for (const key of BASE_ONLY_BALANCE_KEYS) {
+    const present = current != null && key in current;
+    if (present === key in base && current?.[key] === base[key]) {
+      continue;
+    }
+    patched ??= { ...current };
+    if (key in base) {
+      patched[key] = base[key];
+    } else {
+      delete patched[key];
+    }
+  }
+  if (patched == null) {
+    return merged;
+  }
+  return { ...merged, balance: patched } as T;
 }
 
 /** Whether a runtime-config interface field reads as OFF in either of its two shapes:
