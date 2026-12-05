@@ -1,6 +1,7 @@
 import type { AnyBulkWriteOperation, FilterQuery, Model } from 'mongoose';
 import type { IBalanceReservation, IBalance } from '~/types';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
+import { recordedBarStart } from '~/utils/admission';
 import logger from '~/config/winston';
 
 export type Held = Pick<IBalanceReservation, 'id' | 'amount' | 'weekly'> & {
@@ -74,7 +75,9 @@ export async function removeReservations(
       if (!record || !held?.weekly || (expiredBy && held.expiresAt > expiredBy)) {
         break;
       }
-      const current = record.weekly?.windowStart.getTime() === held.weekly.windowStart.getTime();
+      const bar = held.weekly.bar;
+      const current =
+        recordedBarStart(record.weekly, bar)?.getTime() === held.weekly.windowStart.getTime();
       const result = await Balance.updateOne(
         {
           _id: record._id,
@@ -89,6 +92,7 @@ export async function removeReservations(
             },
           },
           'weekly.windowStart': record.weekly?.windowStart ?? null,
+          [`weekly.barStarts.${bar}`]: record.weekly?.barStarts?.[bar] ?? null,
           ...(current
             ? { [`weekly.reserved.${held.weekly.bar}`]: record.weekly?.reserved[held.weekly.bar] }
             : {}),

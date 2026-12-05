@@ -1024,6 +1024,10 @@ export type TWeeklyBarView = {
   pct: number;
   /** The bar's limit is zero: the user cannot use it this week. */
   unavailable: boolean;
+  /** Fork: present only when the bar turns daily instead of with the week. */
+  window?: 'day';
+  /** ISO instant this bar resets; present only with `window: 'day'` (else the week's `resetsAt`). */
+  resetsAt?: string;
 };
 
 export type TWeeklyBalanceView = {

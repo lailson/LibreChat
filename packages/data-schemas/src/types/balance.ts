@@ -24,10 +24,13 @@ export interface WeeklyReset {
 }
 
 export interface WeeklyUsage {
+  /** Start of the week (`reset`); also the window of every bar that is not daily. */
   windowStart: Date;
   used: TWeeklyLimit;
   reserved: TWeeklyLimit;
   resets: WeeklyReset[];
+  /** Fork: start of the current day of each daily bar; absent for weekly bars. */
+  barStarts?: Partial<Record<WeeklyBar, Date>>;
 }
 
 /** Whole credits held against a balance while the request that reserved them is in flight */

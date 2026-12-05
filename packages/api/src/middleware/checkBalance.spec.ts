@@ -3,6 +3,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { logger, createMethods, createModels } from '@librechat/data-schemas';
 import {
   weekWindow,
+  dayWindow,
   ViolationTypes,
   resolveWeeklyPolicy,
   MIN_BALANCE_RESERVATION_TTL_MS,
@@ -570,6 +571,27 @@ describe('checkBalance', () => {
 
     const nextReset = () =>
       weekWindow(new Date(), 'America/Fortaleza', 6, 0).resetsAt.toISOString();
+
+    it('a daily General refusal reports the next local midnight and its window', async () => {
+      const user = new mongoose.Types.ObjectId().toString();
+      await Balance.create({ user, tokenCredits: 0 });
+      const config = weeklyConfig(0, 100);
+      config.weekly = { ...config.weekly!, windows: { general: 'day' } } as never;
+
+      const error = await refusalOf(
+        checkBalance({ txData: { user, amount: 10, model: 'gpt-5.4-mini' } }, realDeps(config)),
+      );
+
+      expect(error.details).toEqual({
+        type: ViolationTypes.TOKEN_BALANCE,
+        weekly: {
+          bar: 'general',
+          window: 'day',
+          resetsAt: dayWindow(new Date(), 'America/Fortaleza', 0).resetsAt.toISOString(),
+          timezone: 'America/Fortaleza',
+        },
+      });
+    });
 
     it('a weekly premium refusal carries only its type and the exhausted bar', async () => {
       const user = new mongoose.Types.ObjectId().toString();

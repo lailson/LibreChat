@@ -36,7 +36,8 @@ export function cronWindow(
   lookbackMs: number,
   runs: number,
 ): { windowStart: Date; resetsAt: Date } {
-  const key = JSON.stringify([pattern, tz]);
+  /** Lookback and runs are part of the key: a warm entry must never answer a call that fails cold. */
+  const key = JSON.stringify([pattern, tz, lookbackMs, runs]);
   const cached = windows.get(key);
   if (cached && now.getTime() >= cached.start && now.getTime() < cached.end) {
     return { windowStart: new Date(cached.start), resetsAt: new Date(cached.end) };
@@ -82,6 +83,44 @@ export function weekWindow(
   }
   // Eight days includes the previous occurrence across DST; three runs also include the next one.
   return cronWindow(now, `0 ${hour} * * ${weekday}`, tz, 8 * DAY_MS, 3);
+}
+
+/**
+ * The local day holding `now`, starting at `hour` in `tz`. Inclusive start, strictly future reset.
+ * Two days of lookback reach the previous start across a 25-hour DST day; four runs include the
+ * next start.
+ */
+export function dayWindow(
+  now: Date,
+  tz: string,
+  hour: number,
+): { windowStart: Date; resetsAt: Date } {
+  if (!Number.isFinite(now.getTime()) || !Number.isInteger(hour) || hour < 0 || hour > 23) {
+    throw new RangeError('Invalid daily window parameters');
+  }
+  return cronWindow(now, `0 ${hour} * * *`, tz, 2 * DAY_MS, 4);
+}
+
+export type WeeklyWindowUnit = 'day' | 'week';
+
+/** A bar's window unit; a bar the config does not name keeps the weekly window. */
+export function weeklyBarUnit(
+  policy: Pick<TWeeklyBalanceConfig, 'windows'>,
+  bar: WeeklyBar,
+): WeeklyWindowUnit {
+  return policy.windows?.[bar] ?? 'week';
+}
+
+/** The window `bar` is judged in at `now`: the local day, or the week of `policy.reset`. */
+export function weeklyBarWindow(
+  policy: Pick<TWeeklyBalanceConfig, 'windows' | 'reset'>,
+  bar: WeeklyBar,
+  now: Date,
+): { windowStart: Date; resetsAt: Date } {
+  const { tz, weekday, hour } = policy.reset;
+  return weeklyBarUnit(policy, bar) === 'day'
+    ? dayWindow(now, tz, hour)
+    : weekWindow(now, tz, weekday, hour);
 }
 
 export function weekWindowStart(now: Date, tz: string, weekday: number, hour: number): Date {

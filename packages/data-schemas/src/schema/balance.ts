@@ -36,6 +36,10 @@ const weeklySchema = new Schema<t.WeeklyUsage>(
       type: [weeklyResetSchema],
       default: [],
     },
+    barStarts: {
+      type: new Schema({ general: { type: Date }, premium: { type: Date } }, { _id: false }),
+      default: undefined,
+    },
   },
   { _id: false },
 );
