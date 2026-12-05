@@ -204,6 +204,36 @@ describe('retarget against the real agent store', () => {
     expect(verified.ok).toBe(false);
   });
 
+  it('a lost PATCH that lands later without the precondition is the only one sent', async () => {
+    const { trail, options } = setup();
+    const api = gateway();
+    const realUpdate = api.updateAgent.bind(api);
+    let sent = 0;
+    let delayed: (() => Promise<unknown>) | undefined;
+    api.updateAgent = async (id, body) => {
+      sent += 1;
+      /** An old handler: the same store write, without `expected`. */
+      delayed = () => methods.updateAgent({ id }, { ...body }, { updatingUserId: operator });
+      throw new RetargetGatewayError('uncertain', 'timeout');
+    };
+    await planRetarget(list, api, options);
+
+    const first = await applyRetarget(list, api, { ...options, trail: trail.slice() });
+    await delayed?.();
+    api.updateAgent = realUpdate;
+    const second = await applyRetarget(list, api, { ...options, trail: trail.slice() });
+
+    expect(sent).toBe(1);
+    expect(first.halted).toBe(true);
+    expect(second.ok).toBe(true);
+    expect(trail[trail.length - 1].reasons).toContain('reconciled_intent');
+    const versions = (await methods.getAgentVersions({ id: 'agent_store_a' })) ?? [];
+    expect(versions.map((v) => (v as { model?: string }).model)).toEqual([
+      SOURCE.model,
+      TARGET.model,
+    ]);
+  });
+
   it('a timed-out PATCH that still runs cannot undo a later clean rollback', async () => {
     const { trail, options } = setup();
     const api = gateway();
@@ -219,6 +249,9 @@ describe('retarget against the real agent store', () => {
       await realUpdate(id, body, expected);
     };
     await planRetarget(list, api, options);
+    /** The lost answer stops the run without a retry; the next apply writes again. */
+    const stopped = await applyRetarget(list, api, { ...options, trail: trail.slice() });
+    expect(stopped.halted).toBe(true);
     expect((await applyRetarget(list, api, { ...options, trail: trail.slice() })).ok).toBe(true);
     const migrated = trail.find((r) => r.outcome === 'migrated') as TrailRecord;
     expect((await rollbackRetarget(list, migrated, api, options)).outcome).toBe('rolled_back');

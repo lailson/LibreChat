@@ -16,7 +16,11 @@ const SOURCE = { provider: 'openAI', model: 'gpt-5.4-mini' };
 const SENSITIVE_NAME = 'Synthetic Agent Name';
 const SENSITIVE_INSTRUCTIONS = 'synthetic private instructions';
 
-type WriteFault = { kind: 'rejected'; code: string } | { kind: 'uncertain'; applied: boolean };
+type WriteFault =
+  | { kind: 'rejected'; code: string }
+  | { kind: 'uncertain'; applied: boolean }
+  /** A 429: refused before any handler saw it. */
+  | { kind: 'transient' };
 
 /** In-memory stand-in for the agents API with the semantics the engine relies on. */
 class FakeAgentsApi implements RetargetGateway {
@@ -86,6 +90,7 @@ class FakeAgentsApi implements RetargetGateway {
     this.writes.push({ id, update: structuredClone(update) });
     const fault = this.writeFaults.shift();
     if (fault?.kind === 'rejected') throw new RetargetGatewayError('rejected', fault.code);
+    if (fault?.kind === 'transient') throw new RetargetGatewayError('transient', 'http_429');
     if (fault?.kind === 'uncertain') {
       if (fault.applied) this.land(id, update);
       throw new RetargetGatewayError('uncertain', 'network');
@@ -358,15 +363,35 @@ describe('applyRetarget', () => {
     expect(api.agents.get('agent_a')!.version).toBe(4);
   });
 
-  it('retries once a write that provably did not land', async () => {
+  it('retries once a write the server refused before handling it (429)', async () => {
     const { api, trail, options } = setup();
     api.seed({ id: 'agent_a' });
-    api.writeFaults = [{ kind: 'uncertain', applied: false }];
+    api.writeFaults = [{ kind: 'transient' }];
 
     await applyRetarget(list(['agent_a']), api, options);
 
     expect(api.writes).toHaveLength(2);
     expect(trail[0].outcome).toBe('migrated');
+  });
+
+  it('does not retry after a lost answer, even when the agent reads unchanged', async () => {
+    const { api, trail, options } = setup();
+    api.seed({ id: 'agent_a' });
+    api.seed({ id: 'agent_b' });
+    /** The PATCH may still be in flight: a retry could be a second unprotected write. */
+    api.writeFaults = [{ kind: 'uncertain', applied: false }];
+
+    const summary = await applyRetarget(list(['agent_a', 'agent_b']), api, {
+      ...options,
+      maxFailures: 5,
+    });
+
+    expect(api.writes).toHaveLength(1);
+    expect(summary.halted).toBe(true);
+    expect(trail[0].reasons).toEqual(
+      expect.arrayContaining(['uncertain_write:network', 'write_unconfirmed']),
+    );
+    expect(trail.find((r) => r.id === 'agent_b')?.outcome).toBe('not_attempted');
   });
 
   it('honors an explicit subset of the list', async () => {

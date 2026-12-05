@@ -215,6 +215,9 @@ describe('a timed-out PATCH that still runs on the server', () => {
       await update(id, body, expected);
     };
 
+    /** The lost answer stops the run without a retry; the next apply writes again. */
+    const stopped = await apply();
+    expect(stopped.halted).toBe(true);
     expect((await apply()).ok).toBe(true);
     const migrated = trail.find((r) => r.outcome === 'migrated') as TrailRecord;
     expect((await rollbackRetarget(list(), migrated, api, options)).outcome).toBe('rolled_back');
@@ -222,6 +225,31 @@ describe('a timed-out PATCH that still runs on the server', () => {
     await expect(delayed?.()).rejects.toThrow('precondition_failed');
     expect(api.agent.model).toBe(SOURCE.model);
     expect(api.writes.map((w) => w.update.model)).toEqual([TARGET.model, SOURCE.model]);
+  });
+
+  it('on a handler without the precondition, the late PATCH is the only unprotected write', async () => {
+    const { api, trail, options, apply } = setup();
+    await planRetarget(list(), api, options);
+    const update = api.updateAgent.bind(api);
+    let sent = 0;
+    let delayed: (() => void) | undefined;
+    api.updateAgent = async (_id, body) => {
+      sent += 1;
+      /** Lands later, unconditionally, wherever the agent is by then. */
+      delayed = () => api.edit({ ...body });
+      throw new RetargetGatewayError('uncertain', 'timeout');
+    };
+
+    const first = await apply();
+    delayed?.();
+    api.updateAgent = update;
+    const second = await apply();
+
+    expect(sent).toBe(1);
+    expect(first.halted).toBe(true);
+    expect(last(trail)?.reasons).toContain('reconciled_intent');
+    expect(second.ok).toBe(true);
+    expect(api.writes).toEqual([]);
   });
 
   it('sends the revision of the observation the write was decided on', async () => {

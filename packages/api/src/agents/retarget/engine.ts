@@ -559,9 +559,16 @@ export async function resolveRetarget(
   const recorder = new Recorder(options, 'resolve', list);
   const intent = pendingIntent(id, options.trail, recorder);
   if (intent != null) {
+    /** Examined: a later run of this agent left the write `write_unconfirmed`. */
     const examined = options.trail
       .slice(options.trail.lastIndexOf(intent) + 1)
-      .some((record) => record.id === id && record.mode === 'apply' && recorder.inScope(record));
+      .some(
+        (record) =>
+          record.id === id &&
+          record.mode === 'apply' &&
+          recorder.inScope(record) &&
+          record.reasons.includes(WRITE_UNCONFIRMED),
+      );
     throw new RetargetSafeError(
       examined
         ? 'refused: the last write to the agent is still unconfirmed; run apply where the agent can be read, on a server with the precondition, to reconcile it'

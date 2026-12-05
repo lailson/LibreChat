@@ -123,10 +123,11 @@ export async function restoreModel(
     if (error instanceof RetargetGatewayError && error.kind === 'unprotected') {
       reasons.push(PRECONDITION_NOT_APPLIED);
       abort = true;
-    } else if (error instanceof RetargetGatewayError && error.kind !== 'rejected') {
+    } else if (error instanceof RetargetGatewayError && error.kind === 'uncertain') {
       /**
        * No response confirmed the precondition: even a clean re-read cannot tell whether a
-       * handler without it took the restore. Reported unconfirmed, and the run stops.
+       * handler without it took the restore. Reported unconfirmed, and the run stops. A 429
+       * (`transient`) was refused before any handler: `rollback_rejected`, nothing written.
        */
       reasons.push(`rollback_unconfirmed:${errorCode(error)}`, WRITE_UNCONFIRMED);
       abort = true;
@@ -170,8 +171,9 @@ export type WriteResult =
     };
 
 /**
- * Applies the update at most twice: a second attempt only when a re-read proves the first
- * one did not land (same revision as before), never on a rejection. Only a response that
+ * Applies the update at most twice: a second attempt only after a 429, which the server
+ * refused before handling it, and when a re-read shows the agent unchanged; never after a
+ * rejection or a lost answer. Only a response that
  * confirmed the precondition counts as landed: an agent read back on the target after a lost
  * response may have been written by a handler without it, so that is `unconfirmed`. Both attempts carry the
  * revision of `before` as the PATCH precondition, so whichever reaches the server second (a
@@ -234,7 +236,13 @@ export async function writeOnce(
         };
       }
       const untouched = now != null && sameRevision(now, before);
-      if (!untouched || attempt === 2) {
+      /**
+       * Only a 429 was refused before any handler saw it. After any other lost answer an
+       * unchanged re-read proves nothing: the PATCH may still be in flight, possibly towards a
+       * handler without the precondition, so a retry could make a second unprotected write.
+       */
+      const refusedUnsent = error.kind === 'transient';
+      if (!untouched || attempt === 2 || !refusedUnsent) {
         return {
           landed: false,
           reason: `uncertain_write:${errorCode(error)}`,
@@ -247,7 +255,6 @@ export async function writeOnce(
           landed: false,
           reason: `retry_refused:${UNSUPPORTED}`,
           abort: true,
-          unconfirmed: error.kind === 'uncertain',
         };
       }
     }

@@ -19,13 +19,15 @@ still has that revision (docs/agent-update-precondition.md), and answers
 - **Prevented:** overwriting a save an owner made after the tool's read. The PATCH is refused
   with `409`; the agent ends `failed` with `write_rejected:precondition_failed` and, when it
   changed, `manual_review_version_history`. That refused PATCH wrote nothing. When it was the
-  retry of an uncertain first attempt, the first attempt may be what changed the agent, so the
-  record also carries `write_unconfirmed` and the next `apply` reconciles it like an
-  interrupted write (`reconciled_intent` when the change is exactly the tool's).
+  retry after a 429, the record also carries `write_unconfirmed` and the next `apply`
+  reconciles it like an interrupted write.
 - **Prevented:** a write that reaches the server late (a timed-out request still running, a
   proxy retry). It carries the revision it was decided on, so it is refused once anything
-  (the tool's own retry, a rollback, an editor) has written since. A retry after an uncertain
-  write is therefore safe: at most one of the two attempts can land.
+  (a later run, a rollback, an editor) has written since, on a server with the precondition.
+  The tool retries within a run only after a `429`, which the server refused before any
+  handler saw it. After any other lost answer it does not retry: an unchanged re-read does not
+  prove the PATCH will not land, since it may still be in flight towards a handler without the
+  precondition, where a retry would be a second unprotected write.
 - **Prevented by construction:** loss of any field other than `provider`/`model`. The tool never
   sends `model_parameters`, and agents that store the model in `model_parameters.model` are
   blocked for a manual edit (`parameter_model_stored`). A conditional PATCH that does not name
@@ -60,14 +62,21 @@ still has that revision (docs/agent-update-precondition.md), and answers
   `X-Agent-Precondition: applied`. A write whose response never arrived (a timeout, a reset
   after the request was sent, a 5xx) is `write_unconfirmed` even when the re-read finds the
   agent on the target (`unconfirmed_write:<code>`, `uncertain_write:<code>`,
-  `unverified_write:<code>`), and the run stops whatever `--max-failures` says: the client
-  cannot tell whether a handler with the precondition took it. An automatic restore without
-  its response ends `rollback_incomplete` with `rollback_unconfirmed:<code>` and
-  `write_unconfirmed`, and also stops the run. The next `apply` reconciles the agent first
-  (`reconciled_intent` when nothing but the tool's write landed, `unresolved_intent` for a
-  review otherwise). The residue is therefore at most one write per run without a confirmed
-  precondition, always reported: the one between a read and the PATCH that follows it, or the
-  one whose response was lost.
+  `unverified_write:<code>`), and the run stops, without a retry, whatever `--max-failures`
+  says: the client cannot tell whether a handler with the precondition took it. An automatic
+  restore without its response ends `rollback_incomplete` with `rollback_unconfirmed:<code>`
+  and `write_unconfirmed`, and also stops the run; a restore refused with `429` ends
+  `rollback_incomplete` with `rollback_rejected:http_429` instead (nothing written, no
+  `write_unconfirmed`). The next `apply` reconciles the agent first (`reconciled_intent` when
+  nothing but the tool's write landed, `unresolved_intent` for a review otherwise). The
+  residue is therefore at most one write per run without a confirmed precondition, always
+  reported: the one between a read and the PATCH that follows it, or the one whose response
+  was lost.
+- **`reconciled_intent` does not attest the precondition:** it is version arithmetic (the agent
+  is on the target, exactly one version was added, every preserved facet matches the intent's
+  observation), not a statement that the server checked `expected`. A late write that landed
+  on a handler without the precondition and changed nothing else reconciles the same way;
+  the trail keeps the earlier `write_unconfirmed` record that shows it was never confirmed.
 - **Trust boundary:** the header is a statement by the app the tool talks to over HTTPS. The
   agent reads are served `Cache-Control: private, no-store`, so a cache does not replay the
   answer of another server version. An intermediary that forges response headers is outside
@@ -210,7 +219,10 @@ parameter model is unchanged, and every preserved facet matches. Anything else i
 If a run is interrupted after a write was sent (crash, lost response, failed re-read), the
 trail keeps the `writing` intent or a record marked `write_unconfirmed`. The next `apply`
 settles it first: `migrated` with `reconciled_intent` when the postconditions hold against the
-intent's observation, a normal retry when the agent provably never changed, `failed` with
+intent's observation, a new write when the agent reads unchanged (on a server with the
+precondition, a late first attempt is then refused by its stale revision; on one without, it
+can still land, which is why the earlier run stopped and why the stack must run the
+precondition before the window), `failed` with
 `unresolved_intent` otherwise. An intent recorded for another target is never reconciled
 automatically (`intent_target_mismatch`). `rollback` also accepts a `writing` intent as its
 source.
@@ -242,9 +254,11 @@ When that `apply` cannot reconcile, nothing is written and the refusal stays:
   intent provably never landed).
 - **The operator lost EDIT on the agent** (`read_failed:http_403`, or `http_404` when the agent
   is gone from the operator's view): restore the grant, or run with an account that has it.
-- **To carry on with the other agents meanwhile:** `apply --only <the others>`, or raise
-  `--max-failures`, so the stuck agent does not halt the rest; or take the agent out of the
-  list (a new list needs a new `plan`), leaving it to its version history and the trail.
+- **To carry on with the other agents meanwhile:** `apply --only <the others>`, or take the
+  agent out of the list (a new list needs a new `plan`), leaving it to its version history
+  and the trail. Raising `--max-failures` helps only when the stuck agent fails on its own read
+  (`read_failed`): it never lets a run past `probe_failed`, an unconfirmed write or any other
+  abort, which stop the run whatever the budget.
 
 ### `verify`
 
