@@ -6,14 +6,9 @@ import type {
   RetargetGateway,
   AgentModelUpdate,
 } from './types';
-import {
-  planRetarget,
-  applyRetarget,
-  verifyRetarget,
-  rollbackRetarget,
-  rollbackSourceRecord,
-} from './engine';
+import { planRetarget, applyRetarget, rollbackRetarget, rollbackSourceRecord } from './engine';
 import { RetargetGatewayError } from './types';
+import { verifyRetarget } from './verify';
 
 /**
  * Regression cases for the committee review of c02a3870ab (Fable and GLM): interrupted runs,
@@ -33,7 +28,12 @@ class Fleet implements RetargetGateway {
   agents: Record<string, AgentSnapshot> = {};
   writes: Array<{ id: string; update: AgentModelUpdate }> = [];
   probes: string[] = [];
-  /** A server without conditional updates: ignores `expected`, never sends the header. */
+  /** Probes, intents and writes in the order they happened. */
+  events: string[] = [];
+  /**
+   * A server without conditional updates: its agent read does not announce the precondition,
+   * and a PATCH ignores `expected` and writes unconditionally, without the header.
+   */
   legacy = false;
   private clock = 1;
 
@@ -79,15 +79,15 @@ class Fleet implements RetargetGateway {
     return { openAI: [SOURCE.model, TARGET.model] };
   }
 
-  async probePrecondition(id: string, expected: AgentRevision): Promise<void> {
+  /** A read, as the agents API's `GET /expanded` with its capability header: never writes. */
+  async checkPreconditionSupport(id: string): Promise<void> {
     this.probes.push(id);
-    if (this.legacy) throw new RetargetGatewayError('unprotected', 'precondition_not_applied');
-    if (!this.matches(id, expected)) {
-      throw new RetargetGatewayError('rejected', 'precondition_failed');
-    }
+    this.events.push(`probe:${id}`);
+    if (this.legacy) throw new RetargetGatewayError('unprotected', 'precondition_unsupported');
   }
 
   async updateAgent(id: string, update: AgentModelUpdate, expected: AgentRevision) {
+    this.events.push(`patch:${id}`);
     if (this.legacy) {
       this.writes.push({ id, update });
       this.edit(id, { ...update });
@@ -115,7 +115,10 @@ function setup(ids: string[]) {
   const trail: TrailRecord[] = [];
   const options = {
     digestKey: KEY,
-    sink: (record: TrailRecord) => void trail.push(record),
+    sink: (record: TrailRecord) => {
+      if (record.outcome === 'writing') api.events.push(`intent:${record.mode}:${record.id}`);
+      trail.push(record);
+    },
     sleep: async () => undefined,
   };
   const apply = (extra: Record<string, unknown> = {}) =>
@@ -282,7 +285,7 @@ describe('a server that does not confirm the precondition', () => {
     expect(applies(trail, 'agent_c').map((r) => r.outcome)).toEqual(['not_attempted']);
   });
 
-  it('is found by a write-free probe before the first write, and nothing is written', async () => {
+  it('is found by a read before any PATCH or intent, and nothing is written', async () => {
     const ids = ['agent_a', 'agent_b'];
     const { api, trail, apply, list, options } = setup(ids);
     await planRetarget(list, api, options);
@@ -292,10 +295,10 @@ describe('a server that does not confirm the precondition', () => {
 
     const first = last(applies(trail, 'agent_a')) as TrailRecord;
     expect(api.writes).toEqual([]);
-    expect(api.probes).toEqual(['agent_a']);
+    expect(api.events).toEqual(['probe:agent_a']);
     expect(result.halted).toBe(true);
     expect(applies(trail, 'agent_a').map((r) => r.outcome)).toEqual(['failed']);
-    expect(first.reasons).toEqual(['probe_failed:precondition_not_applied']);
+    expect(first.reasons).toEqual(['probe_failed:precondition_unsupported']);
     expect(applies(trail, 'agent_b').map((r) => r.outcome)).toEqual(['not_attempted']);
     expect(api.agents.agent_a.model).toBe(SOURCE.model);
   });
@@ -308,8 +311,95 @@ describe('a server that does not confirm the precondition', () => {
     const result = await apply();
 
     expect(result).toEqual({ counts: { migrated: 2 }, ok: true, halted: false });
-    expect(api.probes).toEqual(['agent_a']);
-    expect(api.writes.map((w) => w.id)).toEqual(ids);
+    expect(api.events).toEqual([
+      'probe:agent_a',
+      'intent:apply:agent_a',
+      'patch:agent_a',
+      'intent:apply:agent_b',
+      'patch:agent_b',
+    ]);
+  });
+
+  it('checks the server again before a rollback, and writes nothing on one without it', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    await apply();
+    const migrated = trail.find((r) => r.outcome === 'migrated') as TrailRecord;
+    api.legacy = true;
+    api.events.length = 0;
+
+    const rollback = await rollbackRetarget(list, migrated, api, options);
+
+    expect(rollback.outcome).toBe('blocked');
+    expect(rollback.reasons).toEqual(['probe_failed:precondition_unsupported']);
+    expect(api.events).toEqual(['probe:agent_a']);
+    expect(api.agents.agent_a.model).toBe(TARGET.model);
+    /** Nothing was written, so the migration is still the rollback's source. */
+    expect(rollbackSourceRecord(list, trail.slice(), 'agent_a', options)?.outcome).toBe('migrated');
+  });
+
+  it('keeps an earlier intent pending when the probe of a later run fails', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_b']);
+    await planRetarget(list, api, options);
+    const real = api.updateAgent.bind(api);
+    let held: (() => Promise<void>) | null = null;
+    /** Run 1: both attempts time out; the first one is still queued on the server. */
+    api.updateAgent = async (id, update, expected) => {
+      held ??= () => real(id, update, expected);
+      throw new RetargetGatewayError('uncertain', 'timeout');
+    };
+    await apply();
+    api.updateAgent = real;
+    /** Run 2 stops at the probe; then the queued PATCH lands and an owner edits after it. */
+    const realProbe = api.checkPreconditionSupport.bind(api);
+    api.checkPreconditionSupport = async () => {
+      throw new RetargetGatewayError('rejected', 'http_403');
+    };
+    await apply();
+    api.checkPreconditionSupport = realProbe;
+    await (held as unknown as () => Promise<void>)();
+    api.edit('agent_b', { tools: [] });
+    /** The probe failure wrote nothing: the intent is still where a rollback starts. */
+    const source = rollbackSourceRecord(list, trail.slice(), 'agent_b', options);
+
+    const third = await apply();
+    const verified = await verifyRetarget(list, trail.slice(), api, options);
+
+    const settled = last(applies(trail, 'agent_b')) as TrailRecord;
+    expect(third.counts.skipped).toBeUndefined();
+    expect(settled.reasons).toEqual(
+      expect.arrayContaining(['unresolved_intent', 'preserved_changed:tools', MANUAL_REVIEW]),
+    );
+    expect(verified.ok).toBe(false);
+    expect(source?.outcome).toBe('writing');
+  });
+});
+
+describe('a clean rollback settles the apply it undid', () => {
+  it('does not ask for a review of the change the tool itself undid', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    const real = api.updateAgent.bind(api);
+    let attempt = 0;
+    /** The late first attempt leaves the apply unconfirmed, with the agent on the target. */
+    api.updateAgent = async (id, update, expected) => {
+      attempt += 1;
+      if (attempt === 1) throw new RetargetGatewayError('uncertain', 'network');
+      if (attempt === 2) await real(id, update, expected);
+      return real(id, update, expected);
+    };
+    await apply();
+    api.updateAgent = real;
+    const source = rollbackSourceRecord(list, trail.slice(), 'agent_a', options) as TrailRecord;
+    const rolledBack = await rollbackRetarget(list, source, api, options);
+
+    await planRetarget(list, api, options);
+    const again = await apply();
+
+    expect(source.outcome).toBe('writing');
+    expect(rolledBack.outcome).toBe('rolled_back');
+    expect(again).toEqual({ counts: { migrated: 1 }, ok: true, halted: false });
+    expect(last(applies(trail, 'agent_a'))?.reasons).toEqual([]);
   });
 });
 

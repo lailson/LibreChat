@@ -8,6 +8,12 @@ import type { AgentUpdatePrecondition } from '@librechat/data-schemas';
  */
 export const AGENT_PRECONDITION_HEADER = 'X-Agent-Precondition' as const;
 export const AGENT_PRECONDITION_APPLIED = 'applied' as const;
+/**
+ * The same header's value on `GET /api/agents/:id/expanded`: this server checks `expected`. A
+ * client learns it with a read, because a server without the feature would apply even a PATCH
+ * meant only as a probe (its MCP gate can rewrite `tools` on an update with no fields).
+ */
+export const AGENT_PRECONDITION_SUPPORTED = 'supported' as const;
 
 const preconditionSchema: z.ZodType<AgentUpdatePrecondition> = z
   .object({

@@ -31,12 +31,19 @@ still has that revision (docs/agent-update-precondition.md), and answers
   blocked for a manual edit (`parameter_model_stored`). A conditional PATCH that does not name
   `tools` keeps the stored tools: the MCP permission gate, which on an ordinary save strips the
   MCP tools of an agent whose author may no longer use MCP, does not run for it.
-- **Fail closed on an older server, before the first write:** before the run's first PATCH the
-  tool sends one with only `expected` (nothing to write). A server with the precondition checks
-  it and answers the header; one without it answers `200` without the header. The run then
-  stops with nothing written: the agent ends `failed` with
-  `probe_failed:precondition_not_applied` and every other agent `not_attempted`. Deploy the
-  precondition to the stack before its window.
+- **Current behavior, pending a product decision:** that rule is not specific to this tool. Any
+  client that sends `expected` without `tools` keeps an agent's stored MCP tools, even when its
+  author has lost the MCP permission and an unconditional save would strip them. Running them
+  is still checked against the user of each chat request, so nothing new runs; whether such a
+  save should keep or drop the stored tools is for the product owner to decide.
+- **Fail closed on an older server, before any PATCH:** before the run's first write, and
+  before every rollback, the tool reads the agent (`GET /api/agents/:id/expanded`) and requires
+  `X-Agent-Precondition: supported` on that read. It never probes with a PATCH: a server
+  without the precondition ignores `expected` and can still write on an update with no fields
+  (its MCP gate rewrites `tools`). Without the header nothing is sent: `apply` ends the agent
+  `failed` with `probe_failed:precondition_unsupported` and every other agent `not_attempted`;
+  `rollback` ends `blocked` with the same reason, leaving the migration as its source. Deploy
+  the precondition to the stack before its window.
 - **Fail closed if a write still comes back without the header** (a proxy dropping it, a
   server replaced mid-run): the agent ends `failed` with `precondition_not_applied` and
   `write_unconfirmed` (the write landed on an unchecked revision; `rollback` accepts its
@@ -131,7 +138,7 @@ Run from a checkout with dependencies installed (`npm ci`, `npm run build:data-p
 The account needs the agent CREATE permission (the PATCH route checks it) and EDIT on each
 agent, or the agents-management capability bypass. `plan` reads through the EDIT-gated
 `/expanded` route, so a missing EDIT shows up there; a missing CREATE only shows up on `apply`,
-as `probe_failed:http_403` on the write-free probe, before anything is written.
+as `write_rejected:http_403` on the first PATCH, which writes nothing.
 
 ## Modes
 
@@ -158,13 +165,14 @@ Reads the served catalog (`GET /api/models`) once, then each agent, and records 
 ### `apply`
 
 For each agent: reconcile any unconfirmed earlier write (the latest `writing` intent that no
-later record settled: a later `not_attempted`, a `read_failed` before the agent was read or
-another unconfirmed failure leaves it pending), read, re-check every precondition,
+later record settled: a later `not_attempted`, a `read_failed` before the agent was read, a
+`probe_failed` or another unconfirmed failure leaves it pending; a later rollback or `resolve`
+settles it), read, re-check every precondition,
 require the latest `plan` record to say `planned` for the list's `from` and `target`
 (`plan_target_mismatch` otherwise) with the same version, revision and digests (`not_planned` /
-`changed_since_plan` otherwise), before the run's first write probe the precondition with
-nothing to write (`probe_failed:<code>` otherwise, the run stopping on
-`precondition_not_applied`), **record a `writing` intent (fsynced)**, write once with the
+`changed_since_plan` otherwise), before the run's first write check with a read that the
+server announces the precondition (`probe_failed:<code>` otherwise, the run stopping on
+`precondition_unsupported`), **record a `writing` intent (fsynced)**, write once with the
 precondition, re-read and verify. The catalog is read before the first write; failing to read it aborts
 with nothing written. After more than `--max-failures` failures (default `0`) the remaining
 agents are recorded `not_attempted`.
@@ -221,7 +229,11 @@ tenant and key, and match the list's `from` and `target`. Writes only `{ provide
 with the precondition of the agent as just read, so edits made after the migration survive
 (`edited_since_migration` warns) and a late migration write cannot land after it. Refused when
 the agent is no longer on the target or its `model_parameters.model` changed; never reported
-`rolled_back` when another write landed meanwhile. Like `apply`, it records a `writing` intent
+`rolled_back` when another write landed meanwhile. It first checks, with a read, that the server
+announces the precondition (`probe_failed:<code>`, nothing sent, otherwise). A rollback
+settles the apply it undid: the next `apply` does not reconcile that apply's intent again nor
+ask for a review of the tool's own change; it needs a fresh `plan`, as for any changed agent.
+Like `apply`, it records a `writing` intent
 (mode `rollback`) before its PATCH, so a rollback interrupted after the PATCH leaves the trail
 saying the tool sent it: `verify` then fails with `unresolved_intent` until the agent is
 reviewed, rather than reporting a migration that the stack no longer shows.

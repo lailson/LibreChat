@@ -52,6 +52,7 @@ const {
   keepsStoredTools,
   AGENT_PRECONDITION_HEADER,
   AGENT_PRECONDITION_APPLIED,
+  AGENT_PRECONDITION_SUPPORTED,
 } = require('@librechat/api');
 const {
   Time,
@@ -1040,6 +1041,7 @@ const getAgentHandler = async (req, res, expandProperties = false) => {
     }
 
     // EDIT permission: Full agent details including sensitive configuration
+    res.set(AGENT_PRECONDITION_HEADER, AGENT_PRECONDITION_SUPPORTED);
     return res.status(200).json(agent);
   } catch (error) {
     logger.error('[/Agents/:id] Error retrieving agent', error);

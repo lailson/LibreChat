@@ -16,11 +16,11 @@ export { RetargetReason, RetargetWarning } from './checks';
 export {
   planRetarget,
   applyRetarget,
-  verifyRetarget,
   resolveRetarget,
   rollbackRetarget,
   rollbackSourceRecord,
 } from './engine';
+export { verifyRetarget } from './verify';
 export { createRetargetGateway, createRetargetReader } from './http';
 export {
   readTrail,

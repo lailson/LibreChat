@@ -1286,6 +1286,25 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
   });
 
   describe('getAgentHandler', () => {
+    test('announces the update precondition on the expanded read only', async () => {
+      const agent = await Agent.create({
+        id: `agent_${uuidv4()}`,
+        name: 'Precondition Agent',
+        provider: 'openai',
+        model: 'gpt-4',
+        author: mockReq.user.id,
+      });
+      mockReq.params = { id: agent.id };
+      const expandedRes = { ...mockRes, set: jest.fn().mockReturnThis() };
+      const basicRes = { ...mockRes, set: jest.fn().mockReturnThis() };
+
+      await getAgentHandler(mockReq, expandedRes, true);
+      await getAgentHandler(mockReq, basicRes);
+
+      expect(expandedRes.set).toHaveBeenCalledWith('X-Agent-Precondition', 'supported');
+      expect(basicRes.set).not.toHaveBeenCalled();
+    });
+
     test('should return the safe Responses API flag in the basic VIEW response', async () => {
       const agent = await Agent.create({
         id: `agent_${uuidv4()}`,

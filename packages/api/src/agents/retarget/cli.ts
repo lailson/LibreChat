@@ -4,7 +4,6 @@ import type { RetargetSession } from './session';
 import {
   planRetarget,
   applyRetarget,
-  verifyRetarget,
   resolveRetarget,
   rollbackRetarget,
   rollbackSourceRecord,
@@ -12,6 +11,7 @@ import {
 import { loadRetargetList, openDigestKey, openTrail, readTrail } from './trail';
 import { createRetargetGateway, createRetargetReader } from './http';
 import { RetargetSafeError } from './types';
+import { verifyRetarget } from './verify';
 import { normalizeOrigin } from './list';
 
 export const RETARGET_USAGE = `Usage: node config/retarget-agents.js <plan|apply|verify|rollback|resolve> \\

@@ -31,15 +31,13 @@ function fakeStack() {
     const id = path.split('/')[3];
     const agent = agents.get(id);
     if (!agent) return { status: 404, body: {} };
-    if (method === 'GET') return { status: 200, body: agent };
+    if (method === 'GET') {
+      return { status: 200, body: agent, headers: { 'x-agent-precondition': 'supported' } };
+    }
     /** The agents API's precondition: the write lands only on the revision it was decided on. */
     const { expected, ...update } = body as { expected: { version: number; updatedAt: string } };
     if (expected.version !== agent.version || expected.updatedAt !== agent.updatedAt) {
       return { status: 409, body: {} };
-    }
-    /** The probe: nothing to write, the precondition checked and confirmed. */
-    if (Object.keys(update).length === 0) {
-      return { status: 200, body: agent, headers: { 'x-agent-precondition': 'applied' } };
     }
     const next = {
       ...agent,

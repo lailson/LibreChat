@@ -13,7 +13,7 @@ const REQUIRED_SUITES = {
   'admin.spec.js': 17,
   'http.spec.js': 125,
   'reporter.spec.js': 5,
-  'retarget.spec.js': 8,
+  'retarget.spec.js': 10,
   'search.spec.js': 4,
   'surface.spec.js': 41,
   'vectors.spec.js': 7,

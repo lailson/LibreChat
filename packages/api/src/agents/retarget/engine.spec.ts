@@ -7,13 +7,9 @@ import type {
   RetargetGateway,
 } from './types';
 import type { ApplyOptions } from './engine';
-import {
-  planRetarget,
-  verifyRetarget,
-  rollbackRetarget,
-  applyRetarget as applyEngine,
-} from './engine';
+import { planRetarget, rollbackRetarget, applyRetarget as applyEngine } from './engine';
 import { RetargetGatewayError } from './types';
+import { verifyRetarget } from './verify';
 
 const TARGET = { provider: 'openAI', model: 'gpt-6-luna' };
 const SOURCE = { provider: 'openAI', model: 'gpt-5.4-mini' };
@@ -81,8 +77,8 @@ class FakeAgentsApi implements RetargetGateway {
     this.agents.set(id, next);
   }
 
-  /** This stand-in has no precondition to check: the probe only confirms it would. */
-  async probePrecondition(): Promise<void> {}
+  /** The server reads as one that checks the precondition. */
+  async checkPreconditionSupport(): Promise<void> {}
 
   async updateAgent(id: string, update: AgentModelUpdate): Promise<void> {
     this.writes.push({ id, update: structuredClone(update) });

@@ -15,15 +15,23 @@ import type {
   AgentModelUpdate,
   AgentObservation,
 } from './types';
-import { changedFacets, digestKeyId, observe } from './fingerprint';
+import type { TrailScope } from './intent';
+import {
+  trailScope,
+  PROBE_FAILED,
+  MANUAL_REVIEW,
+  reviewPending,
+  pendingIntent,
+  rollbackSource,
+  ROLLBACK_SOURCES,
+  WRITE_UNCONFIRMED,
+} from './intent';
 import { RetargetGatewayError, RetargetSafeError } from './types';
-import { catalogServes, planAgent } from './checks';
+import { changedFacets, observe } from './fingerprint';
+import { planAgent } from './checks';
 
 const DEFAULT_READ_ATTEMPTS = 3;
 const DEFAULT_RETRY_BASE_MS = 500;
-const MANUAL_REVIEW = 'manual_review_version_history';
-/** A write was sent and its effect is unknown; the next apply reconciles it first. */
-const WRITE_UNCONFIRMED = 'write_unconfirmed';
 /** The server applied a write without confirming it checked the precondition. */
 const PRECONDITION_NOT_APPLIED = 'precondition_not_applied';
 
@@ -71,7 +79,10 @@ function errorCode(error: unknown): string {
   return error instanceof RetargetGatewayError ? error.code : 'unexpected';
 }
 
-async function withReadRetry<T>(read: () => Promise<T>, options: RetargetOptions): Promise<T> {
+export async function withReadRetry<T>(
+  read: () => Promise<T>,
+  options: RetargetOptions,
+): Promise<T> {
   const attempts = options.readAttempts ?? DEFAULT_READ_ATTEMPTS;
   const base = options.retryBaseMs ?? DEFAULT_RETRY_BASE_MS;
   const sleep = options.sleep ?? defaultSleep;
@@ -90,9 +101,11 @@ async function withReadRetry<T>(read: () => Promise<T>, options: RetargetOptions
 
 type RecordFields = Pick<TrailRecord, 'id' | 'outcome'> & Partial<TrailRecord>;
 
-class Recorder {
+export class Recorder implements TrailScope {
   readonly counts: Partial<Record<RetargetOutcome, number>> = {};
   readonly keyId: string;
+  readonly sameTarget: TrailScope['sameTarget'];
+  readonly inScope: TrailScope['inScope'];
   failures = 0;
   /** Set when continuing could only write unprotected: the run stops, whatever the budget. */
   aborted = false;
@@ -102,21 +115,10 @@ class Recorder {
     private readonly mode: TrailRecord['mode'],
     readonly list: RetargetList,
   ) {
-    this.keyId = digestKeyId(options.digestKey);
-  }
-
-  /** A record written for this list's stack, origin and tenant, whatever its key. */
-  sameTarget(record: TrailRecord): boolean {
-    return (
-      record.stack === this.list.stack &&
-      record.origin === this.list.origin &&
-      record.tenantId === this.list.tenantId
-    );
-  }
-
-  /** A record written for this list's stack, origin and tenant, under this key. */
-  inScope(record: TrailRecord): boolean {
-    return this.sameTarget(record) && record.digestKeyId === this.keyId;
+    const scope = trailScope(list, options.digestKey);
+    this.keyId = scope.keyId;
+    this.sameTarget = scope.sameTarget;
+    this.inScope = scope.inScope;
   }
 
   private build(fields: RecordFields): TrailRecord {
@@ -189,7 +191,7 @@ export async function planRetarget(
   return { summary: recorder.summary(), plans };
 }
 
-function sameModel(observation: AgentObservation, ref: ModelRef): boolean {
+export function sameModel(observation: AgentObservation, ref: ModelRef): boolean {
   return observation.provider === ref.provider && observation.model === ref.model;
 }
 
@@ -233,7 +235,7 @@ function revisionOf(observation: AgentObservation): AgentRevision | null {
 }
 
 /** The record was written for this entry's approved source and this list's target. */
-function sameIntent(record: TrailRecord, entry: RetargetEntry, list: RetargetList): boolean {
+export function sameIntent(record: TrailRecord, entry: RetargetEntry, list: RetargetList): boolean {
   return sameRef(record.from, entry.from) && sameRef(record.target, list.target);
 }
 
@@ -324,7 +326,7 @@ async function restoreModel(
   return { outcome: reasons.length > 0 ? 'rollback_incomplete' : 'rolled_back', reasons, after };
 }
 
-async function readObservation(
+export async function readObservation(
   id: string,
   reader: RetargetReader,
   options: RetargetOptions,
@@ -403,61 +405,6 @@ async function writeOnce(
   return { landed: false, reason: 'uncertain_write' };
 }
 
-/** Records that say nothing new about the agent: the record before them still stands. */
-const PASSIVE: ReadonlySet<RetargetOutcome> = new Set(['writing', 'blocked', 'not_attempted']);
-
-/** A failure recorded before the agent could even be read: it observed nothing. */
-function readFailure(record: TrailRecord): boolean {
-  return record.outcome === 'failed' && record.before == null;
-}
-
-/** An apply record that tells whether the write of an earlier intent landed. */
-function settlesIntent(record: TrailRecord): boolean {
-  if (PASSIVE.has(record.outcome) || readFailure(record)) return false;
-  return !record.reasons.includes(WRITE_UNCONFIRMED);
-}
-
-/**
- * The agent's latest intent in scope, when that write's effect is still unknown: nothing
- * after it settled it. A later run that halted before the agent (`not_attempted`), could not
- * read it (`read_failed`) or left its own write unconfirmed does not settle it.
- */
-function pendingIntent(
-  entry: RetargetEntry,
-  trail: TrailRecord[],
-  recorder: Recorder,
-): TrailRecord | null {
-  const applied = trail.filter(
-    (record) => record.mode === 'apply' && record.id === entry.id && recorder.inScope(record),
-  );
-  let index = applied.length - 1;
-  while (index >= 0 && applied[index].outcome !== 'writing') index--;
-  if (index < 0) return null;
-  const intent = applied[index];
-  if (intent.before == null) return null;
-  return applied.slice(index + 1).some(settlesIntent) ? null : intent;
-}
-
-/** This list's actions on the agent (any key: rotating it must not hide a pending review). */
-function actionsOn(id: string, trail: TrailRecord[], recorder: Recorder): TrailRecord[] {
-  return trail.filter(
-    (record) =>
-      record.id === id &&
-      recorder.sameTarget(record) &&
-      (record.mode === 'apply' || record.mode === 'rollback' || record.mode === 'resolve'),
-  );
-}
-
-/**
- * True when the agent's latest meaningful action asked for manual review and no operator has
- * recorded a resolution since. Re-running apply must not turn that into a skip or a success.
- */
-function reviewPending(entry: RetargetEntry, trail: TrailRecord[], recorder: Recorder): boolean {
-  const meaningful = actionsOn(entry.id, trail, recorder).filter((r) => !PASSIVE.has(r.outcome));
-  const latest = meaningful[meaningful.length - 1];
-  return latest != null && latest.mode !== 'resolve' && latest.reasons.includes(MANUAL_REVIEW);
-}
-
 /**
  * Settles an intent left by an interrupted run before the agent is planned again, so a write
  * that landed is never mistaken for "already on target". Returns false only when the intent
@@ -517,32 +464,39 @@ interface MigrationContext {
   gateway: RetargetGateway;
   recorder: Recorder;
   options: ApplyOptions;
-  /** Set once the server confirmed, with nothing written, that it checks the precondition. */
+  /** Set once the server announced, on a read, that it checks the precondition. */
   probed: boolean;
 }
 
 /**
- * Before the run's first write: asks the server to check `before`'s revision with nothing to
- * write. Returns the reason to stop this agent, or null. A server that does not confirm it
- * would apply every write unconditionally, so the run stops there with nothing written.
+ * Asks the server, with a read (never a PATCH: a server without the precondition would apply
+ * one unconditionally, whatever it holds), whether it checks the precondition. Returns the
+ * reason to stop, or null. `recorder.aborted` is set when it does not: every later write
+ * would land unconditionally.
  */
-async function probeOnce(
-  entry: RetargetEntry,
-  before: AgentObservation,
-  ctx: MigrationContext,
+async function checkSupport(
+  id: string,
+  gateway: RetargetGateway,
+  recorder: Recorder,
+  options: RetargetOptions,
 ): Promise<string | null> {
-  const expected = revisionOf(before);
-  if (ctx.probed || expected == null) return null;
   try {
-    await withReadRetry(() => ctx.gateway.probePrecondition(entry.id, expected), ctx.options);
+    await withReadRetry(() => gateway.checkPreconditionSupport(id), options);
+    return null;
   } catch (error) {
     if (error instanceof RetargetGatewayError && error.kind === 'unprotected') {
-      ctx.recorder.aborted = true;
+      recorder.aborted = true;
     }
-    return `probe_failed:${errorCode(error)}`;
+    return `${PROBE_FAILED}:${errorCode(error)}`;
   }
-  ctx.probed = true;
-  return null;
+}
+
+/** Before the run's first write, once. */
+async function probeOnce(entry: RetargetEntry, ctx: MigrationContext): Promise<string | null> {
+  if (ctx.probed) return null;
+  const problem = await checkSupport(entry.id, ctx.gateway, ctx.recorder, ctx.options);
+  ctx.probed = problem == null;
+  return problem;
 }
 
 async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<void> {
@@ -559,11 +513,11 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
     });
     return;
   }
-  const pending = pendingIntent(entry, options.trail, recorder);
+  const pending = pendingIntent(entry.id, options.trail, recorder);
   if (pending != null) {
     const resolved = await reconcileIntent(pending, agent, ctx);
     if (resolved) return;
-  } else if (reviewPending(entry, options.trail, recorder)) {
+  } else if (reviewPending(entry.id, options.trail, recorder)) {
     /** Carries the marker itself, so a later run still finds the review pending. */
     await recorder.record({
       ...base,
@@ -586,7 +540,7 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
     return;
   }
 
-  const probe = await probeOnce(entry, plan.before, ctx);
+  const probe = await probeOnce(entry, ctx);
   if (probe != null) {
     await recorder.record({ ...planned, outcome: 'failed', reasons: [probe] });
     return;
@@ -705,13 +659,10 @@ export async function applyRetarget(
   return recorder.summary(halted, entries.length === 0);
 }
 
-const ROLLBACK_SOURCES: ReadonlySet<RetargetOutcome> = new Set(['migrated', 'writing']);
-
 /**
  * The record a rollback of `id` must start from: the latest migration (or interrupted intent),
- * looking past no-op applies, blocks and unconfirmed failures recorded after it. A clean
- * rollback or a resolution recorded since is returned instead, so the engine refuses it rather
- * than restoring from a migration that was already undone or accepted.
+ * looking past no-op applies, blocks, failures that wrote nothing and unconfirmed failures. A
+ * clean rollback or a resolution recorded since is returned instead, so the engine refuses it.
  */
 export function rollbackSourceRecord(
   list: RetargetList,
@@ -719,22 +670,7 @@ export function rollbackSourceRecord(
   id: string,
   options: RetargetOptions,
 ): TrailRecord | undefined {
-  const recorder = new Recorder(options, 'rollback', list);
-  const actions = actionsOn(id, trail, recorder);
-  for (let index = actions.length - 1; index >= 0; index--) {
-    const record = actions[index];
-    if (record.mode === 'resolve') return record;
-    if (record.mode === 'rollback') {
-      if (record.outcome === 'rolled_back') return record;
-      continue;
-    }
-    if (ROLLBACK_SOURCES.has(record.outcome)) return record;
-    const unconfirmed = record.outcome === 'failed' && record.reasons.includes(WRITE_UNCONFIRMED);
-    const passive = PASSIVE.has(record.outcome) || readFailure(record);
-    if (record.outcome === 'skipped' || passive || unconfirmed) continue;
-    return record;
-  }
-  return undefined;
+  return rollbackSource(id, trail, trailScope(list, options.digestKey));
 }
 
 function sameRef(a: ModelRef | null, b: ModelRef | null): boolean {
@@ -793,6 +729,11 @@ export async function rollbackRetarget(
   }
   const reference = record.after ?? before;
   const warnings = changedFacets(reference, current).length > 0 ? ['edited_since_migration'] : [];
+  /** A rollback is a write too: on a server without the precondition it would land blind. */
+  const probe = await checkSupport(record.id, gateway, recorder, options);
+  if (probe != null) {
+    return recorder.record({ ...base, outcome: 'blocked', reasons: [probe], after: current });
+  }
   /** Durable before the PATCH, as in apply: an interrupted rollback still shows it was sent. */
   await recorder.intent({ ...base, outcome: 'writing', after: current });
   const rollback = await restoreModel(record.id, current, before, current, gateway, options);
@@ -828,99 +769,4 @@ export async function resolveRetarget(
     reasons: after == null ? ['not_found'] : [],
     after,
   });
-}
-
-/** The latest apply or rollback record per agent of the list, within scope. */
-function latestActions(records: TrailRecord[], recorder: Recorder): Map<string, TrailRecord> {
-  const latest = new Map<string, TrailRecord>();
-  for (const record of records) {
-    if ((record.mode === 'apply' || record.mode === 'rollback') && recorder.inScope(record)) {
-      latest.set(record.id, record);
-    }
-  }
-  return latest;
-}
-
-function verifyReasons(
-  record: TrailRecord,
-  after: AgentObservation | null,
-  target: ModelRef,
-  catalog: ModelCatalog,
-): string[] {
-  const reasons: string[] = [];
-  if (!catalogServes(catalog, target)) reasons.push('target_not_in_catalog');
-  if (after == null) return [...reasons, 'not_found'];
-  if (!sameModel(after, target)) reasons.push('not_on_target');
-  /** The runtime and traces read `model_parameters.model` before `model`. */
-  if (after.parameterModel != null && after.parameterModel !== target.model) {
-    reasons.push('parameter_model_not_target');
-  }
-  /** A skip recorded the agent as it found it: that is the baseline to hold it to. */
-  if ((record.outcome === 'migrated' || record.outcome === 'skipped') && record.before != null) {
-    for (const facet of changedFacets(record.before, after)) {
-      reasons.push(`preserved_changed:${facet}`);
-    }
-  }
-  return reasons;
-}
-
-/** Outcomes whose agent `verify` checks; anything else is reported as not migrated. */
-const VERIFIABLE: ReadonlySet<RetargetOutcome> = new Set(['migrated', 'skipped']);
-
-/**
- * Read-only conference over every agent of the list: its latest action in the trail (same
- * stack, origin, tenant, key) must be a migration (or a skip because it already was on the
- * target), the agent opens, is on the target in `model` and in `model_parameters.model`, the
- * stack serves the target, and a migrated agent kept every preserved facet. An agent with no
- * such record is a failure, so an empty or foreign trail can never certify a stack.
- */
-export async function verifyRetarget(
-  list: RetargetList,
-  records: TrailRecord[],
-  reader: RetargetReader,
-  options: RetargetOptions,
-): Promise<RetargetSummary> {
-  const recorder = new Recorder(options, 'verify', list);
-  const latest = latestActions(records, recorder);
-  const catalog = await withReadRetry(() => reader.getCatalog(), options);
-  for (const entry of list.agents) {
-    const record = latest.get(entry.id);
-    const base = {
-      id: entry.id,
-      from: entry.from,
-      target: list.target,
-      before: record?.before ?? null,
-    };
-    if (record == null || record.mode !== 'apply' || !VERIFIABLE.has(record.outcome)) {
-      const status = record == null ? 'none' : record.outcome;
-      let reason = status === 'writing' ? 'unresolved_intent' : `not_migrated:${status}`;
-      const foreignKey = records.some(
-        (r) => r.id === entry.id && recorder.sameTarget(r) && r.digestKeyId !== recorder.keyId,
-      );
-      if (record == null && foreignKey) {
-        reason = 'digest_key_mismatch';
-      }
-      await recorder.record({ ...base, outcome: 'verify_failed', reasons: [reason] });
-      continue;
-    }
-    if (!sameIntent(record, entry, list)) {
-      await recorder.record({ ...base, outcome: 'verify_failed', reasons: ['target_mismatch'] });
-      continue;
-    }
-    const after = await readObservation(entry.id, reader, options);
-    const reasons = verifyReasons(record, after, list.target, catalog);
-    const warnings: string[] = [];
-    if (record.outcome === 'skipped' && record.before == null) warnings.push('no_baseline');
-    if (after != null && record.after != null && after.version !== record.after.version) {
-      warnings.push('edited_since_migration');
-    }
-    await recorder.record({
-      ...base,
-      outcome: reasons.length ? 'verify_failed' : 'verified',
-      reasons,
-      warnings,
-      after,
-    });
-  }
-  return recorder.summary();
 }

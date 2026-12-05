@@ -27,9 +27,11 @@ export type HttpRequest = (
   body?: unknown,
 ) => Promise<HttpResponse>;
 
-/** Mirrors `AGENT_PRECONDITION_HEADER` / `AGENT_PRECONDITION_APPLIED` of the agents API. */
+/** Mirrors `AGENT_PRECONDITION_HEADER` and its values in the agents API. */
 const PRECONDITION_HEADER = 'x-agent-precondition';
 const PRECONDITION_APPLIED = 'applied';
+/** Mirrors `AGENT_PRECONDITION_SUPPORTED`: sent on the agent read by a server that checks it. */
+const PRECONDITION_SUPPORTED = 'supported';
 
 const SAFE_ID = /^agent_[A-Za-z0-9_-]{1,64}$/;
 const catalogSchema = z.record(z.array(z.string()));
@@ -109,30 +111,13 @@ export function createRetargetReader(request: HttpRequest): RetargetReader {
 export function createRetargetGateway(request: HttpRequest): RetargetGateway {
   return {
     ...createRetargetReader(request),
-    async probePrecondition(id: string, expected: AgentRevision) {
-      /** Only `expected`: a server with the precondition checks it and writes nothing; one
-       *  without it strips the field and answers 200 for an update with no fields. */
-      const body = {
-        expected: {
-          updatedAt: expected.updatedAt,
-          version: expected.version,
-          provider: expected.provider,
-          model: expected.model,
-        },
-      };
-      let response: HttpResponse;
-      try {
-        response = await request('PATCH', agentPath(id), body);
-      } catch (error) {
-        if (error instanceof RetargetGatewayError) throw error;
-        throw new RetargetGatewayError('transient', 'network');
-      }
-      if (response.status === 409) {
-        throw new RetargetGatewayError('rejected', 'precondition_failed');
-      }
+    async checkPreconditionSupport(id: string) {
+      /** A read: the agents API announces the precondition on `GET /expanded`. Never a PATCH,
+       *  which a server without it would apply unconditionally, whatever the body holds. */
+      const response = await send(request, 'GET', agentPath(id, '/expanded'));
       if (response.status !== 200) throw readFailure(response.status);
-      if (response.headers?.[PRECONDITION_HEADER] !== PRECONDITION_APPLIED) {
-        throw new RetargetGatewayError('unprotected', 'precondition_not_applied');
+      if (response.headers?.[PRECONDITION_HEADER] !== PRECONDITION_SUPPORTED) {
+        throw new RetargetGatewayError('unprotected', 'precondition_unsupported');
       }
     },
     async updateAgent(id: string, update: AgentModelUpdate, expected: AgentRevision) {

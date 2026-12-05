@@ -43,6 +43,8 @@ describe('agent retarget through the authenticated agents API', () => {
    *  from an agent it authored on an unconditional save. */
   let noMcp;
   let agentId;
+  /** What each inserted agent looked like, to prove later that nothing was written. */
+  const seeds = new Map();
 
   beforeAll(async () => {
     harness = await createHarness();
@@ -121,6 +123,7 @@ describe('agent retarget through the authenticated agents API', () => {
         permBits: 3,
       });
     }
+    seeds.set(id, { tools, mcpServerNames: fields.mcpServerNames ?? null, updatedAt: now });
     return id;
   }
 
@@ -161,13 +164,54 @@ describe('agent retarget through the authenticated agents API', () => {
     return harness.inTenant(a, () => models.Agent.findOne({ id }).lean().exec());
   }
 
-  /** Nothing was written: the source model and the seeded version only. */
-  async function untouched() {
-    const agent = await stored();
+  /** Nothing was written: the source model, the seeded tools, revision and version only. */
+  async function untouched(id = agentId) {
+    const agent = await stored(id);
+    const seed = seeds.get(id);
     expect(agent.model).toBe(SOURCE.model);
     expect(agent.provider).toBe(SOURCE.provider);
+    expect(agent.tools).toEqual(seed.tools);
+    expect(agent.mcpServerNames ?? null).toEqual(seed.mcpServerNames);
+    expect(agent.updatedAt.toISOString()).toBe(seed.updatedAt.toISOString());
     expect(agent.versions).toHaveLength(1);
   }
+
+  /**
+   * The same routes as a server without the precondition (origin/main before this PR): its
+   * agent read does not announce the capability, and its PATCH drops `expected` before the
+   * handler sees it. Counts the PATCHes the tool sends.
+   */
+  function oldServerAs(actor) {
+    const patches = [];
+    const request = async (method, url, body) => {
+      let sent = body;
+      if (method === 'PATCH') {
+        patches.push(url);
+        const { expected: _ignored, ...rest } = body ?? {};
+        sent = rest;
+      }
+      const response = await harness.call(actor, method.toLowerCase(), url, sent);
+      const { 'x-agent-precondition': _capability, ...headers } = response.headers;
+      return { status: response.status, body: response.body, headers };
+    };
+    return {
+      patches,
+      api: {
+        ...createRetargetGateway(request),
+        getCatalog: async () => ({ openAI: [SOURCE.model, TARGET.model] }),
+      },
+    };
+  }
+
+  /** An agent authored by an operator without MCP permission, holding an MCP tool. */
+  const mcpTool = `lookup${Constants.mcp_delimiter}docs`;
+  const insertMcpAgent = () =>
+    insertAgent({
+      author: noMcp.userId,
+      tools: ['file_search', mcpTool],
+      extra: { mcpServerNames: ['docs'] },
+      grantees: [noMcp],
+    });
 
   it('migrates, verifies and rolls back for an editor, keeping every other field and the history', async () => {
     const api = gatewayAs(editor);
@@ -227,9 +271,8 @@ describe('agent retarget through the authenticated agents API', () => {
     const applied = await applyRetarget(list(), api, { ...options, trail: trail.slice() });
 
     expect(applied.ok).toBe(false);
-    /** The write-free probe is the first PATCH, so the missing CREATE stops the run there. */
-    expect(trail.at(-1).reasons).toEqual(['probe_failed:http_403']);
-    expect(trail.some((r) => r.outcome === 'writing')).toBe(false);
+    /** The capability check is a read (EDIT); the missing CREATE refuses the PATCH itself. */
+    expect(trail.at(-1).reasons).toEqual(['write_rejected:http_403']);
     await untouched();
   });
 
@@ -312,13 +355,7 @@ describe('agent retarget through the authenticated agents API', () => {
   });
 
   it('keeps the MCP tools of an agent whose author may not use MCP, through migration and rollback', async () => {
-    const mcpTool = `lookup${Constants.mcp_delimiter}docs`;
-    const id = await insertAgent({
-      author: noMcp.userId,
-      tools: ['file_search', mcpTool],
-      extra: { mcpServerNames: ['docs'] },
-      grantees: [noMcp],
-    });
+    const id = await insertMcpAgent();
     const api = gatewayAs(noMcp);
     const { trail, options } = trailOf();
 
@@ -338,5 +375,44 @@ describe('agent retarget through the authenticated agents API', () => {
     expect(agent.tools).toEqual(['file_search', mcpTool]);
     expect(agent.mcpServerNames).toEqual(['docs']);
     expect(agent.versions.map((v) => v.model)).toEqual([SOURCE.model, TARGET.model, SOURCE.model]);
+  });
+
+  describe('against a server without the precondition', () => {
+    it('sends no PATCH and writes nothing, even for an author without MCP permission', async () => {
+      const id = await insertMcpAgent();
+      const { api, patches } = oldServerAs(noMcp);
+      const { trail, options } = trailOf();
+
+      await planRetarget(list(id), api, options);
+      const applied = await applyRetarget(list(id), api, { ...options, trail: trail.slice() });
+
+      expect(patches).toEqual([]);
+      expect(applied.halted).toBe(true);
+      expect(trail.at(-1).reasons).toEqual(['probe_failed:precondition_unsupported']);
+      expect(trail.some((r) => r.outcome === 'writing')).toBe(false);
+      await untouched(id);
+    });
+
+    it('refuses a rollback there before its PATCH, leaving the migrated agent as it was', async () => {
+      const id = await insertMcpAgent();
+      const { trail, options } = trailOf();
+      await planRetarget(list(id), gatewayAs(noMcp), options);
+      await applyRetarget(list(id), gatewayAs(noMcp), { ...options, trail: trail.slice() });
+      const migrated = trail.find((r) => r.outcome === 'migrated');
+      const before = await stored(id);
+      const { api, patches } = oldServerAs(noMcp);
+
+      const rollback = await rollbackRetarget(list(id), migrated, api, options);
+
+      const agent = await stored(id);
+      expect(patches).toEqual([]);
+      expect(rollback.outcome).toBe('blocked');
+      expect(rollback.reasons).toEqual(['probe_failed:precondition_unsupported']);
+      expect(agent.model).toBe(TARGET.model);
+      expect(agent.tools).toEqual(['file_search', mcpTool]);
+      expect(agent.mcpServerNames).toEqual(['docs']);
+      expect(agent.updatedAt.toISOString()).toBe(before.updatedAt.toISOString());
+      expect(agent.versions).toHaveLength(2);
+    });
   });
 });

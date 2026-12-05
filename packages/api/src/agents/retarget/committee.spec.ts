@@ -9,14 +9,9 @@ import type {
 import type { RetargetSession } from './session';
 import type { RetargetCliDeps } from './cli';
 import type { HttpResponse } from './http';
-import {
-  planRetarget,
-  applyRetarget,
-  verifyRetarget,
-  resolveRetarget,
-  rollbackRetarget,
-} from './engine';
+import { planRetarget, applyRetarget, resolveRetarget, rollbackRetarget } from './engine';
 import { RetargetGatewayError } from './types';
+import { verifyRetarget } from './verify';
 import { runRetargetCli } from './cli';
 
 /**
@@ -66,9 +61,8 @@ class CasApi implements RetargetGateway {
     return { openAI: [SOURCE.model, TARGET.model, THIRD.model] };
   }
 
-  async probePrecondition(_id: string, expected: AgentRevision) {
-    if (!this.matches(expected)) throw new RetargetGatewayError('rejected', 'precondition_failed');
-  }
+  /** The agents API announces the precondition on its read; this stand-in always checks it. */
+  async checkPreconditionSupport(_id: string) {}
 
   private matches(expected: AgentRevision): boolean {
     const current = this.agent;
@@ -314,8 +308,7 @@ describe('CLI', () => {
                 expected: AgentRevision;
               };
               try {
-                if (update.provider == null) await api.probePrecondition('agent_a', expected);
-                else await api.updateAgent('agent_a', update, expected);
+                await api.updateAgent('agent_a', update, expected);
               } catch {
                 return { status: 409, body: {}, headers: {} };
               }
@@ -324,7 +317,7 @@ describe('CLI', () => {
             return {
               status: 200,
               body: path === '/api/models' ? await api.getCatalog() : await api.getAgent('agent_a'),
-              headers: {},
+              headers: { 'x-agent-precondition': 'supported' },
             };
           },
         }),

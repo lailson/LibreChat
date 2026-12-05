@@ -7,8 +7,9 @@ import type {
   RetargetGateway,
   AgentModelUpdate,
 } from './types';
-import { applyRetarget, planRetarget, verifyRetarget, rollbackRetarget } from './engine';
+import { applyRetarget, planRetarget, rollbackRetarget } from './engine';
 import { RetargetGatewayError } from './types';
+import { verifyRetarget } from './verify';
 import { observe } from './fingerprint';
 
 /**
@@ -64,8 +65,8 @@ class RacingApi implements RetargetGateway {
     return structuredClone(this.catalog);
   }
 
-  /** This stand-in has no precondition to check: the probe only confirms it would. */
-  async probePrecondition() {}
+  /** The server reads as one that checks the precondition. */
+  async checkPreconditionSupport() {}
 
   async updateAgent(id: string, update: AgentModelUpdate) {
     this.writes.push({ id, update: structuredClone(update) });
