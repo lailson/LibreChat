@@ -1,5 +1,6 @@
 import { allowanceWindow, classifyAllowance, resolveAllowancePolicy } from './allowance';
 import { allowanceBalanceSchema, balanceSchema } from './config';
+import { cronWindow, weekWindow } from './weekly';
 
 const FORTALEZA = 'America/Fortaleza';
 
@@ -83,8 +84,7 @@ describe('allowanceWindow', () => {
     });
   });
 
-  test('does not share the memoized calendar with the weekly window', async () => {
-    const { weekWindow } = await import('./weekly');
+  test('does not share the memoized calendar with the weekly window', () => {
     const now = new Date('2027-02-10T12:00:00Z');
     const weekly = weekWindow(now, FORTALEZA, 1, 0);
     const monthly = allowanceWindow(now, FORTALEZA, 1, 0);
@@ -189,5 +189,53 @@ describe('resolveAllowancePolicy', () => {
     const first = resolveAllowancePolicy(input);
     expect(first?.maxOutputTokens).toBe(32000);
     expect(resolveAllowancePolicy(input)).toBe(first);
+  });
+});
+
+describe('cronWindow serves day, week and month windows on one engine', () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  test.each([
+    [
+      'day',
+      '0 0 * * *',
+      2 * DAY_MS,
+      3,
+      '2027-01-01T02:59:59Z',
+      '2026-12-31T03:00:00Z',
+      '2027-01-01T03:00:00Z',
+    ],
+    [
+      'day',
+      '0 0 * * *',
+      2 * DAY_MS,
+      3,
+      '2027-01-01T03:00:00Z',
+      '2027-01-01T03:00:00Z',
+      '2027-01-02T03:00:00Z',
+    ],
+    [
+      'week',
+      '0 0 * * 6',
+      8 * DAY_MS,
+      3,
+      '2027-01-02T03:00:00Z',
+      '2027-01-02T03:00:00Z',
+      '2027-01-09T03:00:00Z',
+    ],
+    [
+      'month',
+      '0 0 1 * *',
+      35 * DAY_MS,
+      4,
+      '2027-03-01T02:59:59Z',
+      '2027-02-01T03:00:00Z',
+      '2027-03-01T03:00:00Z',
+    ],
+  ])('%s %s at %s', (_unit, pattern, lookback, runs, now, start, resets) => {
+    expect(cronWindow(new Date(now), pattern, FORTALEZA, lookback, runs)).toEqual({
+      windowStart: new Date(start),
+      resetsAt: new Date(resets),
+    });
   });
 });
