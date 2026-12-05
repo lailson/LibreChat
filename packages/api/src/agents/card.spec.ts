@@ -2,7 +2,7 @@ import { SystemCapabilities } from '@librechat/data-schemas';
 import { Tools, PermissionBits, ResourceType } from 'librechat-data-provider';
 import type { IUser } from '@librechat/data-schemas';
 import type { AgentReadScopeDeps } from './card';
-import { canReadFullAgent, projectAgentCardTools } from './card';
+import { canReadFullAgent, projectAgentCardTools, projectAgentCardModelParameters } from './card';
 
 describe('projectAgentCardTools', () => {
   it('keeps only the upload-target tools, in stored order', () => {
@@ -80,5 +80,47 @@ describe('canReadFullAgent', () => {
 
     await expect(canReadFullAgent(user, undefined, deps({ checkPermission }))).resolves.toBe(false);
     expect(checkPermission).not.toHaveBeenCalled();
+  });
+});
+
+describe('projectAgentCardModelParameters', () => {
+  it('keeps only the parameters the chat reads, each of its expected type', () => {
+    const parameters = {
+      useResponsesApi: true,
+      maxContextTokens: 20000,
+      model: 'gpt-5.4-mini',
+      web_search: true,
+      temperature: 0.2,
+      max_tokens: 512,
+      apiKey: 'secret-value',
+      instructions: 'SYNTHETIC',
+    };
+
+    expect(projectAgentCardModelParameters(parameters)).toEqual({
+      useResponsesApi: true,
+      maxContextTokens: 20000,
+      model: 'gpt-5.4-mini',
+      web_search: true,
+    });
+  });
+
+  it('drops values of the wrong type or shape', () => {
+    expect(
+      projectAgentCardModelParameters({
+        useResponsesApi: 'yes',
+        maxContextTokens: -1,
+        model: '',
+        web_search: 1,
+      }),
+    ).toEqual({});
+    expect(projectAgentCardModelParameters({ maxContextTokens: Number.NaN })).toEqual({});
+    expect(projectAgentCardModelParameters({ model: { name: 'x' } })).toEqual({});
+  });
+
+  it('returns an empty object for missing or malformed parameters', () => {
+    expect(projectAgentCardModelParameters(undefined)).toEqual({});
+    expect(projectAgentCardModelParameters(null)).toEqual({});
+    expect(projectAgentCardModelParameters('gpt')).toEqual({});
+    expect(projectAgentCardModelParameters([1, 2])).toEqual({});
   });
 });

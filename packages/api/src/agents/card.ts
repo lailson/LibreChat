@@ -20,6 +20,47 @@ export function projectAgentCardTools(tools: unknown): string[] {
   );
 }
 
+/**
+ * Model parameters of the VIEW card: the chat reads these for any reader of the agent (Responses
+ * API routing in the upload preflight, the context meter). Sampling settings, keys and anything
+ * else stay with the full agent.
+ */
+export type AgentCardModelParameters = {
+  useResponsesApi?: boolean;
+  web_search?: boolean;
+  maxContextTokens?: number;
+  model?: string;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value != null && typeof value === 'object' && !Array.isArray(value);
+
+/** The agent's model parameters a VIEW-only reader may see, each only when of its expected type. */
+export function projectAgentCardModelParameters(parameters: unknown): AgentCardModelParameters {
+  if (!isRecord(parameters)) {
+    return {};
+  }
+  const { useResponsesApi, web_search, maxContextTokens, model } = parameters;
+  const card: AgentCardModelParameters = {};
+  if (typeof useResponsesApi === 'boolean') {
+    card.useResponsesApi = useResponsesApi;
+  }
+  if (typeof web_search === 'boolean') {
+    card.web_search = web_search;
+  }
+  if (
+    typeof maxContextTokens === 'number' &&
+    Number.isFinite(maxContextTokens) &&
+    maxContextTokens > 0
+  ) {
+    card.maxContextTokens = maxContextTokens;
+  }
+  if (typeof model === 'string' && model.length > 0) {
+    card.model = model;
+  }
+  return card;
+}
+
 /** ACL implementations may return either plain IDs or objects with a string representation. */
 type ResourceId = string | { toString(): string };
 

@@ -84,7 +84,7 @@ describe('agent read by permission', () => {
       provider: 'openAI',
       model: 'gpt-5.4-mini',
       tools: ['file_search', 'web_search', MCP_TOOL],
-      model_parameters: { max_tokens: 512 },
+      model_parameters: { max_tokens: 512, maxContextTokens: 20000 },
       author: new mongoose.Types.ObjectId(owner.userId),
     };
     await models.Agent.collection.insertOne({
@@ -118,6 +118,8 @@ describe('agent read by permission', () => {
     expect(response.body.name).toBe('Synthetic viewable agent');
     // The chat input's upload targets, and nothing else the agent is configured with.
     expect(response.body.tools).toEqual(['file_search']);
+    // What the chat reads for any reader (context meter); sampling settings stay out.
+    expect(response.body.model_parameters).toEqual({ maxContextTokens: 20000 });
     expect(response.text).not.toContain(MCP_TOOL);
     for (const field of SENSITIVE) {
       expect(response.body).not.toHaveProperty(field);
@@ -148,7 +150,7 @@ describe('agent read by permission', () => {
       expect({ name, status: response.status }).toEqual({ name, status: 200 });
       expect(response.body.instructions).toBe(INSTRUCTIONS);
       expect(response.body.tools).toEqual(['file_search', 'web_search', MCP_TOOL]);
-      expect(response.body.model_parameters).toEqual({ max_tokens: 512 });
+      expect(response.body.model_parameters).toEqual({ max_tokens: 512, maxContextTokens: 20000 });
       expect(response.headers['x-agent-precondition']).toBe('supported');
       expect(response.headers['cache-control']).toBe('private, no-store');
     }

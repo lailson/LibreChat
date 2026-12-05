@@ -55,6 +55,7 @@ const {
   AGENT_PRECONDITION_SUPPORTED,
   projectAgentCardTools,
   canReadFullAgent,
+  projectAgentCardModelParameters,
 } = require('@librechat/api');
 const {
   Time,
@@ -112,10 +113,6 @@ const systemTools = {
 
 const MAX_SEARCH_LEN = 100;
 const escapeRegex = (str = '') => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const getSafeModelParameters = (modelParameters) => {
-  const { useResponsesApi } = modelParameters ?? {};
-  return typeof useResponsesApi === 'boolean' ? { useResponsesApi } : {};
-};
 const hasEditBit = (permission) => (permission & PermissionBits.EDIT) === PermissionBits.EDIT;
 
 const blockFilteredActionContent = (req, res, actions) => {
@@ -1033,7 +1030,7 @@ const readAgent = async (req, res, expand) => {
         author: agent.author,
         provider: agent.provider,
         model: agent.model,
-        model_parameters: getSafeModelParameters(agent.model_parameters),
+        model_parameters: projectAgentCardModelParameters(agent.model_parameters),
         tools: projectAgentCardTools(agent.tools),
         isPublic: agent.isPublic,
         version: agent.version,
