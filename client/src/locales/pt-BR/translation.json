@@ -131,6 +131,8 @@
   "com_agents_instructions_placeholder": "As instruções do sistema que o agente usa",
   "com_agents_link_copied": "Link copiado",
   "com_agents_link_copy_failed": "Falha ao copiar o link",
+  "com_agents_load_error": "Não foi possível carregar a configuração deste agente",
+  "com_agents_load_error_info": "A edição fica fechada até ela carregar, para nada ser salvo por cima do agente.",
   "com_agents_load_more_label": "Carregar mais agentes da categoria {{category}}",
   "com_agents_loading": "Carregando...",
   "com_agents_marketplace": "Loja de Agentes",

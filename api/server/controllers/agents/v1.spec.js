@@ -59,6 +59,7 @@ jest.mock('~/server/services/PermissionService', () => ({
   getResourcePermissionsMap: jest.fn().mockResolvedValue(new Map()),
   grantPermission: jest.fn(),
   hasPublicPermission: jest.fn().mockResolvedValue(false),
+  checkPermission: jest.fn().mockResolvedValue(false),
 }));
 
 jest.mock('~/models', () => {
@@ -87,6 +88,7 @@ jest.mock('~/cache', () => ({
 const {
   createAgent: createAgentHandler,
   getAgent: getAgentHandler,
+  getExpandedAgent: getExpandedAgentHandler,
   getAgentVersions: getAgentVersionsHandler,
   duplicateAgent: duplicateAgentHandler,
   revertAgentVersion: revertAgentVersionHandler,
@@ -95,6 +97,7 @@ const {
 } = require('./v1');
 
 const {
+  checkPermission,
   findAccessibleResources,
   findPubliclyAccessibleResources,
   getResourcePermissionsMap,
@@ -1286,7 +1289,7 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
   });
 
   describe('getAgentHandler', () => {
-    test('announces the precondition, uncached, on both agent routes', async () => {
+    test('announces the precondition, uncached, only on the expanded route', async () => {
       const agent = await Agent.create({
         id: `agent_${uuidv4()}`,
         name: 'Precondition Agent',
@@ -1297,17 +1300,99 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
       mockReq.params = { id: agent.id };
       const expandedRes = { ...mockRes, set: jest.fn().mockReturnThis() };
       const basicRes = { ...mockRes, set: jest.fn().mockReturnThis() };
-      const announced = {
-        'X-Agent-Precondition': 'supported',
-        'Cache-Control': 'private, no-store',
-      };
 
-      /** As the routes call it: `GET /:id/expanded` passes true, `GET /:id` passes `next`. */
-      await getAgentHandler(mockReq, expandedRes, true);
+      /** As Express calls them: every handler receives `next` as its third argument. */
+      await getExpandedAgentHandler(mockReq, expandedRes, jest.fn());
       await getAgentHandler(mockReq, basicRes, jest.fn());
 
-      expect(expandedRes.set).toHaveBeenCalledWith(announced);
-      expect(basicRes.set).toHaveBeenCalledWith(announced);
+      expect(expandedRes.set).toHaveBeenCalledWith({
+        'X-Agent-Precondition': 'supported',
+        'Cache-Control': 'private, no-store',
+      });
+      expect(basicRes.set).not.toHaveBeenCalled();
+    });
+
+    test('serves only basic fields when Express passes `next` to GET /:id (labschat#662)', async () => {
+      const agent = await Agent.create({
+        id: `agent_${uuidv4()}`,
+        name: 'View Agent',
+        provider: 'openai',
+        model: 'gpt-4',
+        instructions: 'synthetic-instructions',
+        tools: ['file_search', 'execute_code', 'web_search', 'search_mcp_docs'],
+        tenantId: 'tenant-view',
+        author: new mongoose.Types.ObjectId(),
+      });
+      mockReq.params = { id: agent.id };
+      const next = jest.fn();
+
+      await getAgentHandler(mockReq, mockRes, next);
+
+      expect(next).not.toHaveBeenCalled();
+      expect(mockRes.status).toHaveBeenCalledWith(200);
+      const response = mockRes.json.mock.calls[0][0];
+      expect(response.name).toBe('View Agent');
+      expect(response).not.toHaveProperty('instructions');
+      /** Only the tools the chat input keys on, never the agent's other configuration. */
+      expect(response.tools).toEqual(['file_search', 'execute_code']);
+      expect(response).not.toHaveProperty('tenantId');
+      expect(response.author).toBeUndefined();
+    });
+
+    test('serves the full agent on GET /:id to a reader with EDIT on its ACL (labschat#396)', async () => {
+      const agent = await Agent.create({
+        id: `agent_${uuidv4()}`,
+        name: 'Editable Agent',
+        provider: 'openai',
+        model: 'gpt-4',
+        instructions: 'synthetic-instructions',
+        tools: ['file_search', 'web_search', 'search_mcp_docs'],
+        model_parameters: { temperature: 0.2, maxContextTokens: 20000 },
+        author: new mongoose.Types.ObjectId(),
+      });
+      mockReq.params = { id: agent.id };
+      mockReq.resourceAccess = { resourceId: agent._id };
+      checkPermission.mockResolvedValueOnce(true);
+      const res = { ...mockRes, set: jest.fn().mockReturnThis() };
+
+      await getAgentHandler(mockReq, res, jest.fn());
+
+      expect(checkPermission).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: mockReq.user.id,
+          resourceId: agent._id,
+          requiredPermission: PermissionBits.EDIT,
+        }),
+      );
+      const response = res.json.mock.calls[0][0];
+      expect(response.instructions).toBe('synthetic-instructions');
+      expect(response.tools).toEqual(['file_search', 'web_search', 'search_mcp_docs']);
+      expect(response.model_parameters).toEqual({ temperature: 0.2, maxContextTokens: 20000 });
+      expect(res.set).toHaveBeenCalledWith({
+        'X-Agent-Precondition': 'supported',
+        'Cache-Control': 'private, no-store',
+      });
+    });
+
+    test('serves full details on the expanded route', async () => {
+      const agent = await Agent.create({
+        id: `agent_${uuidv4()}`,
+        name: 'Edit Agent',
+        provider: 'openai',
+        model: 'gpt-4',
+        instructions: 'synthetic-instructions',
+        tools: ['file_search'],
+        author: mockReq.user.id,
+      });
+      mockReq.params = { id: agent.id };
+      const res = { ...mockRes, set: jest.fn().mockReturnThis() };
+
+      await getExpandedAgentHandler(mockReq, res, jest.fn());
+
+      const response = res.json.mock.calls[0][0];
+      expect(response.instructions).toBe('synthetic-instructions');
+      expect(response.tools).toEqual(['file_search']);
+      expect(response.author).toBe(mockReq.user.id);
     });
 
     test('should return the safe Responses API flag in the basic VIEW response', async () => {

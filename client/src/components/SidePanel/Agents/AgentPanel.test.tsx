@@ -164,7 +164,22 @@ jest.mock('./AgentConfig', () => ({
 
 jest.mock('./AgentSelect', () => ({
   __esModule: true,
-  default: () => <div>{`Agent Select`}</div>,
+  /** Reports the loaded agent as filled into the form, the way the real AgentSelect does. */
+  default: function MockAgentSelect({
+    agentQuery,
+    onFormFilled,
+  }: {
+    agentQuery: { data?: Agent };
+    onFormFilled?: (agent: Agent) => void;
+  }) {
+    const { useEffect } = jest.requireActual('react');
+    useEffect(() => {
+      if (agentQuery.data) {
+        onFormFilled?.(agentQuery.data);
+      }
+    }, [agentQuery.data, onFormFilled]);
+    return <div>{`Agent Select`}</div>;
+  },
 }));
 
 jest.mock('./ModelPanel', () => ({
@@ -280,12 +295,14 @@ const mockAgentQuery = (
     ...agent,
   } as Agent;
 
-  mockUseGetAgentByIdQuery.mockReturnValue({ data, isInitialLoading: false } as any);
+  /** A loaded query: the editor opens only from a successful read. */
+  const loaded = { data, isInitialLoading: false, isSuccess: true, isError: false };
+  mockUseGetAgentByIdQuery.mockReturnValue(loaded as any);
   /** The panel resolves to the expanded query once it has data, and only that projection
    *  carries every field the submission compares against. */
   (
     useGetExpandedAgentByIdQuery as jest.MockedFunction<typeof useGetExpandedAgentByIdQuery>
-  ).mockReturnValue({ data, isInitialLoading: false } as any);
+  ).mockReturnValue(loaded as any);
 };
 
 const createMockAgent = (overrides: Partial<Agent> = {}): Agent =>

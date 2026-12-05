@@ -3,7 +3,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 /**
- * F1 (admin, http, surface), F2 (search, vectors); F3 is the probe inside every
+ * F1 (admin, http, surface, viewonly), F2 (search, vectors); F3 is the probe inside every
  * one of them. Each suite must pass exactly this many cases: below, a suite
  * emptied or cut down would still count as present; above, a case added without
  * raising the count would leave slack for a later deletion to hide in. Change a
@@ -17,6 +17,7 @@ const REQUIRED_SUITES = {
   'search.spec.js': 4,
   'surface.spec.js': 41,
   'vectors.spec.js': 7,
+  'viewonly.spec.js': 6,
 };
 
 /** Keep tokens, request bodies and database diagnostics out of the release artifact. */

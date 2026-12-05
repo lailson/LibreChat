@@ -143,7 +143,8 @@ export const useGetExpandedAgentByIdQuery = (
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
       refetchOnMount: false,
-      retry: false,
+      // The editor waits on this read; a transient failure retries before it shows an error.
+      retry: retryTransientQuery,
       ...config,
     },
   );

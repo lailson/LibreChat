@@ -53,6 +53,9 @@ const {
   AGENT_PRECONDITION_HEADER,
   AGENT_PRECONDITION_APPLIED,
   AGENT_PRECONDITION_SUPPORTED,
+  projectAgentCardTools,
+  canReadFullAgent,
+  projectAgentCardModelParameters,
 } = require('@librechat/api');
 const {
   Time,
@@ -83,6 +86,7 @@ const {
   findAccessibleResources,
   hasPublicPermission,
   grantPermission,
+  checkPermission,
 } = require('~/server/services/PermissionService');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const { resizeAvatar } = require('~/server/services/Files/images/avatar');
@@ -109,10 +113,6 @@ const systemTools = {
 
 const MAX_SEARCH_LEN = 100;
 const escapeRegex = (str = '') => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const getSafeModelParameters = (modelParameters) => {
-  const { useResponsesApi } = modelParameters ?? {};
-  return typeof useResponsesApi === 'boolean' ? { useResponsesApi } : {};
-};
 const hasEditBit = (permission) => (permission & PermissionBits.EDIT) === PermissionBits.EDIT;
 
 const blockFilteredActionContent = (req, res, actions) => {
@@ -959,17 +959,22 @@ const createAgentHandler = async (req, res) => {
 };
 
 /**
- * Retrieves an Agent by ID.
- * @route GET /Agents/:id
+ * Retrieves an Agent by ID. Not a route handler itself: Express passes `next`
+ * as every handler's third argument, which would arrive here as a truthy
+ * `expandProperties` and serve the full agent to a VIEW-only user. The routes
+ * use `getAgent` and `getExpandedAgent`, which decide the flag (labschat#662).
  * @param {object} req - Express Request
  * @param {object} req.params - Request params
  * @param {string} req.params.id - Agent identifier.
  * @param {object} req.user - Authenticated user information
  * @param {string} req.user.id - User ID
+ * @param {object} res - Express Response
+ * @param {boolean | Promise<boolean>} expand - Serve the full agent (EDIT) instead of the basic
+ *   card (VIEW); a pending decision is awaited alongside the agent read.
  * @returns {Promise<Agent>} 200 - success response - application/json
  * @returns {Error} 404 - Agent not found
  */
-const getAgentHandler = async (req, res, expandProperties = false) => {
+const readAgent = async (req, res, expand) => {
   try {
     const id = req.params.id;
     const author = req.user.id;
@@ -977,7 +982,10 @@ const getAgentHandler = async (req, res, expandProperties = false) => {
     // Permissions are validated by middleware before calling this function.
     // Load the agent with a `version` count but without the heavy `versions`
     // array; version history is fetched lazily via GET /agents/:id/versions.
-    const agent = await db.getAgentWithVersionCount({ id });
+    const [agent, expandProperties] = await Promise.all([
+      db.getAgentWithVersionCount({ id }),
+      expand,
+    ]);
 
     if (!agent) {
       return res.status(404).json({ error: 'Agent not found' });
@@ -1022,7 +1030,8 @@ const getAgentHandler = async (req, res, expandProperties = false) => {
         author: agent.author,
         provider: agent.provider,
         model: agent.model,
-        model_parameters: getSafeModelParameters(agent.model_parameters),
+        model_parameters: projectAgentCardModelParameters(agent.model_parameters),
+        tools: projectAgentCardTools(agent.tools),
         isPublic: agent.isPublic,
         version: agent.version,
         // Safe metadata
@@ -1052,6 +1061,26 @@ const getAgentHandler = async (req, res, expandProperties = false) => {
     res.status(500).json({ error: error.message });
   }
 };
+
+/**
+ * The agent for a reader with VIEW: the full agent when the reader may edit it (EDIT on the
+ * ACL, or the agents capability that also opens /expanded), the basic card otherwise. The
+ * agent editor builds its form from this read, so an editor served the card would save over
+ * the configuration (labschat#396).
+ * @route GET /agents/:id
+ */
+const getAgentHandler = (req, res) =>
+  readAgent(
+    req,
+    res,
+    canReadFullAgent(req.user, req.resourceAccess?.resourceId, { hasCapability, checkPermission }),
+  );
+
+/**
+ * Full agent details for EDIT permission.
+ * @route GET /agents/:id/expanded
+ */
+const getExpandedAgentHandler = (req, res) => readAgent(req, res, true);
 
 /**
  * Retrieves an agent's version history.
@@ -2292,6 +2321,7 @@ const getAgentCategories = async (_req, res) => {
 module.exports = {
   createAgent: createAgentHandler,
   getAgent: getAgentHandler,
+  getExpandedAgent: getExpandedAgentHandler,
   getAgentVersions: getAgentVersionsHandler,
   updateAgent: updateAgentHandler,
   duplicateAgent: duplicateAgentHandler,

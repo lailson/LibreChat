@@ -382,8 +382,8 @@ describe('agent retarget through the authenticated agents API', () => {
     expect(agent.versions.map((v) => v.model)).toEqual([SOURCE.model, TARGET.model, SOURCE.model]);
   });
 
-  it('announces the precondition on both agent reads the routes serve, never cacheable', async () => {
-    /** `GET /:id` hands Express's `next` to the handler as `expandProperties`: same branch. */
+  it('announces the precondition on both agent reads to an editor, never cacheable', async () => {
+    /** An editor reads the full agent on `GET /:id` too; only a VIEW-only reader gets the card. */
     const basic = await harness.call(editor, 'get', `/api/agents/${agentId}`);
     const expanded = await harness.call(editor, 'get', `/api/agents/${agentId}/expanded`);
 
