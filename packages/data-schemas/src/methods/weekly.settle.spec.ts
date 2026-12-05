@@ -432,6 +432,51 @@ describe('fences the committee left untested', () => {
     expect(record.weekly?.reserved.general).toBe(1);
   });
 
+  test('m07: a day turn written after a peer opened the day and charged it keeps that charge', async () => {
+    clock(TUE_NOON);
+    await consume(LIMIT);
+    clock(WED_00);
+    const fired = interleave(
+      'updateOne',
+      (_filter, update) =>
+        Boolean((update as { $set?: Record<string, unknown> })?.$set?.['weekly.barStarts.general']),
+      async () => {
+        await consume(700_000);
+      },
+    );
+    expect(await reserve('B', 100_000)).toMatchObject({ reserved: true });
+    expect(fired()).toBe(true);
+    const record = await read();
+    expect(record.weekly?.barStarts?.general).toEqual(new Date(WED_00));
+    expect(record.weekly?.used.general).toBe(700_000);
+    expect(record.weekly?.reserved.general).toBe(100_000);
+  });
+
+  test('r02: a stale daily settlement on Saturday after the switch to weekly drops the closed week', async () => {
+    clock('2026-12-11T15:00:00Z');
+    await consume(500_000);
+    clock(FRI_2359);
+    const late = await reserve('late', 10_000);
+    policy = weekOnly;
+    await reserve('weekly', 1);
+    expect((await read()).weekly?.barStarts?.general).toBeUndefined();
+    clock(SAT_0030);
+    await methods.updateBalance({
+      user,
+      incrementValue: -300_000,
+      weekly: {
+        policy: daily,
+        model: GENERAL,
+        reservationId: 'late',
+        windowStart: late?.windowStart,
+      },
+    });
+    await reserve('saturday', 1);
+    const record = await read();
+    expect(record.weekly?.windowStart).toEqual(new Date(SAT_00));
+    expect(record.weekly?.used.general).toBe(0);
+  });
+
   test('q21: a release read before midnight and written after a peer refilled the day', async () => {
     clock(TUE_2359);
     await reserve('old', 300_000);
