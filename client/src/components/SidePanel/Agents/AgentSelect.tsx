@@ -29,6 +29,7 @@ function AgentSelect({
   createMutation,
   defaultStatefulCodeEnvironment,
   onFormFilled,
+  needsFill = false,
 }: {
   selectedAgentId: string | null;
   agentQuery: QueryObserverResult<Agent>;
@@ -37,12 +38,13 @@ function AgentSelect({
   defaultStatefulCodeEnvironment: StatefulCodeEnvironment;
   /** Called with each agent the form is filled from; must keep its identity across renders. */
   onFormFilled?: (agent: Agent) => void;
+  /** The panel waits for the form to be filled from `agentQuery` before opening the editor. */
+  needsFill?: boolean;
 }) {
   const localize = useLocalize();
   const lastSelectedAgent = useRef<string | null>(null);
-  /** The agent the form was last filled from: a refresh of the same agent keeps the user's
-   *  edits, while another agent starts from its own values. */
-  const filledAgentId = useRef<string | null>(null);
+  /** The response the effect below last filled the form with. */
+  const lastFilled = useRef<Agent | null>(null);
   const {
     control,
     getValues,
@@ -214,7 +216,6 @@ function AgentSelect({
       if (mergedDirtyTools != null) {
         setValue('tools', mergedDirtyTools, { shouldDirty: true });
       }
-      filledAgentId.current = fullAgent.id;
       onFormFilled?.(fullAgent);
     },
     [getValues, reset, setValue, onFormFilled],
@@ -253,10 +254,18 @@ function AgentSelect({
   );
 
   useEffect(() => {
-    if (agentQuery.data && agentQuery.isSuccess) {
-      resetAgentForm(agentQuery.data, agentQuery.data.id === filledAgentId.current);
+    const agent = agentQuery.data;
+    if (!agent || !agentQuery.isSuccess) {
+      return;
     }
-  }, [agentQuery.data, agentQuery.isSuccess, resetAgentForm]);
+    if (agent === lastFilled.current && !needsFill) {
+      return;
+    }
+    lastFilled.current = agent;
+    /** A refresh of the agent the form holds keeps the user's edits; another agent, or the
+     *  blank form of a new one, starts over from this response. */
+    resetAgentForm(agent, getValues('id') === agent.id);
+  }, [agentQuery.data, agentQuery.isSuccess, needsFill, getValues, resetAgentForm]);
 
   useEffect(() => {
     let timerId: NodeJS.Timeout | null = null;
@@ -328,6 +337,7 @@ const MemoizedAgentSelect = memo(
     prevProps.agentQuery.data === nextProps.agentQuery.data &&
     prevProps.agentQuery.isSuccess === nextProps.agentQuery.isSuccess &&
     prevProps.onFormFilled === nextProps.onFormFilled &&
+    prevProps.needsFill === nextProps.needsFill &&
     prevProps.createMutation.data?.id === nextProps.createMutation.data?.id &&
     prevProps.createMutation.isLoading === nextProps.createMutation.isLoading,
 );

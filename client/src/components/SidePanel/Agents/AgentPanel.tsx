@@ -711,6 +711,7 @@ export default function AgentPanel() {
                 selectedAgentId={isPanelLoading ? null : (current_agent_id ?? null)}
                 defaultStatefulCodeEnvironment={defaultStatefulCodeEnvironment}
                 onFormFilled={onFormFilled}
+                needsFill={isFillingForm}
               />
             </div>
             {current_agent_id && (

@@ -1,7 +1,9 @@
 /**
  * The agent editor over a real QueryClient (labschat#396). AgentPanel, AgentSelect,
  * useEditableAgent, useResourcePermissions and the agent queries and mutations are the real
- * ones; only the transport (dataService) and the child panels are stand-ins. These are
+ * ones. The stand-ins are the transport (dataService), the child panels, the selector's
+ * combobox (its buttons call AgentSelect's real `onSelect`) and the effective-permissions hook
+ * of librechat-data-provider, replaced by a `useQuery` with the same options. These are
  * sequences of queries and effects (failure, retry, permission changes, agent switches) that
  * stand-in hooks cannot reproduce.
  */
@@ -160,7 +162,22 @@ jest.mock('@librechat/client', () => ({
     <button {...props}>{children}</button>
   ),
   useToastContext: () => ({ showToast: () => undefined }),
-  ControlCombobox: () => null,
+  /** The real selector calls `setValue(id)`, AgentSelect's `onSelect`, when the user picks. */
+  ControlCombobox: ({
+    setValue,
+    items,
+  }: {
+    setValue: (id: string) => void;
+    items: { value: string; label: string }[];
+  }) => (
+    <div>
+      {(items ?? []).map((item) => (
+        <button type="button" key={item.value} onClick={() => setValue(item.value)}>
+          {`pick ${item.value}`}
+        </button>
+      ))}
+    </div>
+  ),
 }));
 jest.mock('../AgentConfig', () => ({
   __esModule: true,
@@ -239,16 +256,28 @@ const view = () => ({
 
 let client: QueryClient;
 let container: HTMLElement;
-function mount(agentId: string | undefined, role = 'USER') {
+let unmount: () => void;
+/** Opens the panel; `reuseClient` reopens it over the queries already cached. */
+function mount(agentId: string | undefined, role = 'USER', reuseClient = false) {
   mockCtx.agent_id = agentId;
   mockCtx.role = role;
-  client = new QueryClient({ defaultOptions: { queries: { retryDelay: 1 } } });
-  ({ container } = render(
+  if (!reuseClient) {
+    client = new QueryClient({ defaultOptions: { queries: { retryDelay: 1 } } });
+  }
+  ({ container, unmount } = render(
     <QueryClientProvider client={client}>
       <AgentPanel />
     </QueryClientProvider>,
   ));
 }
+const pick = (id: string) =>
+  act(async () => {
+    fireEvent.click(screen.getByText(`pick ${id}`));
+  });
+const refetchExpanded = (id: string) =>
+  act(async () => {
+    await client.invalidateQueries(['agent', id, 'expanded']);
+  });
 const switchTo = (id: string | undefined) =>
   act(async () => {
     mockCtx.agent_id = id;
@@ -266,6 +295,13 @@ async function appendAndSave(text: string) {
 }
 
 /** A's reads: GET /:id serves `basic`, the ACL gives `bits`, /expanded the full agent. */
+function serveB(bits: number) {
+  mockNet.handlers[`basic:${B}`] = () => FULL_B;
+  mockNet.handlers[`perm:${B_DB}`] = () => ({ permissionBits: bits });
+  mockNet.handlers[`exp:${B}`] = () => FULL_B;
+  mockNet.handlers[`patch:${B}`] = () => FULL_B;
+}
+
 function serveA(bits: number, basic: unknown = FULL_A) {
   mockNet.handlers[`basic:${A}`] = () => basic;
   mockNet.handlers[`perm:${A_DB}`] = () => ({ permissionBits: bits });
@@ -449,5 +485,191 @@ describe('AgentPanel with real queries', () => {
     expect(view()).toMatchObject({ unavailable: true, save: false });
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_select_agent' }));
     expect(mockSelectAgent).toHaveBeenCalledWith(B);
+  });
+
+  describe('a refused /expanded closes the editor, even over cached data', () => {
+    it.each([
+      ['an administrator', 403, 'ADMIN', 0],
+      ['an administrator', 404, 'ADMIN', 0],
+      ['the owner', 403, 'USER', 15],
+      ['the owner', 404, 'USER', 15],
+    ])('for %s answered %s after a successful load', async (_name, status, role, bits) => {
+      serveA(bits as number);
+      mount(A, role as string);
+      await settle();
+      expect(view()).toMatchObject({ save: true, instructions: FULL_A.instructions });
+
+      mockNet.handlers[`exp:${A}`] = fail(status as number);
+      await refetchExpanded(A);
+      await settle();
+
+      expect(view()).toMatchObject({ unavailable: true, failure: false, save: false });
+      fireEvent.submit(container.querySelector('form') as HTMLFormElement);
+      await settle();
+      expect(mockNet.writes).toHaveLength(0);
+
+      // Access restored: the editor reopens from the new response.
+      mockNet.handlers[`exp:${A}`] = () => ({ ...FULL_A, instructions: 'INSTRUCTIONS-A2' });
+      await refetchExpanded(A);
+      await settle();
+      expect(view()).toMatchObject({ save: true, instructions: 'INSTRUCTIONS-A2' });
+    });
+  });
+
+  describe('a server failure over cached data', () => {
+    it('keeps the open editor and its edits while a refresh fails', async () => {
+      serveA(15);
+      mount(A);
+      await settle();
+      fireEvent.change(screen.getByLabelText('instructions'), { target: { value: 'EDITED' } });
+
+      mockNet.handlers[`exp:${A}`] = fail(500);
+      await refetchExpanded(A);
+      await settle(30);
+
+      expect(view()).toMatchObject({ failure: false, save: true, instructions: 'EDITED' });
+    });
+
+    it('offers a retry when the panel reopens on it, then opens the editor', async () => {
+      serveA(15);
+      mount(A);
+      await settle();
+      mockNet.handlers[`exp:${A}`] = fail(500);
+      await refetchExpanded(A);
+      await settle(30);
+      unmount();
+
+      mount(A, 'USER', true);
+      await settle();
+      expect(view()).toMatchObject({ skeleton: false, failure: true, save: false });
+
+      mockNet.handlers[`exp:${A}`] = () => FULL_A;
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_retry' }));
+      await settle();
+      expect(view()).toMatchObject({
+        failure: false,
+        save: true,
+        instructions: FULL_A.instructions,
+      });
+    });
+
+    it('treats a failure without a status (offline) as retryable', async () => {
+      serveA(15);
+      mockNet.handlers[`exp:${A}`] = () => {
+        throw new TypeError('Failed to fetch');
+      };
+      mount(A);
+      await settle(30);
+      expect(calls(`exp:${A}`)).toBe(3);
+      expect(view()).toMatchObject({ failure: true, unavailable: false, save: false });
+    });
+  });
+
+  describe('a draft of a new agent stays out of the previous agent', () => {
+    it.each([
+      ['the owner, through the selector', 'USER', 15, 'selector'],
+      ['an administrator, through the selector', 'ADMIN', 0, 'selector'],
+      ['the owner, through the conversation', 'USER', 15, 'external'],
+    ])('for %s', async (_name, role, bits, via) => {
+      serveA(bits as number);
+      mount(A, role as string);
+      await settle();
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_create_new_agent' }));
+      await settle();
+      fireEvent.change(screen.getByLabelText('name'), { target: { value: 'DRAFT-NAME' } });
+      fireEvent.change(screen.getByLabelText('instructions'), { target: { value: 'DRAFT' } });
+
+      await (via === 'selector' ? pick(A) : switchTo(A));
+      await settle();
+
+      expect(view()).toMatchObject({
+        save: true,
+        name: FULL_A.name,
+        instructions: FULL_A.instructions,
+      });
+      const writes = await appendAndSave(' +edit');
+      expect(writes.map((write) => write.op)).toEqual(['PATCH']);
+      expect(writes[0].vars.data).toMatchObject({
+        name: FULL_A.name,
+        instructions: `${FULL_A.instructions} +edit`,
+      });
+    });
+  });
+
+  describe('switching agents and coming back', () => {
+    it("opens A's editor from A, not from B's card, while B's /expanded is pending", async () => {
+      serveA(15);
+      serveB(15);
+      mockNet.handlers[`exp:${B}`] = () => new Promise(() => undefined);
+      mount(A);
+      await settle();
+
+      await switchTo(B);
+      await settle();
+      await switchTo(A);
+      await settle();
+
+      expect(view()).toMatchObject({
+        save: true,
+        name: FULL_A.name,
+        instructions: FULL_A.instructions,
+      });
+      const writes = await appendAndSave(' +edit');
+      expect(writes[0].vars.agent_id).toBe(A);
+      expect(writes[0].vars.data.instructions).toBe(`${FULL_A.instructions} +edit`);
+    });
+
+    it("keeps A's unsaved edit when coming back before B's GET /:id answers", async () => {
+      serveA(15);
+      mockNet.handlers[`basic:${B}`] = () => new Promise(() => undefined);
+      mount(A);
+      await settle();
+      fireEvent.change(screen.getByLabelText('instructions'), { target: { value: 'EDITED-IN-A' } });
+
+      await switchTo(B);
+      await settle();
+      await switchTo(A);
+      await settle();
+
+      expect(view()).toMatchObject({ save: true, instructions: 'EDITED-IN-A' });
+    });
+
+    it.each([
+      ['once B has been read', 'external'],
+      ['through the selector', 'selector'],
+    ])("discards A's unsaved edit when switching to B and back %s", async (_name, via) => {
+      serveA(15);
+      serveB(15);
+      mockNet.handlers[`exp:${B}`] = () => new Promise(() => undefined);
+      mount(A);
+      await settle();
+      fireEvent.change(screen.getByLabelText('instructions'), { target: { value: 'EDITED-IN-A' } });
+
+      await (via === 'selector' ? pick(B) : switchTo(B));
+      await settle();
+      await (via === 'selector' ? pick(A) : switchTo(A));
+      await settle();
+
+      expect(view()).toMatchObject({ save: true, instructions: FULL_A.instructions });
+    });
+  });
+
+  it('keeps the saved values in the editor after a PATCH, and saves the next edit on top', async () => {
+    serveA(15);
+    let version = FULL_A.version;
+    mockNet.handlers[`patch:${A}`] = () => {
+      const { data } = mockNet.writes[mockNet.writes.length - 1].vars;
+      version += 1;
+      return { ...FULL_A, instructions: data.instructions, version };
+    };
+    mount(A);
+    await settle();
+
+    await appendAndSave(' +first');
+    expect(view()).toMatchObject({ save: true, instructions: `${FULL_A.instructions} +first` });
+
+    const writes = await appendAndSave(' +second');
+    expect(writes[0].vars.data.instructions).toBe(`${FULL_A.instructions} +first +second`);
+    expect(writes[0].vars.data.tools).toEqual(expect.arrayContaining(FULL_A.tools));
   });
 });

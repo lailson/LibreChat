@@ -13,7 +13,9 @@ const REFUSED_STATUSES: ReadonlySet<number> = new Set([403, 404]);
 type EditableAgent = {
   /** The read the editor's form is built from. */
   agentQuery: QueryObserverResult<Agent>;
-  /** /expanded failed for an agent the user may edit; the editor stays closed. */
+  /** /expanded failed (server or network) and the form holds no response of it: the editor
+   *  stays closed behind a retry. An editor already open keeps its form through a failed
+   *  refresh. */
   expandedFailed: boolean;
   /** The agent's reads are still loading. */
   isPanelLoading: boolean;
@@ -33,8 +35,9 @@ type EditableAgent = {
  * opens /expanded without an ACL entry, so the administrator loads it too, without waiting on
  * the ACL.
  *
- * The editor opens only once the form has been filled from that /expanded response. Its fields
- * then mount with the agent's values, instead of subscribing after a reset they missed.
+ * The editor opens only once the form has been filled from a successful /expanded response.
+ * Its fields then mount with the agent's values, instead of subscribing after a reset they
+ * missed. A 403 or 404 closes it even over cached data: the cache is no longer a grant.
  */
 export default function useEditableAgent(
   agentId: string | null | undefined,
@@ -63,31 +66,37 @@ export default function useEditableAgent(
     setShownAgentId(agentId);
     setFilledAgentId(null);
   }
-  const expandedRef = useRef(expandedAgentQuery.data);
-  expandedRef.current = expandedAgentQuery.data;
+  const hasExpanded = expandedAgentQuery.data != null;
+  const expandedError = editsAgent && expandedAgentQuery.isError;
+  const refused =
+    expandedError && REFUSED_STATUSES.has(getResponseStatus(expandedAgentQuery.error) ?? 0);
+  /** A refusal closes the editor: only a later successful response fills the form again. */
+  if (refused && filledAgentId != null) {
+    setFilledAgentId(null);
+  }
+
+  /** Only a successful response opens the editor; a cached one under an error does not. */
+  const fillableRef = useRef(expandedAgentQuery.data);
+  fillableRef.current = expandedAgentQuery.isSuccess ? expandedAgentQuery.data : undefined;
   const onFormFilled = useCallback((agent: Agent) => {
-    if (agent === expandedRef.current) {
+    if (agent === fillableRef.current) {
       setFilledAgentId(agent.id);
     }
   }, []);
 
   const agentQuery = editsAgent ? expandedAgentQuery : basicAgentQuery;
-  const hasExpanded = expandedAgentQuery.data != null;
-  const expandedError = editsAgent && expandedAgentQuery.isError && !hasExpanded;
-  const refused =
-    expandedError && REFUSED_STATUSES.has(getResponseStatus(expandedAgentQuery.error) ?? 0);
-  const expandedFailed = expandedError && !refused;
+  const formFilled = filledAgentId != null && filledAgentId === agentId;
+  const expandedFailed = expandedError && !refused && !formFilled;
   const isPanelLoading =
     agentQuery.isInitialLoading ||
     (isExistingAgent && (basicAgentQuery.isInitialLoading || permissionsLoading)) ||
     (editsAgent && !hasExpanded && !expandedError);
-  const formFilled = filledAgentId != null && filledAgentId === agentId;
 
   return {
     agentQuery,
     expandedFailed,
     isPanelLoading,
-    isFillingForm: editsAgent && hasExpanded && !formFilled,
+    isFillingForm: editsAgent && hasExpanded && !expandedError && !formFilled,
     canEditAgent: !isExistingAgent || (editsAgent && hasExpanded && formFilled),
     retryExpanded: () => void expandedAgentQuery.refetch(),
     onFormFilled,
