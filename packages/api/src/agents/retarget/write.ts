@@ -50,6 +50,8 @@ export interface RollbackResult {
   after: AgentObservation | null;
   /** The server could only take the restore unprotected, or took it so: stop the run. */
   abort?: boolean;
+  /** The restore landed on a response that confirmed the precondition. */
+  landed?: boolean;
 }
 
 /** An observation of the agent from the read a write is decided on. */
@@ -136,9 +138,11 @@ export async function restoreModel(
   }
   const reasons: string[] = [];
   let abort = false;
+  let landed = false;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       await gateway.updateAgent(id, restoreRef, revision);
+      landed = true;
       break;
     } catch (error) {
       if (error instanceof RetargetGatewayError && error.kind === 'unprotected') {
@@ -188,7 +192,7 @@ export async function restoreModel(
   }
   if (reasons.length > 0) reasons.push(MANUAL_REVIEW);
   const outcome = reasons.length > 0 ? 'rollback_incomplete' : 'rolled_back';
-  return { outcome, reasons, after, abort };
+  return { outcome, reasons, after, abort, landed };
 }
 
 export type WriteResult =
@@ -243,14 +247,10 @@ export async function writeOnce(
       }
       if (!(error instanceof RetargetGatewayError) || error.kind === 'rejected') {
         /**
-         * A refused retry says nothing about the first attempt: it may have landed after the
-         * re-read (which is exactly why the retry's precondition no longer matched).
+         * Refused, nothing written. A retry follows only a 429, which no handler saw, so a
+         * refused retry leaves nothing of ours either.
          */
-        return {
-          landed: false,
-          reason: `write_rejected:${errorCode(error)}`,
-          unconfirmed: attempt > 1,
-        };
+        return { landed: false, reason: `write_rejected:${errorCode(error)}` };
       }
       let basis: WriteBasis;
       try {

@@ -102,7 +102,10 @@ export function pendingIntent(
  * recorded a resolution since. Re-running apply must not turn that into a skip or a success.
  */
 export function reviewPending(id: string, trail: TrailRecord[], scope: TrailScope): boolean {
-  const meaningful = actionsOn(id, trail, scope).filter((r) => !PASSIVE.has(r.outcome));
+  /** A run that could not read the agent or check the stack wrote nothing: the review stands. */
+  const meaningful = actionsOn(id, trail, scope).filter(
+    (r) => !PASSIVE.has(r.outcome) && !wroteNothing(r),
+  );
   const latest = meaningful[meaningful.length - 1];
   return latest != null && latest.mode !== 'resolve' && latest.reasons.includes(MANUAL_REVIEW);
 }

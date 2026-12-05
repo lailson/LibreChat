@@ -265,10 +265,27 @@ write `write_unconfirmed`, could not read the agent, or found the stack without 
 precondition); the refusal names which. Run `apply` first,
 which reconciles it without writing (`reconciled_intent`, or `unresolved_intent` for the review
 the `resolve` then records). An intent is never settled just because the agent reads unchanged:
-the PATCH it stands for may still be in flight. Nor is it settled by a later run that wrote
-nothing: a read or capability check that failed, or a write of its own that was refused
-(`write_rejected`, `retry_refused`, `revision_unknown`), which then records
-`earlier_write_unconfirmed` so the next `apply` still reconciles the earlier write.
+the PATCH it stands for may still be in flight.
+
+**What settles a pending write.** An intent left `write_unconfirmed` is settled only by:
+
+1. a write of this tool that landed on a response confirming the precondition (`applied`): a
+   migration, or a restore (automatic or `rollback`);
+2. a reconciliation by `apply` (`reconciled_intent`, the version arithmetic described above, or
+   `unresolved_intent`, which hands the agent to a review that only `resolve` clears);
+3. a `resolve` by the operator, once nothing is pending.
+
+No record that wrote nothing settles it, in `apply` or in `rollback`: a read or capability
+check that failed, a block, a write of its own that was refused (`write_rejected`,
+`retry_refused`, `revision_unknown`), or a `rollback` whose restore did not land (refused,
+`429` twice, a re-read without the precondition, `parameter_model_changed`). The refused
+writes and restores record `earlier_write_unconfirmed`, so the next `apply` still reconciles
+the earlier write. Likewise, a review asked by a failure is not cleared by a later run that
+could not read the agent: only `resolve` clears it. Run `resolve` only once the proxy's request
+timeout has passed since the last unconfirmed write: a review asked by `unresolved_intent` (an
+owner edited the agent after a lost answer) settles that write, so a late PATCH landing after
+the `resolve` reads as the agent's own state, and the next `apply` skips it as already on the
+target.
 
 When that `apply` cannot reconcile, nothing is written and the refusal stays:
 
@@ -278,6 +295,13 @@ When that `apply` cannot reconcile, nothing is written and the refusal stays:
   flight first).
 - **The operator lost EDIT on the agent** (`read_failed:http_403`, or `http_404` when the agent
   is gone from the operator's view): restore the grant, or run with an account that has it.
+- **The agent reads unchanged but its write keeps being refused**
+  (`write_rejected:<code>,earlier_write_unconfirmed`, for example `http_403` or `http_400`):
+  nothing of this run landed, and the earlier write is still pending, so `resolve` stays
+  refused. Fix the cause of the refusal (the grant, the payload or the stack), wait out the
+  proxy's request timeout, run `verify`, then `apply`: it rewrites the agent (warned
+  `rewrote_over_unconfirmed`) or reconciles the earlier write if it landed meanwhile. Until
+  then, leave the agent out of the run as below.
 - **To carry on with the other agents meanwhile:** `apply --only <the others>`, or take the
   agent out of the list (a new list needs a new `plan`), leaving it to its version history
   and the trail. Raising `--max-failures` lets a run go on past failures that wrote nothing

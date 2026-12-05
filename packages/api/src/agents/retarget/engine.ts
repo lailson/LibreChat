@@ -347,13 +347,16 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
       options,
     ));
   } catch (error) {
+    /** A write refused outright left nothing of ours: only an earlier one may be pending. */
+    const refused = !write.landed && !write.unconfirmed;
+    const pendingMark = pending != null ? [EARLIER_WRITE_UNCONFIRMED] : [];
     await recorder.record({
       ...written,
       outcome: 'failed',
       reasons: [
         write.landed ? 'unverified_write' : write.reason,
         `read_failed:${errorCode(error)}`,
-        WRITE_UNCONFIRMED,
+        ...(refused ? pendingMark : [WRITE_UNCONFIRMED]),
         MANUAL_REVIEW,
       ],
     });
@@ -550,10 +553,18 @@ export async function rollbackRetarget(
     gateway,
     options,
   );
+  /**
+   * From an interrupted intent, the apply write is still unconfirmed: a restore that did not land
+   * on a confirmed response leaves it so, and the next apply still reconciles it.
+   */
+  const keepsPending =
+    record.outcome === 'writing' &&
+    !rollback.landed &&
+    !rollback.reasons.includes(WRITE_UNCONFIRMED);
   return recorder.record({
     ...base,
     outcome: rollback.outcome,
-    reasons: rollback.reasons,
+    reasons: keepsPending ? [...rollback.reasons, EARLIER_WRITE_UNCONFIRMED] : rollback.reasons,
     warnings,
     after: rollback.after,
   });
@@ -588,7 +599,7 @@ export async function resolveRetarget(
       );
     throw new RetargetSafeError(
       examined
-        ? 'refused: the last write to the agent is still unconfirmed; run apply where the agent can be read, on a server with the precondition, to reconcile it'
+        ? 'refused: the last write to the agent is still unconfirmed; run apply where the agent can be read and written, on a server with the precondition, to reconcile it (if its write keeps being refused, fix that cause first, or leave the agent out of the run with --only or a new list)'
         : 'refused: an interrupted write for the agent was never examined; run apply first',
     );
   }

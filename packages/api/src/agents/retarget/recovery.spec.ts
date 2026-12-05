@@ -226,7 +226,7 @@ describe('an orphaned intent is reconciled even when later records come after it
 });
 
 describe("the tool's own late PATCH is never recorded as a failure that wrote nothing", () => {
-  it('marks a refused retry after a 429 as unconfirmed (server with the precondition)', async () => {
+  it('records a retry refused after a 429 as a rejection that wrote nothing, for review (server with the precondition)', async () => {
     const { api, trail, apply, list, options } = setup(['agent_a']);
     await planRetarget(list, api, options);
     const real = api.updateAgent.bind(api);
@@ -243,17 +243,18 @@ describe("the tool's own late PATCH is never recorded as a failure that wrote no
     await apply();
     api.updateAgent = real;
     const failure = last(applies(trail, 'agent_a')) as TrailRecord;
-    const source = rollbackSourceRecord(list, trail.slice(), 'agent_a', options);
     const again = await apply();
 
+    /** The 429 reached no handler, so the write on the agent is not ours: a human decides. */
     expect(attempt).toBe(2);
     expect(failure.outcome).toBe('failed');
-    expect(failure.reasons).toEqual(
-      expect.arrayContaining(['write_rejected:precondition_failed', WRITE_UNCONFIRMED]),
-    );
-    expect(source?.outcome).toBe('writing');
-    expect(again.counts).toEqual({ migrated: 1 });
-    expect(last(applies(trail, 'agent_a'))?.reasons).toContain('reconciled_intent');
+    expect(failure.reasons).toEqual([
+      'write_rejected:precondition_failed',
+      'state_changed_after_failed_write',
+      MANUAL_REVIEW,
+    ]);
+    expect(again.counts).toEqual({ blocked: 1 });
+    expect(last(applies(trail, 'agent_a'))?.reasons).toContain('manual_review_pending');
   });
 
   it('does not retry a lost answer that lands later on an old handler, and reconciles it', async () => {
@@ -1160,5 +1161,187 @@ describe('committee on #393', () => {
     expect(patches).toBe(1);
     expect(last(applies(trail, 'agent_a'))?.reasons).toContain('write_rejected:http_429');
     expect(api.agents.agent_a.model).toBe(SOURCE.model);
+  });
+});
+
+/**
+ * Committee r2 on #393: a pending write (an intent, or the review a reconciliation asked for)
+ * is settled only by a write of ours that landed with `applied`, by a reconciliation, or by an
+ * operator's `resolve`; never by a record that wrote nothing, in apply or in rollback.
+ */
+describe('committee r2 on #393', () => {
+  /** Run 1 loses the answer of a PATCH towards an old handler, which drops a tool when it lands. */
+  async function lostTowardsOldHandler(ids: string[] = ['agent_a']) {
+    const ctx = setup(ids);
+    await planRetarget(ctx.list, ctx.api, ctx.options);
+    const real = ctx.api.updateAgent.bind(ctx.api);
+    let landLate: (() => void) | null = null;
+    ctx.api.updateAgent = async (id, update) => {
+      landLate = () => ctx.api.edit(id, { ...update, tools: [] });
+      throw new RetargetGatewayError('uncertain', 'timeout');
+    };
+    await ctx.apply();
+    ctx.api.updateAgent = real;
+    return { ...ctx, real, landLate: () => (landLate as unknown as () => void)() };
+  }
+
+  const failRead = (api: Fleet, code: string) => {
+    const realRead = api.readAgent.bind(api);
+    api.readAgent = async () => {
+      api.readAgent = realRead;
+      throw new RetargetGatewayError('rejected', code);
+    };
+  };
+
+  it('keeps the review asked by unresolved_intent through a run that could not read the agent (B1)', async () => {
+    const { api, trail, apply, list, options, landLate } = await lostTowardsOldHandler();
+    api.edit('agent_a', { description: 'owner edit' });
+    await apply();
+    expect(last(applies(trail, 'agent_a'))?.reasons).toContain('unresolved_intent');
+    landLate();
+    failRead(api, 'http_403');
+    await apply();
+
+    await planRetarget(list, api, options);
+    const after = await apply();
+    const verified = await verifyRetarget(list, trail.slice(), api, options);
+
+    expect(after.ok).toBe(false);
+    expect(last(applies(trail, 'agent_a'))?.reasons).toContain('manual_review_pending');
+    expect(verified.ok).toBe(false);
+  });
+
+  it('keeps the review after unresolved_intent when the late PATCH lands before the next run (B3)', async () => {
+    const { api, trail, apply, list, options, landLate } = await lostTowardsOldHandler();
+    api.edit('agent_a', { description: 'owner edit' });
+    await apply();
+    landLate();
+
+    await planRetarget(list, api, options);
+    const after = await apply();
+    const verified = await verifyRetarget(list, trail.slice(), api, options);
+
+    expect(after.ok).toBe(false);
+    expect(last(applies(trail, 'agent_a'))?.outcome).toBe('blocked');
+    expect(verified.ok).toBe(false);
+  });
+
+  it.each([
+    ['rollback_rejected:http_429', 'twice429'],
+    ['rollback_rejected:http_403', 'rejected'],
+    ['rollback_refused:precondition_unsupported', 'unsupported'],
+    ['parameter_model_changed', 'parameterModel'],
+  ])(
+    'does not let an explicit rollback that wrote nothing (%s) settle the pending write (B2)',
+    async (reason, mode) => {
+      const { api, trail, apply, list, options, real, landLate } = await lostTowardsOldHandler();
+      landLate();
+      if (mode === 'parameterModel') {
+        api.edit('agent_a', { model_parameters: { max_tokens: 512, model: 'gpt-6-luna' } });
+      }
+      let calls = 0;
+      api.updateAgent = async (id, update, expected) => {
+        calls += 1;
+        if (mode === 'twice429') throw new RetargetGatewayError('transient', 'http_429');
+        if (mode === 'rejected') throw new RetargetGatewayError('rejected', 'http_403');
+        if (mode === 'unsupported') {
+          api.legacy = true;
+          throw new RetargetGatewayError('transient', 'http_429');
+        }
+        return real(id, update, expected);
+      };
+      const source = rollbackSourceRecord(list, trail.slice(), 'agent_a', options) as TrailRecord;
+      const rollback = await rollbackRetarget(list, source, api, options);
+      api.updateAgent = real;
+      api.legacy = false;
+      expect(rollback.reasons).toContain(reason);
+      expect(calls).toBeLessThanOrEqual(2);
+
+      await expect(
+        resolveRetarget(list, 'agent_a', api, { ...options, trail: trail.slice() }),
+      ).rejects.toThrow('refused:');
+      await apply();
+      expect(last(applies(trail, 'agent_a'))?.reasons).toContain('unresolved_intent');
+    },
+  );
+
+  it('lets a rollback whose restore landed settle the pending write (B2 control)', async () => {
+    const { api, trail, list, options, landLate } = await lostTowardsOldHandler();
+    landLate();
+    const source = rollbackSourceRecord(list, trail.slice(), 'agent_a', options) as TrailRecord;
+    const rollback = await rollbackRetarget(list, source, api, options);
+    expect(api.agents.agent_a.model).toBe(SOURCE.model);
+    expect(rollback.outcome).toBe('rolled_back');
+
+    await expect(
+      resolveRetarget(list, 'agent_a', api, { ...options, trail: trail.slice() }),
+    ).resolves.toMatchObject({ outcome: 'resolved' });
+  });
+
+  it('records a 429 then a 403 as a rejection that wrote nothing (R1)', async () => {
+    const { api, trail, apply, list, options } = await lostTowardsOldHandler();
+    let calls = 0;
+    api.updateAgent = async () => {
+      calls += 1;
+      if (calls === 1) throw new RetargetGatewayError('transient', 'http_429');
+      throw new RetargetGatewayError('rejected', 'http_403');
+    };
+    await apply();
+
+    const record = last(applies(trail, 'agent_a')) as TrailRecord;
+    expect(calls).toBe(2);
+    expect(record.reasons).toEqual(['write_rejected:http_403', 'earlier_write_unconfirmed']);
+    expect(record.warnings).not.toContain('rewrote_over_unconfirmed');
+    await expect(
+      resolveRetarget(list, 'agent_a', api, { ...options, trail: trail.slice() }),
+    ).rejects.toThrow('refused:');
+  });
+
+  it('labels a refused write whose re-read failed without write_unconfirmed (R2)', async () => {
+    const fresh = setup(['agent_a']);
+    await planRetarget(fresh.list, fresh.api, fresh.options);
+    fresh.api.updateAgent = async () => {
+      failRead(fresh.api, 'http_503');
+      throw new RetargetGatewayError('rejected', 'http_403');
+    };
+    await fresh.apply();
+    const reasons = last(applies(fresh.trail, 'agent_a'))?.reasons;
+    expect(reasons).toContain('write_rejected:http_403');
+    expect(reasons).not.toContain(WRITE_UNCONFIRMED);
+  });
+
+  it('labels a refused write over a pending intent whose re-read failed with the marker (R2)', async () => {
+    const { api, trail, apply } = await lostTowardsOldHandler();
+    api.updateAgent = async () => {
+      failRead(api, 'http_503');
+      throw new RetargetGatewayError('rejected', 'http_403');
+    };
+    await apply();
+    const reasons = last(applies(trail, 'agent_a'))?.reasons;
+    expect(reasons).toContain('earlier_write_unconfirmed');
+    expect(reasons).not.toContain(WRITE_UNCONFIRMED);
+  });
+
+  it('rolls back from the pending intent past a run whose own write was refused (R3)', async () => {
+    const ctx = setup(['agent_a']);
+    await planRetarget(ctx.list, ctx.api, ctx.options);
+    const real = ctx.api.updateAgent.bind(ctx.api);
+    let landLate: (() => Promise<void>) | null = null;
+    ctx.api.updateAgent = async (id, update, expected) => {
+      landLate = () => real(id, update, expected);
+      throw new RetargetGatewayError('uncertain', 'timeout');
+    };
+    await ctx.apply();
+    ctx.api.updateAgent = async () => {
+      throw new RetargetGatewayError('rejected', 'http_403');
+    };
+    await ctx.apply();
+    ctx.api.updateAgent = real;
+    await (landLate as unknown as () => Promise<void>)();
+
+    const source = rollbackSourceRecord(ctx.list, ctx.trail.slice(), 'agent_a', ctx.options);
+    expect(source?.outcome).toBe('writing');
+    const rollback = await rollbackRetarget(ctx.list, source as TrailRecord, ctx.api, ctx.options);
+    expect(rollback.outcome).toBe('rolled_back');
   });
 });
