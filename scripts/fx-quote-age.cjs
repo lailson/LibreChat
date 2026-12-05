@@ -23,7 +23,8 @@
  *
  * `staleQuotes` é a regra; o spec a importa para provar que cotação velha não
  * reprova o PR mas é pega aqui. O job não instala nada: o yaml é lido pelo
- * js-yaml vendorizado em scripts/vendor/js-yaml (ver readFx).
+ * js-yaml vendorizado em scripts/vendor/js-yaml (ver readFx). Esquema, domínio
+ * dos números e issues: docs/fx-quote-age.md.
  *
  *   node scripts/fx-quote-age.cjs            # só relata (sem GITHUB_TOKEN)
  *   GITHUB_TOKEN=… REPO=owner/repo node scripts/fx-quote-age.cjs
@@ -71,25 +72,88 @@ function dataIso(texto) {
 }
 
 /**
+ * Número do yaml com o TEXTO que o escreveu. O schema do sensor troca os tipos
+ * int e float do js-yaml por estes, que dão o mesmo valor e guardam o literal:
+ * o domínio dos campos da margem é conferido no texto, porque o double já
+ * perdeu a informação (5.52749999999999999 e 5.5275 são o mesmo double; Fable,
+ * r8 da #387). `toString` mantém a chave numérica de mapa igual à do js-yaml.
+ */
+class Literal {
+  constructor(valor, texto) {
+    this.valor = valor;
+    this.texto = texto;
+  }
+  toString() {
+    return String(this.valor);
+  }
+  get [Symbol.toStringTag]() {
+    return 'LiteralYaml';
+  }
+}
+const comTexto = (tag) => {
+  const tipo = yaml.DEFAULT_SCHEMA.implicit.find((t) => t.tag === tag);
+  return new yaml.Type(tag, {
+    kind: 'scalar',
+    resolve: tipo.resolve,
+    construct: (texto) => new Literal(tipo.construct(texto), texto),
+  });
+};
+const SCHEMA = yaml.DEFAULT_SCHEMA.extend({
+  implicit: [comTexto('tag:yaml.org,2002:int'), comTexto('tag:yaml.org,2002:float')],
+});
+const valorDe = (v) => (v instanceof Literal ? v.valor : v);
+const lido = (v) => JSON.stringify(v instanceof Literal ? v.texto : v);
+
+/**
+ * Domínio dos números da margem: decimal simples no TEXTO do yaml (sem sinal,
+ * expoente, base, `_` ou zero à esquerda), com até CASAS_FX casas e numa faixa
+ * plausível. Fora dele a conta exata da margem não vale: o double de
+ * 1000000000000000256 escreve-se 1000000000000000300, e um piso de 2.8e-14
+ * fechava fx-margin-low abaixo do piso (Astra, r8 da #387). Dentro dele o
+ * número tem no máximo 14 dígitos significativos (6 inteiros + 8 casas), o
+ * double o guarda sem perda e String(n) devolve o mesmo decimal.
+ * Faixas: per_usd vale para qualquer moeda contra o dólar (JPY ~150, IDR
+ * ~16000); image_divisor é o divisor da tabela BRL (5,5 hoje); o piso é %.
+ */
+const CASAS_FX = 8;
+const DECIMAL_FX = new RegExp(`^(?:0|[1-9]\\d*)(?:\\.\\d{1,${CASAS_FX}})?$`);
+/** Faixas do domínio; `aberto` exclui o extremo. A prova das fronteiras as lê. */
+const DOMINIO_FX = {
+  per_usd: { min: 0.01, max: 100000 },
+  image_divisor: { min: 0.5, max: 50 },
+  margin_floor_pct: { min: 0, max: 100, aberto: true },
+};
+/** Motivo da recusa de um número da margem, ou undefined se está no domínio. */
+const decimal =
+  ({ min, max, aberto }) =>
+  (v) => {
+    if (!(v instanceof Literal) || !DECIMAL_FX.test(v.texto))
+      return `tem de ser decimal simples de até ${CASAS_FX} casas`;
+    const dentro = aberto ? v.valor > min && v.valor < max : v.valor >= min && v.valor <= max;
+    if (!dentro) return `fora da faixa ${aberto ? `> ${min} e < ${max}` : `de ${min} a ${max}`}`;
+    return undefined;
+  };
+
+/**
  * Campos que a regra lê em `meta.fx.<moeda>`, com a forma exigida. Os demais
  * campos da moeda só podem ser texto de apoio (`source`, `note`, `*_note`):
  * chave desconhecida é recusada, para que um campo vigiado escrito errado
  * (`image_divsor`) não vire "campo ausente" e cale o alarme.
  */
 const CAMPOS_FX = {
-  per_usd: { obrigatorio: true, forma: 'número finito > 0', ok: (v) => positivo(v) },
+  per_usd: { obrigatorio: true, recusa: decimal(DOMINIO_FX.per_usd) },
   checked_at: {
     obrigatorio: true,
-    forma: "texto 'AAAA-MM-DD' entre aspas",
-    ok: (v) => Number.isFinite(dataIso(v)),
+    recusa: (v) =>
+      Number.isFinite(dataIso(v)) ? undefined : "tem de ser texto 'AAAA-MM-DD' entre aspas",
   },
   staleness_days: {
     obrigatorio: true,
-    forma: 'inteiro > 0',
-    ok: (v) => Number.isInteger(v) && v > 0,
+    recusa: (v) =>
+      Number.isInteger(valorDe(v)) && valorDe(v) > 0 ? undefined : 'tem de ser inteiro > 0',
   },
-  image_divisor: { obrigatorio: false, forma: 'número finito > 0', ok: (v) => positivo(v) },
-  margin_floor_pct: { obrigatorio: false, forma: 'número finito > 0', ok: (v) => positivo(v) },
+  image_divisor: { obrigatorio: false, recusa: decimal(DOMINIO_FX.image_divisor) },
+  margin_floor_pct: { obrigatorio: false, recusa: decimal(DOMINIO_FX.margin_floor_pct) },
 };
 /**
  * Moedas cuja margem o sensor vigia: têm de existir em meta.fx e trazer
@@ -100,14 +164,14 @@ const MOEDAS_COM_MARGEM = ['BRL'];
 const CAMPOS_DA_MARGEM = ['image_divisor', 'margin_floor_pct'];
 const TEXTO_FX = /^(?:source|note|[a-z][a-z_]*_note)$/;
 const MOEDA_FX = /^[A-Z]{3}$/;
-const positivo = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 const objeto = (v) => Object.prototype.toString.call(v) === '[object Object]';
 
 /**
  * As moedas de `meta.fx`, com os campos que a regra lê.
  *
  * O yaml é lido pelo js-yaml de verdade (scripts/vendor/js-yaml, cópia exata
- * do 4.3.2 do npm, porque o job não instala nada), com o schema padrão. Seis
+ * do 4.3.2 do npm, porque o job não instala nada), com o schema padrão (só os
+ * números guardam também o texto, ver Literal). Seis
  * rodadas da #387 mostraram que um leitor à mão sempre deixava passar uma forma
  * de YAML válido lida com outro câmbio (CR solto, escalar de bloco, string
  * multilinha, âncora, tag, chave explícita, escape na chave). Aqui o valor é o
@@ -118,7 +182,7 @@ const objeto = (v) => Object.prototype.toString.call(v) === '[object Object]';
 function readFx(texto) {
   let doc;
   try {
-    doc = yaml.load(texto, { schema: yaml.DEFAULT_SCHEMA });
+    doc = yaml.load(texto, { schema: SCHEMA });
   } catch (erro) {
     throw new Error(`meta.fx: o yaml não é lido pelo js-yaml: ${erro.message.split('\n')[0]}`);
   }
@@ -152,10 +216,9 @@ function readFx(texto) {
         if (regra.obrigatorio || daMargem) recusa(`sem ${campo}`);
         continue;
       }
-      if (!regra.ok(campos[campo])) {
-        recusa(`${campo} tem de ser ${regra.forma} (lido: ${JSON.stringify(campos[campo])})`);
-      }
-      fx[moeda][campo] = campos[campo];
+      const motivo = regra.recusa(campos[campo]);
+      if (motivo) recusa(`${campo} ${motivo} (lido: ${lido(campos[campo])})`);
+      fx[moeda][campo] = valorDe(campos[campo]);
     }
   }
   return fx;
@@ -499,6 +562,8 @@ module.exports = {
   UNREADABLE_ISSUE_LABEL,
   FOLGA_SENSOR_DIAS,
   MARGEM_PISO_PADRAO_PCT,
+  CASAS_FX,
+  DOMINIO_FX,
   readFx,
   staleQuotes,
   marginAlerts,

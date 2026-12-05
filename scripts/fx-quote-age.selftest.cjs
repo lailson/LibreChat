@@ -23,6 +23,8 @@ const {
   UNREADABLE_ISSUE_LABEL,
   FOLGA_SENSOR_DIAS,
   MARGEM_PISO_PADRAO_PCT,
+  CASAS_FX,
+  DOMINIO_FX,
   readFx,
   staleQuotes,
   marginAlerts,
@@ -402,9 +404,22 @@ test('linhas vazias, comentários e CRLF não mudam o que é lido (controle)', (
 const comPiso = (piso, cotacao = 5.5593) =>
   marginAlerts({ BRL: readFx(valor('margin_floor_pct', piso, valor('per_usd', cotacao))).BRL });
 
-for (const piso of ['0', '0.0', '-0.5', '.inf', '1e999', '.nan', 'abc', "'0.5'", 'true', '']) {
+const FORA_DA_FAIXA = /margin_floor_pct fora da faixa > 0 e < 100/;
+const NAO_DECIMAL = /margin_floor_pct tem de ser decimal simples de até 8 casas/;
+for (const [piso, motivo] of [
+  ['0', FORA_DA_FAIXA],
+  ['0.0', FORA_DA_FAIXA],
+  ['-0.5', NAO_DECIMAL],
+  ['.inf', NAO_DECIMAL],
+  ['1e999', NAO_DECIMAL],
+  ['.nan', NAO_DECIMAL],
+  ['abc', NAO_DECIMAL],
+  ["'0.5'", NAO_DECIMAL],
+  ['true', NAO_DECIMAL],
+  ['', NAO_DECIMAL],
+]) {
   test(`piso ${JSON.stringify(piso)} no yaml é recusado, não silêncio nem amarelo eterno`, () => {
-    assert.throws(() => comPiso(piso, 5.52), /margin_floor_pct tem de ser número finito > 0/);
+    assert.throws(() => comPiso(piso, 5.52), motivo);
   });
 }
 
@@ -440,6 +455,7 @@ for (const [campo, v] of [
   ['per_usd', '0'],
   ['per_usd', ''],
   ['per_usd', '[5.5593]'],
+  ['per_usd', '+5.49'],
   ['image_divisor', 'Infinity'],
   ['image_divisor', '.inf'],
   ['image_divisor', '5.5abc'],
@@ -463,7 +479,6 @@ for (const [campo, v] of [
 }
 
 for (const [campo, v, lido] of [
-  ['per_usd', '+5.49', 5.49],
   ['per_usd', '6', 6],
   ['staleness_days', '7 # semanal', 7],
   ['checked_at', '"2026-11-16"', '2026-11-16'],
@@ -809,7 +824,9 @@ test('números que o JS escreve com expoente entram na conta exata pelo valor', 
     amarelos: [],
   });
   assert.equal(marginAlerts(cambio(5.5000001, { margin_floor_pct: 1e-5 })).amarelos.length, 1);
-  assert.deepEqual(readFx(valor('margin_floor_pct', '1e-7', FIXO)).BRL.margin_floor_pct, 1e-7);
+  // No yaml o piso vem em decimal simples; o número que ele dá ainda se escreve
+  // com expoente no JS.
+  assert.equal(readFx(valor('margin_floor_pct', '0.0000001', FIXO)).BRL.margin_floor_pct, 1e-7);
   assert.deepEqual(marginAlerts(cambio(1e21, { image_divisor: 1e20 })), {
     vermelhos: [],
     amarelos: [],
@@ -861,4 +878,94 @@ test('o processo sai 2 na recusa, 1 na margem negativa e 0 no fixture saudável'
   assert.equal(processo(deHoje(a549)).status, 1);
   const saudavel = processo(deHoje(FIXO));
   assert.equal(saudavel.status, 0, saudavel.stderr);
+});
+
+// --- Domínio dos números da margem (Astra e Fable, r8 da #387) ---------------
+// Fora de decimal simples com até 8 casas e da faixa de cada campo, a conta
+// exata não vale: o double de 1000000000000000256 escreve-se ...300, um piso de
+// 2.8e-14 some, e 5.52749999999999999 vira o double de 5.5275. O sensor recusa,
+// com o motivo, em vez de decidir sobre o número errado.
+const DECIMAL = (campo) =>
+  new RegExp(`meta\\.fx\\.BRL: ${campo} tem de ser decimal simples de até 8 casas`);
+const FAIXA = (campo) => new RegExp(`meta\\.fx\\.BRL: ${campo} fora da faixa`);
+for (const [nome, campo, v, motivo] of [
+  ['Astra 1: cotação inteira gigante', 'per_usd', '1000000000000000256', FAIXA('per_usd')],
+  [
+    'Astra 1: divisor 1e18 por extenso',
+    'image_divisor',
+    '1000000000000000000',
+    FAIXA('image_divisor'),
+  ],
+  ['Astra 1: piso 2.8e-14', 'margin_floor_pct', '2.8e-14', DECIMAL('margin_floor_pct')],
+  ['Astra 2: piso 1.1e-14', 'margin_floor_pct', '1.1e-14', DECIMAL('margin_floor_pct')],
+  ['Fable 6: cotação com 17 casas', 'per_usd', '5.52749999999999999', DECIMAL('per_usd')],
+  [
+    'Fable 6: piso com 17 casas',
+    'margin_floor_pct',
+    '0.50000000000000001',
+    DECIMAL('margin_floor_pct'),
+  ],
+  ['9 casas', 'per_usd', '5.527499999', DECIMAL('per_usd')],
+  ['expoente', 'per_usd', '5.5275e0', DECIMAL('per_usd')],
+  ['hexadecimal', 'per_usd', '0x5', DECIMAL('per_usd')],
+  ['sublinhado', 'per_usd', '5_5', DECIMAL('per_usd')],
+  ['zero à esquerda', 'image_divisor', '05.5', DECIMAL('image_divisor')],
+  ['sem parte inteira', 'image_divisor', '.5', DECIMAL('image_divisor')],
+  ['float explícito', 'per_usd', '!!float "5.5e0"', DECIMAL('per_usd')],
+  ['per_usd logo abaixo de 0.01', 'per_usd', '0.00999999', FAIXA('per_usd')],
+  ['per_usd logo acima de 100000', 'per_usd', '100000.00000001', FAIXA('per_usd')],
+  ['divisor logo abaixo de 0.5', 'image_divisor', '0.49999999', FAIXA('image_divisor')],
+  ['divisor logo acima de 50', 'image_divisor', '50.00000001', FAIXA('image_divisor')],
+  ['piso 100', 'margin_floor_pct', '100', FAIXA('margin_floor_pct')],
+]) {
+  test(`domínio: ${nome} (${campo}: ${v}) é recusado pelo motivo`, () => {
+    assert.throws(() => readFx(valor(campo, v, FIXO)), motivo);
+  });
+}
+
+for (const [campo, v, numero] of [
+  ['per_usd', '0.01', 0.01],
+  ['per_usd', '100000', 100000],
+  ['per_usd', '5.52749999', 5.52749999],
+  ['image_divisor', '0.5', 0.5],
+  ['image_divisor', '50', 50],
+  ['margin_floor_pct', '0.00000001', 1e-8],
+  ['margin_floor_pct', '99.99999999', 99.99999999],
+  ['per_usd', '!!float "5.5"', 5.5],
+]) {
+  test(`domínio: ${campo} ${v} na fronteira é lido (controle)`, () => {
+    assert.equal(readFx(valor(campo, v, FIXO)).BRL[campo], numero);
+  });
+}
+
+test('o arquivo real e o fixture estão dentro do domínio', () => {
+  for (const arquivo of [TABELA, FIXTURE]) {
+    const { BRL } = readFx(fs.readFileSync(arquivo, 'utf8'));
+    for (const [campo, { min, max }] of Object.entries(DOMINIO_FX)) {
+      assert.ok(BRL[campo] >= min && BRL[campo] <= max, `${arquivo}: ${campo}`);
+      assert.match(String(BRL[campo]), /^\d+(?:\.\d{1,8})?$/, `${arquivo}: ${campo}`);
+    }
+  }
+  assert.equal(CASAS_FX, 8);
+});
+
+test('Astra 1 pelo run(): recusa e não fecha fx-margin-low', async () => {
+  const astra = valor(
+    'margin_floor_pct',
+    '2.8e-14',
+    valor('image_divisor', '1000000000000000000', valor('per_usd', '1000000000000000256', FIXO)),
+  );
+  const { impl, chamadas } = todasAbertas();
+  await assert.rejects(
+    run({ texto: astra, now: NOVO_DIA, env, fetchImpl: impl, log: calado }),
+    FAIXA('per_usd'),
+  );
+  assert.ok(!chamadas.some((c) => c.chave.startsWith('PATCH')), 'fechou alguma issue');
+  assert.ok(chamadas.some((c) => c.chave === `POST ${BASE}/issues/24/comments`));
+});
+
+test('o processo sai 2 na cotação fora do domínio', () => {
+  const r = processo(deHoje(valor('per_usd', '5.52749999999999999', FIXO)));
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, DECIMAL('per_usd'));
 });

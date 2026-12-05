@@ -219,13 +219,24 @@ const FIXTURE_FX = path.join(
   'scripts',
   'fx-quote-age.fixture.yaml',
 );
-const ESCALA = BigInt(10) ** BigInt(12);
+/**
+ * Casas da referência: as do domínio do sensor (decimal simples de até 8 casas,
+ * no máximo 100000). Nesse domínio toFixed(8) devolve o decimal do yaml sem
+ * perder casa; fora dele a referência LANÇA em vez de arredondar (com 12 casas
+ * fixas um piso de 2.8e-14 virava zero; Astra, r8 da #387).
+ */
+const CASAS_REF = 8;
+const ESCALA = BigInt(10) ** BigInt(CASAS_REF);
 const CEM = BigInt(100);
-/** Valor em 10^-12 (toFixed), sem passar pela aritmética do sensor. */
-const escalado = (n: number) => BigInt(n.toFixed(12).replace('.', ''));
+/** Valor em 10^-8, sem passar pela aritmética do sensor; lança se perder casa. */
+function escalado(n: number) {
+  const texto = n.toFixed(CASAS_REF);
+  if (Number(texto) !== n) throw new Error(`referência: ${n} não cabe em ${CASAS_REF} casas`);
+  return BigInt(texto.replace('.', ''));
+}
 /**
  * Veredito de REFERÊNCIA, calculado à parte a partir dos valores do js-yaml:
- * idade em dias de calendário e margem em inteiros de 10^-12, sem chamar
+ * idade em dias de calendário e margem em inteiros de 10^-8, sem chamar
  * marginAlerts nem staleQuotes. Comparar o sensor com ele mesmo não pegava erro
  * de decisão (Astra, r7 da #387: margem arredondada a 0,5% fechava fx-margin-low).
  */
@@ -453,7 +464,9 @@ describe('o preço da frota contra o custo do provedor', () => {
       let doSensor: ReturnType<typeof veredito>;
       try {
         doSensor = veredito(readFx(texto), agora);
-      } catch {
+      } catch (erro) {
+        // Só a recusa do sensor conta como recusa; um TypeError não.
+        expect((erro as Error).message).toMatch(/^meta\.fx/);
         continue;
       }
       lidos.push(nome);
@@ -476,6 +489,29 @@ describe('o preço da frota contra o custo do provedor', () => {
         sensor: esperado,
       });
     }
+  });
+
+  // Astra e Fable (r8): fora do domínio o double não é o decimal do yaml. O
+  // sensor recusa, e a referência também se recusa a decidir em vez de perder
+  // o piso.
+  it('fora do domínio o sensor recusa e a referência não arredonda', () => {
+    const fixo = fs.readFileSync(FIXTURE_FX, 'utf8');
+    const trocar = (texto: string, campo: string, v: string) =>
+      texto.replace(new RegExp(`^( {6}${campo}:)[^\\n]*`, 'm'), `$1 ${v}`);
+    const astra = trocar(
+      trocar(trocar(fixo, 'per_usd', '1000000000000000256'), 'image_divisor', '1e18'),
+      'margin_floor_pct',
+      '2.8e-14',
+    );
+    const fable = trocar(fixo, 'per_usd', '5.52749999999999999');
+    for (const texto of [astra, fable]) {
+      expect(texto).not.toBe(fixo);
+      expect(() => readFx(texto)).toThrow(/^meta\.fx\.BRL: per_usd/);
+    }
+    expect(() => escalado(2.8e-14)).toThrow(/não cabe/);
+    expect(escalado(1e-8)).toBe(BigInt(1));
+    expect(escalado(5.52749999)).toBe(BigInt(552749999));
+    expect(escalado(100000)).toBe(BigInt(10000000000000));
   });
 
   it('o gate de PR ainda pega câmbio ilegível ou datado no futuro', () => {
