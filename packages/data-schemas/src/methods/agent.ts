@@ -10,7 +10,9 @@ import {
 } from 'librechat-data-provider';
 import type { FilterQuery, Model, ProjectionType, Types } from 'mongoose';
 import type { AgentToolResources } from 'librechat-data-provider';
+import type { AgentUpdatePrecondition } from './agentPrecondition';
 import type { IAgent, IAclEntry, ActionQuery } from '~/types';
+import { AgentPreconditionError, mismatchedFields, preconditionFilter } from './agentPrecondition';
 import { withCodeEnvironmentReference } from './codeEnvironment';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
 import { filterExistingSkillIds } from './skill';
@@ -592,6 +594,8 @@ export function createAgentMethods(
       updatingUserId?: string | null;
       forceVersion?: boolean;
       skipVersioning?: boolean;
+      /** Optimistic concurrency; see `AgentUpdatePrecondition`. Mismatch throws 409. */
+      expected?: AgentUpdatePrecondition;
     },
   ) => Promise<IAgent | null>;
   deleteAgent: (searchParameter: FilterQuery<IAgent>) => Promise<IAgent | null>;
@@ -932,17 +936,32 @@ export function createAgentMethods(
       updatingUserId?: string | null;
       forceVersion?: boolean;
       skipVersioning?: boolean;
+      /** Optimistic concurrency: the write lands only if the agent still matches this read.
+       *  A mismatch throws `AgentPreconditionError` (409) and writes nothing. */
+      expected?: AgentUpdatePrecondition;
     } = {},
   ): Promise<IAgent | null> {
     const Agent = mongoose.models.Agent as Model<IAgent>;
-    const { updatingUserId = null, forceVersion = false, skipVersioning = false } = options;
+    const {
+      updatingUserId = null,
+      forceVersion = false,
+      skipVersioning = false,
+      expected,
+    } = options;
     const mongoOptions = { new: true, upsert: false };
     /** Set when the update would snapshot a version identical to the newest one. The write
      *  still lands; only the `versions` entry is dropped. */
     let suppressedVersionEntry = false;
 
     const currentAgent = await Agent.findOne(searchParameter);
+    /** Nothing to compare `expected` with: a document created after this read must not take
+     *  an unconditional write meant for the one the caller read. */
+    if (currentAgent == null && expected != null) return null;
     const currentRevision = (currentAgent as (IAgent & { updatedAt: Date }) | null)?.updatedAt;
+    if (currentAgent && expected) {
+      const fields = mismatchedFields(currentAgent.toObject() as IAgent, expected);
+      if (fields.length > 0) throw new AgentPreconditionError(fields);
+    }
     if (currentAgent) {
       const currentObject = currentAgent.toObject() as unknown as Record<string, unknown>;
       const { __v, _id, id: __id, versions, author: _author, ...versionData } = currentObject;
@@ -1103,14 +1122,31 @@ export function createAgentMethods(
     } else if (typeof setEnvironmentId === 'string') {
       nextEnvironmentId = setEnvironmentId;
     }
+    /** Pinning the revision read above also keeps the version snapshot built from it exact:
+     *  with a precondition, nothing may land between that read and this write. */
+    const pinRevision = currentAgent != null && (nextEnvironmentId != null || expected != null);
+    const writeFilter: FilterQuery<IAgent> = pinRevision
+      ? {
+          ...searchParameter,
+          /** `updatedAt` has millisecond resolution and comes from each server's clock; the
+           *  version count read above closes a same-millisecond collision for any versioned
+           *  write, whether or not the caller asked for `version`. */
+          ...(expected
+            ? preconditionFilter({
+                version: (currentAgent as NonNullable<typeof currentAgent>).versions?.length ?? 0,
+                ...expected,
+              })
+            : {}),
+          _id: (currentAgent as NonNullable<typeof currentAgent>)._id,
+          updatedAt: currentRevision,
+        }
+      : searchParameter;
     const updatedAgent = await withCodeEnvironmentReference(
       mongoose,
       nextEnvironmentId,
       async () =>
         (await Agent.findOneAndUpdate(
-          currentAgent == null || nextEnvironmentId == null
-            ? searchParameter
-            : { ...searchParameter, _id: currentAgent._id, updatedAt: currentRevision },
+          writeFilter,
           updateData,
           mongoOptions,
         ).lean()) as IAgent | null,
@@ -1126,6 +1162,15 @@ export function createAgentMethods(
         );
       },
     );
+
+    if (updatedAgent == null && currentAgent != null && expected != null) {
+      /** The filter did not match: another write landed after our read. Name what differs now,
+       *  or report the revision when the difference is only in fields not compared. */
+      const latest = (await Agent.findOne(searchParameter).lean()) as IAgent | null;
+      if (latest == null) return null;
+      const fields = mismatchedFields(latest, expected);
+      throw new AgentPreconditionError(fields.length > 0 ? fields : ['updatedAt']);
+    }
 
     /** `version` is a response-only field holding the count of `versions`. It is reported
      *  here so a suppressed entry keeps the shape callers saw before the write was fixed.

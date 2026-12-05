@@ -1,0 +1,263 @@
+import type {
+  ModelRef,
+  AgentRevision,
+  RetargetEntry,
+  RetargetGateway,
+  AgentModelUpdate,
+  AgentObservation,
+} from './types';
+import type { RetargetOptions } from './read';
+import { errorCode, sameModel, observeWith, withReadRetry, readObservation } from './read';
+import { MANUAL_REVIEW, WRITE_UNCONFIRMED } from './intent';
+import { RetargetGatewayError } from './types';
+import { changedFacets } from './fingerprint';
+
+/**
+ * The tool's writes: every PATCH (the migration, its retry, the automatic restore and the
+ * rollback) is decided on a read made right before it, and is sent only when the server that
+ * answered that read announced the precondition. A server swapped mid-run is found there.
+ */
+
+/** The server applied a write without confirming it checked the precondition. */
+export const PRECONDITION_NOT_APPLIED = 'precondition_not_applied';
+/** The read before a write did not announce the precondition: nothing is sent. */
+export const UNSUPPORTED = 'precondition_unsupported';
+
+/** True when nothing but our own write could have happened between the two observations. */
+export function onlyOurWrite(before: AgentObservation, after: AgentObservation): boolean {
+  return before.version != null && after.version === before.version + 1;
+}
+
+export function sameRevision(a: AgentObservation, b: AgentObservation): boolean {
+  return a.version === b.version && a.updatedAt === b.updatedAt && changedFacets(a, b).length === 0;
+}
+
+/** The PATCH precondition for a write decided on `observation`; null when it cannot be pinned. */
+export function revisionOf(observation: AgentObservation): AgentRevision | null {
+  if (observation.updatedAt == null || observation.version == null) return null;
+  if (observation.provider == null) return null;
+  return {
+    updatedAt: observation.updatedAt,
+    version: observation.version,
+    provider: observation.provider,
+    model: observation.model,
+  };
+}
+
+export interface RollbackResult {
+  outcome: 'rolled_back' | 'rollback_incomplete';
+  reasons: string[];
+  after: AgentObservation | null;
+  /** The server could only take the restore unprotected, or took it so: stop the run. */
+  abort?: boolean;
+}
+
+/** An observation of the agent from the read a write is decided on. */
+export interface WriteBasis {
+  observation: AgentObservation | null;
+  /** The server that answered that read announced the precondition. */
+  supported: boolean;
+}
+
+/** The read every PATCH is decided on: the agent, and whether that server checks `expected`. */
+export async function readForWrite(
+  id: string,
+  gateway: RetargetGateway,
+  options: RetargetOptions,
+): Promise<WriteBasis> {
+  const read = await withReadRetry(() => gateway.readAgent(id), options);
+  return {
+    observation: read.agent ? observeWith(options)(read.agent) : null,
+    supported: read.preconditionSupported,
+  };
+}
+
+/**
+ * Writes `restore`'s provider/model back onto an agent observed as `current`. Clean only when
+ * the model is back, exactly one version was added (no other writer landed in between), the
+ * parameter model is untouched and every preserved facet matches `expected`. Nothing is sent
+ * when the read `current` came from did not announce the precondition.
+ */
+export async function restoreModel(
+  id: string,
+  { current, supported }: { current: AgentObservation; supported: boolean },
+  restore: AgentObservation,
+  expected: AgentObservation,
+  gateway: RetargetGateway,
+  options: RetargetOptions,
+): Promise<RollbackResult> {
+  if (restore.provider == null || restore.model == null) {
+    return { outcome: 'rollback_incomplete', reasons: ['rollback_source_unknown'], after: current };
+  }
+  if (current.parameterModel !== restore.parameterModel) {
+    /** Restoring it would mean sending `model_parameters` whole; that is the editor's call. */
+    return {
+      outcome: 'rollback_incomplete',
+      reasons: ['parameter_model_changed', MANUAL_REVIEW],
+      after: current,
+    };
+  }
+  const restoreRef = { provider: restore.provider, model: restore.model };
+  const revision = revisionOf(current);
+  if (revision == null) {
+    return {
+      outcome: 'rollback_incomplete',
+      reasons: ['revision_unknown', MANUAL_REVIEW],
+      after: current,
+    };
+  }
+  if (!supported) {
+    return {
+      outcome: 'rollback_incomplete',
+      reasons: [`rollback_refused:${UNSUPPORTED}`, MANUAL_REVIEW],
+      after: current,
+      abort: true,
+    };
+  }
+  const reasons: string[] = [];
+  let abort = false;
+  try {
+    await gateway.updateAgent(id, restoreRef, revision);
+  } catch (error) {
+    /** Never retried blind: the read below tells whether it landed. */
+    if (error instanceof RetargetGatewayError && error.kind === 'unprotected') {
+      reasons.push(PRECONDITION_NOT_APPLIED);
+      abort = true;
+    } else if (error instanceof RetargetGatewayError && error.kind === 'uncertain') {
+      /**
+       * No response confirmed the precondition: even a clean re-read cannot tell whether a
+       * handler without it took the restore. Reported unconfirmed, and the run stops. A 429
+       * (`transient`) was refused before any handler: `rollback_rejected`, nothing written.
+       */
+      reasons.push(`rollback_unconfirmed:${errorCode(error)}`, WRITE_UNCONFIRMED);
+      abort = true;
+    } else {
+      const after = await readObservation(id, gateway, options);
+      return {
+        outcome: 'rollback_incomplete',
+        reasons: [`rollback_rejected:${errorCode(error)}`, MANUAL_REVIEW],
+        after,
+      };
+    }
+  }
+  const after = await readObservation(id, gateway, options);
+  if (after == null || !sameModel(after, restoreRef)) reasons.push('rollback_model_not_restored');
+  if (after != null) {
+    if (!onlyOurWrite(current, after)) reasons.push('concurrent_write');
+    if (after.parameterModel !== current.parameterModel) reasons.push('parameter_model_changed');
+    for (const facet of changedFacets(expected, after)) {
+      reasons.push(`rollback_preserved_differs:${facet}`);
+    }
+  }
+  if (reasons.length > 0) reasons.push(MANUAL_REVIEW);
+  const outcome = reasons.length > 0 ? 'rollback_incomplete' : 'rolled_back';
+  return { outcome, reasons, after, abort };
+}
+
+export type WriteResult =
+  | { landed: true }
+  | {
+      landed: false;
+      reason: string;
+      /** The server wrote without confirming the precondition: the run must stop. */
+      unprotected?: boolean;
+      /** Nothing more may be sent to this server: the run must stop. */
+      abort?: boolean;
+      /**
+       * An attempt of ours may have landed without a response confirming the precondition:
+       * the run stops, and the next apply reconciles it.
+       */
+      unconfirmed?: boolean;
+    };
+
+/**
+ * Applies the update at most twice: a second attempt only after a 429, which the server
+ * refused before handling it, and when a re-read shows the agent unchanged; never after a
+ * rejection or a lost answer. Only a response that
+ * confirmed the precondition counts as landed: an agent read back on the target after a lost
+ * response may have been written by a handler without it, so that is `unconfirmed`. Both attempts carry the
+ * revision of `before` as the PATCH precondition, so whichever reaches the server second (a
+ * retry, or a timed-out first attempt that was still running) is refused instead of landing on
+ * a revision it was not decided on.
+ */
+export async function writeOnce(
+  entry: RetargetEntry,
+  update: AgentModelUpdate,
+  before: AgentObservation,
+  target: ModelRef,
+  gateway: RetargetGateway,
+  options: RetargetOptions,
+): Promise<WriteResult> {
+  const expected = revisionOf(before);
+  if (expected == null) return { landed: false, reason: 'revision_unknown' };
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      await gateway.updateAgent(entry.id, update, expected);
+      return { landed: true };
+    } catch (error) {
+      if (error instanceof RetargetGatewayError && error.kind === 'unprotected') {
+        /** It landed, but not on a checked revision: what it overwrote is unknown. */
+        return {
+          landed: false,
+          reason: PRECONDITION_NOT_APPLIED,
+          unprotected: true,
+          unconfirmed: true,
+        };
+      }
+      if (!(error instanceof RetargetGatewayError) || error.kind === 'rejected') {
+        /**
+         * A refused retry says nothing about the first attempt: it may have landed after the
+         * re-read (which is exactly why the retry's precondition no longer matched).
+         */
+        return {
+          landed: false,
+          reason: `write_rejected:${errorCode(error)}`,
+          unconfirmed: attempt > 1,
+        };
+      }
+      let basis: WriteBasis;
+      try {
+        basis = await readForWrite(entry.id, gateway, options);
+      } catch {
+        /** Neither confirmed nor refuted: the intent record is what recovers it. */
+        return {
+          landed: false,
+          reason: `unverified_write:${errorCode(error)}`,
+          unconfirmed: true,
+        };
+      }
+      const now = basis.observation;
+      if (now != null && sameModel(now, target)) {
+        /** It landed, but no response said under which handler. */
+        return {
+          landed: false,
+          reason: `unconfirmed_write:${errorCode(error)}`,
+          unconfirmed: true,
+        };
+      }
+      const untouched = now != null && sameRevision(now, before);
+      /**
+       * Only a 429 was refused before any handler saw it. After any other lost answer an
+       * unchanged re-read proves nothing: the PATCH may still be in flight, possibly towards a
+       * handler without the precondition, so a retry could make a second unprotected write.
+       */
+      const refusedUnsent = error.kind === 'transient';
+      if (!untouched || attempt === 2 || !refusedUnsent) {
+        return {
+          landed: false,
+          reason: `uncertain_write:${errorCode(error)}`,
+          unconfirmed: true,
+        };
+      }
+      if (!basis.supported) {
+        /** The retry would reach a server without the precondition: never sent. */
+        return {
+          landed: false,
+          reason: `retry_refused:${UNSUPPORTED}`,
+          abort: true,
+        };
+      }
+    }
+  }
+  return { landed: false, reason: 'uncertain_write' };
+}

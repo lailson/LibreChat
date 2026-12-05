@@ -1286,6 +1286,30 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
   });
 
   describe('getAgentHandler', () => {
+    test('announces the precondition, uncached, on both agent routes', async () => {
+      const agent = await Agent.create({
+        id: `agent_${uuidv4()}`,
+        name: 'Precondition Agent',
+        provider: 'openai',
+        model: 'gpt-4',
+        author: mockReq.user.id,
+      });
+      mockReq.params = { id: agent.id };
+      const expandedRes = { ...mockRes, set: jest.fn().mockReturnThis() };
+      const basicRes = { ...mockRes, set: jest.fn().mockReturnThis() };
+      const announced = {
+        'X-Agent-Precondition': 'supported',
+        'Cache-Control': 'private, no-store',
+      };
+
+      /** As the routes call it: `GET /:id/expanded` passes true, `GET /:id` passes `next`. */
+      await getAgentHandler(mockReq, expandedRes, true);
+      await getAgentHandler(mockReq, basicRes, jest.fn());
+
+      expect(expandedRes.set).toHaveBeenCalledWith(announced);
+      expect(basicRes.set).toHaveBeenCalledWith(announced);
+    });
+
     test('should return the safe Responses API flag in the basic VIEW response', async () => {
       const agent = await Agent.create({
         id: `agent_${uuidv4()}`,
@@ -1500,6 +1524,78 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
       // Verify in database
       const agentInDb = await Agent.findOne({ id: existingAgentId });
       expect(agentInDb.name).toBe('Updated Agent');
+    });
+
+    describe('expected revision (optimistic concurrency)', () => {
+      async function readExpected() {
+        const agent = await Agent.findOne({ id: existingAgentId }).lean();
+        return {
+          updatedAt: agent.updatedAt.toISOString(),
+          version: agent.versions.length,
+          provider: agent.provider,
+          model: agent.model,
+        };
+      }
+
+      beforeEach(() => {
+        mockReq.user.id = existingAgentAuthorId.toString();
+        mockReq.params.id = existingAgentId;
+        mockRes.set = jest.fn().mockReturnThis();
+      });
+
+      test('applies a write whose expected revision still matches and says so', async () => {
+        mockReq.body = { model: 'gpt-4', expected: await readExpected() };
+
+        await updateAgentHandler(mockReq, mockRes);
+
+        expect(mockRes.status).not.toHaveBeenCalled();
+        expect(mockRes.set).toHaveBeenCalledWith('X-Agent-Precondition', 'applied');
+        const agentInDb = await Agent.findOne({ id: existingAgentId }).lean();
+        expect(agentInDb.model).toBe('gpt-4');
+        expect(agentInDb).not.toHaveProperty('expected');
+        expect(agentInDb.versions[agentInDb.versions.length - 1]).not.toHaveProperty('expected');
+      });
+
+      test('answers 409 with field names only when the agent changed since the read', async () => {
+        const expected = await readExpected();
+        await Agent.updateOne(
+          { id: existingAgentId },
+          { $set: { model: 'chosen-by-owner' }, $push: { versions: { model: 'chosen-by-owner' } } },
+        );
+        mockReq.body = { model: 'gpt-4', expected };
+
+        await updateAgentHandler(mockReq, mockRes);
+
+        expect(mockRes.status).toHaveBeenCalledWith(409);
+        const body = mockRes.json.mock.calls[0][0];
+        expect(body.details).toEqual({
+          code: 'agent_precondition_failed',
+          fields: expect.arrayContaining(['model', 'version']),
+        });
+        expect(JSON.stringify(body)).not.toContain('chosen-by-owner');
+        const agentInDb = await Agent.findOne({ id: existingAgentId }).lean();
+        expect(agentInDb.model).toBe('chosen-by-owner');
+      });
+
+      test('rejects a malformed precondition as invalid request data', async () => {
+        mockReq.body = { model: 'gpt-4', expected: { version: -1 } };
+
+        await updateAgentHandler(mockReq, mockRes);
+
+        expect(mockRes.status).toHaveBeenCalledWith(400);
+        const agentInDb = await Agent.findOne({ id: existingAgentId }).lean();
+        expect(agentInDb.model).toBe('gpt-3.5-turbo');
+      });
+
+      test('keeps the unconditional update unchanged for clients that send no precondition', async () => {
+        mockReq.body = { model: 'gpt-4' };
+
+        await updateAgentHandler(mockReq, mockRes);
+
+        expect(mockRes.set).not.toHaveBeenCalledWith('X-Agent-Precondition', 'applied');
+        const agentInDb = await Agent.findOne({ id: existingAgentId }).lean();
+        expect(agentInDb.model).toBe('gpt-4');
+      });
     });
 
     test('removes newly added programmatic options when Code Interpreter capability is disabled', async () => {
