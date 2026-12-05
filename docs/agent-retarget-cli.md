@@ -25,7 +25,11 @@ still has that revision (docs/agent-update-precondition.md), and answers
   proxy retry). It carries the revision it was decided on, so it is refused once anything
   (a later run, a rollback, an editor) has written since, on a server with the precondition.
   The tool retries within a run only after a `429`, which the server refused before any
-  handler saw it. After any other lost answer it does not retry: an unchanged re-read does not
+  handler saw it, and only once: a second `429` is `write_rejected:http_429` (nothing
+  written, not `write_unconfirmed`), and so is the retry refused on a server without the
+  precondition (`retry_refused:precondition_unsupported`, which also stops the run). The
+  automatic restore follows the same rule (a second `429` ends `rollback_rejected:http_429`).
+  After any other lost answer it does not retry: an unchanged re-read does not
   prove the PATCH will not land, since it may still be in flight towards a handler without the
   precondition, where a retry would be a second unprotected write.
 - **Prevented by construction:** loss of any field other than `provider`/`model`. The tool never
@@ -72,6 +76,13 @@ still has that revision (docs/agent-update-precondition.md), and answers
   residue is therefore at most one write per run without a confirmed precondition, always
   reported: the one between a read and the PATCH that follows it, or the one whose response
   was lost.
+- **Between runs, wait out the PATCH that may still be in flight.** A later `apply` that reads
+  the agent unchanged writes it again, and that write is marked `rewrote_over_unconfirmed`:
+  on a server with the precondition the late PATCH is then refused, but on a handler without
+  it the late PATCH can still land afterwards and undo the new write (or an owner's edit made
+  since). After a run stopped on `write_unconfirmed`, wait past the proxy's request timeout,
+  run `verify`, and only then `apply` again; do not repeat `apply` while a PATCH may still be
+  in flight.
 - **`reconciled_intent` does not attest the precondition:** it is version arithmetic (the agent
   is on the target, exactly one version was added, every preserved facet matches the intent's
   observation), not a statement that the server checked `expected`. A late write that landed
@@ -219,10 +230,12 @@ parameter model is unchanged, and every preserved facet matches. Anything else i
 If a run is interrupted after a write was sent (crash, lost response, failed re-read), the
 trail keeps the `writing` intent or a record marked `write_unconfirmed`. The next `apply`
 settles it first: `migrated` with `reconciled_intent` when the postconditions hold against the
-intent's observation, a new write when the agent reads unchanged (on a server with the
-precondition, a late first attempt is then refused by its stale revision; on one without, it
-can still land, which is why the earlier run stopped and why the stack must run the
-precondition before the window), `failed` with
+intent's observation, a new write when the agent reads unchanged, warned
+`rewrote_over_unconfirmed` (reading unchanged does not prove the earlier PATCH never lands: on
+a server with the precondition a late attempt is refused by its stale revision; on one
+without, it can still land, which is why the earlier run stopped, why `apply` should not be
+repeated while it may be in flight, and why the stack must run the precondition before the
+window), `failed` with
 `unresolved_intent` otherwise. An intent recorded for another target is never reconciled
 automatically (`intent_target_mismatch`). `rollback` also accepts a `writing` intent as its
 source.
@@ -242,7 +255,9 @@ Read-only towards the stack. Records `resolved` for one listed agent with its cu
 observation; it changes nothing on the agent. Use it only after reviewing the version history
 of an agent left with `manual_review_version_history`. A `resolve` settles the agent's pending
 intent, so it is refused while a `writing` intent is still unsettled: one no run has examined
-yet (an interrupted apply), or one the last apply left `write_unconfirmed`. Run `apply` first,
+yet (an interrupted apply), or one a later apply reached but could not settle (it left the
+write `write_unconfirmed`, could not read the agent, or found the stack without the
+precondition); the refusal names which. Run `apply` first,
 which reconciles it without writing (`reconciled_intent`, or `unresolved_intent` for the review
 the `resolve` then records). An intent is never settled just because the agent reads unchanged:
 the PATCH it stands for may still be in flight.
@@ -250,14 +265,17 @@ the PATCH it stands for may still be in flight.
 When that `apply` cannot reconcile, nothing is written and the refusal stays:
 
 - **The agent reads unchanged and the stack lacks the precondition** (`probe_failed`): deploy
-  the version with the precondition, then `apply` reconciles (a normal migration when the
-  intent provably never landed).
+  the version with the precondition, then `apply` reconciles (a new write, warned
+  `rewrote_over_unconfirmed`, when the agent still reads unchanged; wait out any PATCH in
+  flight first).
 - **The operator lost EDIT on the agent** (`read_failed:http_403`, or `http_404` when the agent
   is gone from the operator's view): restore the grant, or run with an account that has it.
 - **To carry on with the other agents meanwhile:** `apply --only <the others>`, or take the
   agent out of the list (a new list needs a new `plan`), leaving it to its version history
-  and the trail. Raising `--max-failures` helps only when the stuck agent fails on its own read
-  (`read_failed`): it never lets a run past `probe_failed`, an unconfirmed write or any other
+  and the trail. Raising `--max-failures` lets a run go on past failures that wrote nothing
+  and stop nothing: a failed read (`read_failed`), a rejected first write
+  (`write_rejected:<code>`, including two `429`) or a rejected restore (`rollback_rejected`).
+  It never lets a run past `probe_failed`, `retry_refused`, an unconfirmed write or any other
   abort, which stop the run whatever the budget.
 
 ### `verify`
@@ -303,7 +321,8 @@ Blocks: `not_found`, `source_mismatch`, `target_not_in_catalog`, `legacy_ocr_res
 Warnings: `sampling_support_unknown` (the capability table lists the target's support for a
 set sampling parameter as unknown; the runtime keeps it), `provider_changes`,
 `has_subagents_or_edges`, `has_mcp_tools`, `has_actions`, `edited_since_migration`,
-`no_baseline`.
+`no_baseline`, `rewrote_over_unconfirmed` (this run wrote an agent whose earlier write was never
+confirmed and could still land).
 
 Failures: `read_failed:<code>`, `probe_failed:precondition_unsupported`,
 `retry_refused:precondition_unsupported`, `write_rejected:<code>`,

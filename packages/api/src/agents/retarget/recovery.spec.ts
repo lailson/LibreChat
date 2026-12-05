@@ -842,3 +842,126 @@ describe('a restore refused with 429 is told apart from a lost one (R11)', () =>
     expect(record.reasons).not.toContain(WRITE_UNCONFIRMED);
   });
 });
+
+/**
+ * Follow-up of #390 (committee r8: Astra, Fable, GLM): what is left between runs is said in
+ * the trail, a resolve is told about any run that reached the agent, and 429s are rejections.
+ */
+describe('committee r8 follow-up', () => {
+  it('warns when a run rewrites an agent whose earlier write is still unconfirmed (1)', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    const real = api.updateAgent.bind(api);
+    let late: (() => void) | null = null;
+    api.updateAgent = async (id, update) => {
+      /** In flight towards an old handler; its answer is lost. */
+      late = () => api.edit(id, { ...update, tools: [] });
+      throw new RetargetGatewayError('uncertain', 'timeout');
+    };
+    await apply();
+    api.updateAgent = real;
+
+    const second = await apply();
+    (late as unknown as () => void)();
+
+    const record = last(applies(trail, 'agent_a')) as TrailRecord;
+    expect(second.counts).toEqual({ migrated: 1 });
+    expect(record.warnings).toContain('rewrote_over_unconfirmed');
+  });
+
+  it.each([
+    ['read_failed:http_403', 'read'],
+    ['probe_failed:precondition_unsupported', 'probe'],
+  ])('counts a run that recorded %s for the agent as examined (2)', async (_reason, stop) => {
+    const { api, trail, apply, list, options } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    /** Run 1 dies after its intent, with the PATCH unanswered and not landed (yet). */
+    const real = api.updateAgent.bind(api);
+    api.updateAgent = async () => {
+      throw new RetargetGatewayError('uncertain', 'timeout');
+    };
+    const dying = {
+      ...options,
+      sink: (record: TrailRecord) => {
+        if (record.outcome !== 'writing') throw new Error('killed');
+        trail.push(record);
+      },
+    };
+    await expect(applyRetarget(list, api, { ...dying, trail: trail.slice() })).rejects.toThrow(
+      'killed',
+    );
+    api.updateAgent = real;
+    const realGet = api.getAgent.bind(api);
+    if (stop === 'read') {
+      api.getAgent = async () => {
+        throw new RetargetGatewayError('rejected', 'http_403');
+      };
+    } else {
+      api.legacy = true;
+    }
+    await apply();
+    api.getAgent = realGet;
+    api.legacy = false;
+
+    await expect(
+      resolveRetarget(list, 'agent_a', api, { ...options, trail: trail.slice() }),
+    ).rejects.toThrow('refused: the last write to the agent is still unconfirmed');
+  });
+
+  it('records two 429s as a rejection that wrote nothing, and goes on (3)', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a', 'agent_b']);
+    await planRetarget(list, api, options);
+    const real = api.updateAgent.bind(api);
+    let calls = 0;
+    api.updateAgent = async (id, update, expected) => {
+      calls += 1;
+      if (calls <= 2) throw new RetargetGatewayError('transient', 'http_429');
+      return real(id, update, expected);
+    };
+
+    const result = await apply({ maxFailures: 1 });
+
+    expect(last(applies(trail, 'agent_a'))?.reasons).toEqual(['write_rejected:http_429']);
+    expect(last(applies(trail, 'agent_b'))?.outcome).toBe('migrated');
+    expect(result.halted).toBe(false);
+  });
+
+  it('does not mark a refused retry (no precondition) as unconfirmed after a 429 (3)', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    api.updateAgent = async () => {
+      api.legacy = true;
+      throw new RetargetGatewayError('transient', 'http_429');
+    };
+
+    await apply();
+
+    const reasons = last(applies(trail, 'agent_a'))?.reasons;
+    expect(reasons).toContain('retry_refused:precondition_unsupported');
+    expect(reasons).not.toContain(WRITE_UNCONFIRMED);
+  });
+
+  it('retries the automatic restore once after a 429 (4)', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    api.sideEffect = { tools: [] };
+    const real = api.updateAgent.bind(api);
+    let calls = 0;
+    api.updateAgent = async (id, update, expected) => {
+      calls += 1;
+      if (calls === 1) await real(id, update, expected);
+      else if (calls === 2) throw new RetargetGatewayError('transient', 'http_429');
+      else {
+        api.sideEffect = null;
+        await real(id, update, expected);
+      }
+    };
+
+    await apply();
+
+    const record = last(applies(trail, 'agent_a')) as TrailRecord;
+    expect(calls).toBe(3);
+    expect(record.reasons).not.toContain('rollback_rejected:http_429');
+    expect(api.agents.agent_a.model).toBe(SOURCE.model);
+  });
+});
