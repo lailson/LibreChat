@@ -44,6 +44,7 @@ type MockExpanded = {
 const mockState: {
   canEdit: boolean;
   role: string;
+  basicFailed?: boolean;
   expanded: MockExpanded;
   expandedEnabled?: boolean;
 } = {
@@ -81,7 +82,10 @@ const mockIdle = {
 };
 
 jest.mock('~/data-provider', () => ({
-  useGetAgentByIdQuery: () => ({ ...mockOk(mockCard), refetch: jest.fn() }),
+  useGetAgentByIdQuery: () =>
+    mockState.basicFailed
+      ? { ...mockFailed, refetch: jest.fn() }
+      : { ...mockOk(mockCard), refetch: jest.fn() },
   useGetExpandedAgentByIdQuery: (_id: string, opts: { enabled?: boolean }) => {
     mockState.expandedEnabled = opts?.enabled;
     const result = opts?.enabled
@@ -112,7 +116,12 @@ jest.mock('librechat-data-provider/react-query', () => ({
   }),
 }));
 jest.mock('~/hooks/useResourcePermissions', () => ({
-  useResourcePermissions: () => ({ hasPermission: () => mockState.canEdit, isLoading: false }),
+  // Like the real hook: with no resource id its query is disabled, which React Query v4
+  // reports as loading.
+  useResourcePermissions: (_type: string, resourceId: string) => ({
+    hasPermission: () => !!resourceId && mockState.canEdit,
+    isLoading: !resourceId,
+  }),
 }));
 jest.mock('~/hooks', () => ({
   useSelectAgent: () => ({ onSelect: () => undefined }),
@@ -200,6 +209,7 @@ describe('AgentPanel builds the editor only from the expanded agent', () => {
   beforeEach(() => {
     mockMutate.mockClear();
     mockRefetch.mockClear();
+    mockState.basicFailed = false;
   });
 
   it('saves the configuration it loaded from /expanded', async () => {
@@ -259,6 +269,37 @@ describe('AgentPanel builds the editor only from the expanded agent', () => {
     expect(mockState.expandedEnabled).toBe(false);
     expect(screen.getByText('com_agents_not_available')).toBeInTheDocument();
     expect(screen.queryByLabelText('instructions')).not.toBeInTheDocument();
+    expect(screen.queryByText('save')).not.toBeInTheDocument();
+  });
+
+  it('leaves the panel usable when the agent itself fails to load', async () => {
+    Object.assign(mockState, {
+      canEdit: true,
+      role: 'USER',
+      basicFailed: true,
+      expanded: mockPending,
+    });
+
+    await renderPanel();
+
+    expect(screen.queryByTestId('agent-panel-skeleton')).not.toBeInTheDocument();
+    expect(screen.getByText('com_agents_not_available')).toBeInTheDocument();
+    expect(screen.queryByText('save')).not.toBeInTheDocument();
+  });
+
+  it('shows an administrator the failure when the agent itself fails to load', async () => {
+    Object.assign(mockState, {
+      canEdit: false,
+      role: 'ADMIN',
+      basicFailed: true,
+      expanded: mockFailed,
+    });
+
+    await renderPanel();
+
+    expect(mockState.expandedEnabled).toBe(true);
+    expect(screen.queryByTestId('agent-panel-skeleton')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('com_agents_load_error');
     expect(screen.queryByText('save')).not.toBeInTheDocument();
   });
 });

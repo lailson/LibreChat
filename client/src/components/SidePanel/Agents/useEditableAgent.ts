@@ -27,10 +27,14 @@ export default function useEditableAgent(
   role: string | undefined,
 ): EditableAgent {
   const basicAgentQuery = useGetAgentByIdQuery(agentId);
-  const { hasPermission, isLoading: permissionsLoading } = useResourcePermissions(
+  const resourceId = basicAgentQuery.data?._id || '';
+  const { hasPermission, isLoading: permissionsQueryLoading } = useResourcePermissions(
     ResourceType.AGENT,
-    basicAgentQuery.data?._id || '',
+    resourceId,
   );
+  /** Without a resource id the permissions query is disabled, which React Query reports as
+   *  loading forever: an agent that failed to load must not hold the panel on a skeleton. */
+  const permissionsLoading = !!resourceId && permissionsQueryLoading;
   const isExistingAgent = !!agentId && !isEphemeralAgent(agentId);
   const editsAgent =
     isExistingAgent && (hasPermission(PermissionBits.EDIT) || role === SystemRoles.ADMIN);
