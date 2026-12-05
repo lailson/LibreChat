@@ -143,12 +143,12 @@ describe('agent retarget through the authenticated agents API', () => {
     };
   }
 
-  const list = (id = agentId) => ({
+  const list = (...ids) => ({
     stack: 'invasion',
     origin: 'https://stack.example',
     tenantId: harness.a.tenantId,
     target: TARGET,
-    agents: [{ id, from: SOURCE }],
+    agents: (ids.length > 0 ? ids : [agentId]).map((id) => ({ id, from: SOURCE })),
   });
 
   function trailOf() {
@@ -181,9 +181,14 @@ describe('agent retarget through the authenticated agents API', () => {
    * agent read does not announce the capability, and its PATCH drops `expected` before the
    * handler sees it. Counts the PATCHes the tool sends.
    */
-  function oldServerAs(actor) {
+  function oldServerAs(actor, isOld = () => true) {
     const patches = [];
     const request = async (method, url, body) => {
+      if (!isOld()) {
+        const response = await harness.call(actor, method.toLowerCase(), url, body);
+        if (method === 'PATCH') patches.push({ url, protected: true });
+        return { status: response.status, body: response.body, headers: response.headers };
+      }
       let sent = body;
       if (method === 'PATCH') {
         patches.push(url);
@@ -377,6 +382,18 @@ describe('agent retarget through the authenticated agents API', () => {
     expect(agent.versions.map((v) => v.model)).toEqual([SOURCE.model, TARGET.model, SOURCE.model]);
   });
 
+  it('announces the precondition on both agent reads the routes serve, never cacheable', async () => {
+    /** `GET /:id` hands Express's `next` to the handler as `expandProperties`: same branch. */
+    const basic = await harness.call(editor, 'get', `/api/agents/${agentId}`);
+    const expanded = await harness.call(editor, 'get', `/api/agents/${agentId}/expanded`);
+
+    for (const response of [basic, expanded]) {
+      expect(response.status).toBe(200);
+      expect(response.headers['x-agent-precondition']).toBe('supported');
+      expect(response.headers['cache-control']).toBe('private, no-store');
+    }
+  });
+
   describe('against a server without the precondition', () => {
     it('sends no PATCH and writes nothing, even for an author without MCP permission', async () => {
       const id = await insertMcpAgent();
@@ -391,6 +408,34 @@ describe('agent retarget through the authenticated agents API', () => {
       expect(trail.at(-1).reasons).toEqual(['probe_failed:precondition_unsupported']);
       expect(trail.some((r) => r.outcome === 'writing')).toBe(false);
       await untouched(id);
+    });
+
+    it('sends no PATCH to the agent read after the stack was swapped to it mid-run', async () => {
+      const second = await insertMcpAgent();
+      const first = await insertAgent({ author: noMcp.userId, grantees: [noMcp] });
+      /** New image for the first agent; the pool serves the old one from its PATCH on. */
+      let swapped = false;
+      const { api, patches } = oldServerAs(noMcp, () => swapped);
+      const write = api.updateAgent;
+      api.updateAgent = async (...args) => {
+        await write(...args);
+        swapped = true;
+      };
+      const { trail, options } = trailOf();
+
+      await planRetarget(list(first, second), api, options);
+      const applied = await applyRetarget(list(first, second), api, {
+        ...options,
+        trail: trail.slice(),
+        maxFailures: 5,
+      });
+
+      expect(patches).toEqual([{ url: `/api/agents/${first}`, protected: true }]);
+      expect(applied.halted).toBe(true);
+      expect(trail.filter((r) => r.id === second).at(-1).reasons).toEqual([
+        'probe_failed:precondition_unsupported',
+      ]);
+      await untouched(second);
     });
 
     it('refuses a rollback there before its PATCH, leaving the migrated agent as it was', async () => {

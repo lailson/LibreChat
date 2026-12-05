@@ -75,13 +75,21 @@ export interface RetargetReader {
   getCatalog(): Promise<ModelCatalog>;
 }
 
+/** An agent read that also tells whether the server that answered checks the precondition. */
+export interface AgentRead {
+  agent: AgentSnapshot | null;
+  /** The response announced `X-Agent-Precondition: supported`. */
+  preconditionSupported: boolean;
+}
+
 export interface RetargetGateway extends RetargetReader {
   updateAgent(id: string, update: AgentModelUpdate, expected: AgentRevision): Promise<void>;
   /**
-   * Reads the agent and resolves only when the server announces that it checks the PATCH
-   * precondition. A read, so a server without conditional updates is found before any write.
+   * The read that comes right before every PATCH: the same `GET /expanded`, plus whether the
+   * server that answered announced the precondition. Each write is decided on its own read, so
+   * a server swapped mid-run (a mixed pool, an image rolled back) is found before the write.
    */
-  checkPreconditionSupport(id: string): Promise<void>;
+  readAgent(id: string): Promise<AgentRead>;
 }
 
 /**

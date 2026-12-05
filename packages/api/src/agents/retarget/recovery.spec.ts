@@ -6,7 +6,13 @@ import type {
   RetargetGateway,
   AgentModelUpdate,
 } from './types';
-import { planRetarget, applyRetarget, rollbackRetarget, rollbackSourceRecord } from './engine';
+import {
+  planRetarget,
+  applyRetarget,
+  resolveRetarget,
+  rollbackRetarget,
+  rollbackSourceRecord,
+} from './engine';
 import { RetargetGatewayError } from './types';
 import { verifyRetarget } from './verify';
 
@@ -27,14 +33,19 @@ const last = <T>(items: T[]): T | undefined => items[items.length - 1];
 class Fleet implements RetargetGateway {
   agents: Record<string, AgentSnapshot> = {};
   writes: Array<{ id: string; update: AgentModelUpdate }> = [];
-  probes: string[] = [];
-  /** Probes, intents and writes in the order they happened. */
+  /** Reads a write is decided on, intents and writes in the order they happened. */
   events: string[] = [];
   /**
    * A server without conditional updates: its agent read does not announce the precondition,
    * and a PATCH ignores `expected` and writes unconditionally, without the header.
    */
   legacy = false;
+  /** Runs as a PATCH arrives, before the server handles it: a swap mid-request. */
+  beforePatch: ((id: string) => void) | null = null;
+  /** Runs after a PATCH landed: a swap between two of the tool's requests. */
+  afterPatch: ((id: string) => void) | null = null;
+  /** Fields a write changes besides provider/model (a server that alters another facet). */
+  sideEffect: Partial<AgentSnapshot> | null = null;
   private clock = 1;
 
   constructor(ids: string[]) {
@@ -79,15 +90,15 @@ class Fleet implements RetargetGateway {
     return { openAI: [SOURCE.model, TARGET.model] };
   }
 
-  /** A read, as the agents API's `GET /expanded` with its capability header: never writes. */
-  async checkPreconditionSupport(id: string): Promise<void> {
-    this.probes.push(id);
-    this.events.push(`probe:${id}`);
-    if (this.legacy) throw new RetargetGatewayError('unprotected', 'precondition_unsupported');
+  /** The agents API's `GET /expanded`, announcing the precondition unless `legacy`. */
+  async readAgent(id: string) {
+    this.events.push(`read:${id}`);
+    return { agent: await this.getAgent(id), preconditionSupported: !this.legacy };
   }
 
   async updateAgent(id: string, update: AgentModelUpdate, expected: AgentRevision) {
     this.events.push(`patch:${id}`);
+    this.beforePatch?.(id);
     if (this.legacy) {
       this.writes.push({ id, update });
       this.edit(id, { ...update });
@@ -97,7 +108,8 @@ class Fleet implements RetargetGateway {
       throw new RetargetGatewayError('rejected', 'precondition_failed');
     }
     this.writes.push({ id, update });
-    this.edit(id, { ...update });
+    this.edit(id, { ...this.sideEffect, ...update });
+    this.afterPatch?.(id);
   }
 }
 
@@ -238,7 +250,7 @@ describe("the tool's own late PATCH is never recorded as a failure that wrote no
   it('marks a write applied without the precondition header as unconfirmed', async () => {
     const { api, trail, apply, list, options } = setup(['agent_a']);
     await planRetarget(list, api, options);
-    /** The probe passes, but this write comes back without the header (a proxy dropped it). */
+    /** The read announces it, but this write comes back without the header (a proxy dropped it). */
     api.updateAgent = async (id, update) => {
       api.edit(id, { ...update });
       throw new RetargetGatewayError('unprotected', 'precondition_not_applied');
@@ -295,7 +307,7 @@ describe('a server that does not confirm the precondition', () => {
 
     const first = last(applies(trail, 'agent_a')) as TrailRecord;
     expect(api.writes).toEqual([]);
-    expect(api.events).toEqual(['probe:agent_a']);
+    expect(api.events).toEqual(['read:agent_a']);
     expect(result.halted).toBe(true);
     expect(applies(trail, 'agent_a').map((r) => r.outcome)).toEqual(['failed']);
     expect(first.reasons).toEqual(['probe_failed:precondition_unsupported']);
@@ -303,7 +315,7 @@ describe('a server that does not confirm the precondition', () => {
     expect(api.agents.agent_a.model).toBe(SOURCE.model);
   });
 
-  it('probes once per run, then writes every agent with its own precondition', async () => {
+  it('decides every write on its own read, each announcing the precondition', async () => {
     const ids = ['agent_a', 'agent_b'];
     const { api, apply, list, options } = setup(ids);
     await planRetarget(list, api, options);
@@ -312,11 +324,14 @@ describe('a server that does not confirm the precondition', () => {
 
     expect(result).toEqual({ counts: { migrated: 2 }, ok: true, halted: false });
     expect(api.events).toEqual([
-      'probe:agent_a',
+      'read:agent_a',
       'intent:apply:agent_a',
       'patch:agent_a',
+      'read:agent_a',
+      'read:agent_b',
       'intent:apply:agent_b',
       'patch:agent_b',
+      'read:agent_b',
     ]);
   });
 
@@ -332,13 +347,13 @@ describe('a server that does not confirm the precondition', () => {
 
     expect(rollback.outcome).toBe('blocked');
     expect(rollback.reasons).toEqual(['probe_failed:precondition_unsupported']);
-    expect(api.events).toEqual(['probe:agent_a']);
+    expect(api.events).toEqual(['read:agent_a']);
     expect(api.agents.agent_a.model).toBe(TARGET.model);
     /** Nothing was written, so the migration is still the rollback's source. */
     expect(rollbackSourceRecord(list, trail.slice(), 'agent_a', options)?.outcome).toBe('migrated');
   });
 
-  it('keeps an earlier intent pending when the probe of a later run fails', async () => {
+  it('keeps an earlier intent pending when a later run stops at the capability check', async () => {
     const { api, trail, apply, list, options } = setup(['agent_b']);
     await planRetarget(list, api, options);
     const real = api.updateAgent.bind(api);
@@ -350,16 +365,14 @@ describe('a server that does not confirm the precondition', () => {
     };
     await apply();
     api.updateAgent = real;
-    /** Run 2 stops at the probe; then the queued PATCH lands and an owner edits after it. */
-    const realProbe = api.checkPreconditionSupport.bind(api);
-    api.checkPreconditionSupport = async () => {
-      throw new RetargetGatewayError('rejected', 'http_403');
-    };
+    /** Run 2 reads a server without it and stops; then the queued PATCH lands and an owner
+     *  edits after it. */
+    api.legacy = true;
     await apply();
-    api.checkPreconditionSupport = realProbe;
+    api.legacy = false;
     await (held as unknown as () => Promise<void>)();
     api.edit('agent_b', { tools: [] });
-    /** The probe failure wrote nothing: the intent is still where a rollback starts. */
+    /** The refused run wrote nothing: the intent is still where a rollback starts. */
     const source = rollbackSourceRecord(list, trail.slice(), 'agent_b', options);
 
     const third = await apply();
@@ -426,5 +439,140 @@ describe('the CLI rollback records its intent before its PATCH', () => {
     expect(rollbacks[0].before).toEqual(migrated.before);
     expect(last(trail)?.reasons).toEqual(['unresolved_intent']);
     expect(verified.ok).toBe(false);
+  });
+});
+
+/**
+ * Committee r5 on 85e5d3bf3c (Astra 1-2, Fable 6-8, GLM 6-7): the capability is checked on the
+ * read that comes right before each PATCH, not once per run, and any write the server applied
+ * without the precondition stops the run.
+ */
+describe('every write is checked by the read just before it', () => {
+  it('sends no PATCH to an agent read after the server lost the precondition (C1)', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a', 'agent_b']);
+    await planRetarget(list, api, options);
+    /** The pool behind the origin swaps to an image without it between the two agents. */
+    api.afterPatch = () => {
+      api.legacy = true;
+    };
+
+    const result = await apply({ maxFailures: 5 });
+
+    expect(api.events.filter((e) => e.startsWith('patch:'))).toEqual(['patch:agent_a']);
+    expect(api.agents.agent_b.model).toBe(SOURCE.model);
+    expect(api.agents.agent_b.version).toBe(1);
+    expect(last(applies(trail, 'agent_b'))?.reasons).toEqual([
+      'probe_failed:precondition_unsupported',
+    ]);
+    expect(result.halted).toBe(true);
+  });
+
+  it('does not retry on a server that stopped announcing the precondition (C1)', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    const real = api.updateAgent.bind(api);
+    let attempt = 0;
+    api.updateAgent = async (id, update, expected) => {
+      attempt += 1;
+      if (attempt > 1) return real(id, update, expected);
+      api.events.push(`patch:${id}`);
+      /** Refused by the new image, which the pool then replaces with an old one. */
+      api.legacy = true;
+      throw new RetargetGatewayError('transient', 'http_503');
+    };
+
+    const result = await apply({ maxFailures: 5 });
+
+    expect(api.events.filter((e) => e.startsWith('patch:'))).toEqual(['patch:agent_a']);
+    expect(api.agents.agent_a.model).toBe(SOURCE.model);
+    expect(last(applies(trail, 'agent_a'))?.reasons).toContain(
+      'retry_refused:precondition_unsupported',
+    );
+    expect(result.halted).toBe(true);
+  });
+
+  it('does not send the automatic restore to a server that lost the precondition (C1)', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a', 'agent_b']);
+    await planRetarget(list, api, options);
+    /** The write is confirmed but also drops a tool; then the server is swapped. */
+    api.sideEffect = { tools: [] };
+    api.afterPatch = () => {
+      api.sideEffect = null;
+      api.legacy = true;
+    };
+
+    const result = await apply({ maxFailures: 5 });
+
+    const record = last(applies(trail, 'agent_a')) as TrailRecord;
+    expect(api.events.filter((e) => e.startsWith('patch:'))).toEqual(['patch:agent_a']);
+    expect(record.outcome).toBe('rollback_incomplete');
+    expect(record.reasons).toEqual(
+      expect.arrayContaining(['rollback_refused:precondition_unsupported', MANUAL_REVIEW]),
+    );
+    expect(applies(trail, 'agent_b').map((r) => r.outcome)).toEqual(['not_attempted']);
+    expect(result.halted).toBe(true);
+  });
+
+  it('stops the run when the automatic restore lands without the precondition (C2)', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a', 'agent_b']);
+    await planRetarget(list, api, options);
+    api.sideEffect = { tools: [] };
+    api.afterPatch = () => {
+      api.sideEffect = null;
+      /** Swapped after the re-read announced it, before the restore PATCH arrives. */
+      api.beforePatch = () => {
+        api.legacy = true;
+      };
+    };
+
+    const result = await apply({ maxFailures: 5 });
+
+    const record = last(applies(trail, 'agent_a')) as TrailRecord;
+    expect(record.reasons).toContain('precondition_not_applied');
+    expect(api.events).not.toContain('patch:agent_b');
+    expect(api.agents.agent_b.model).toBe(SOURCE.model);
+    expect(applies(trail, 'agent_b').map((r) => r.outcome)).toEqual(['not_attempted']);
+    expect(result.halted).toBe(true);
+  });
+
+  it('checks the next agent again after a check that failed transiently (R4)', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a', 'agent_b']);
+    await planRetarget(list, api, options);
+    const realGet = api.getAgent.bind(api);
+    api.getAgent = async (id) => {
+      if (id === 'agent_a') throw new RetargetGatewayError('transient', 'http_503');
+      return realGet(id);
+    };
+    api.legacy = true;
+
+    const result = await apply({ maxFailures: 5 });
+
+    expect(api.writes).toEqual([]);
+    expect(last(applies(trail, 'agent_a'))?.reasons).toEqual(['read_failed:http_503']);
+    expect(last(applies(trail, 'agent_b'))?.reasons).toEqual([
+      'probe_failed:precondition_unsupported',
+    ]);
+    expect(result.halted).toBe(true);
+  });
+});
+
+describe('a resolution settles only an intent a run has examined (R3)', () => {
+  it('refuses to resolve an orphaned intent until an apply reconciled it', async () => {
+    const { api, trail, apply, list, options } = await killedAfterPatch(['agent_a'], 'agent_a');
+    api.edit('agent_a', { tools: [] });
+
+    const resolve = () =>
+      resolveRetarget(list, 'agent_a', api, { ...options, trail: trail.slice() });
+    await expect(resolve()).rejects.toThrow('refused: an interrupted write');
+    expect(trail.some((r) => r.mode === 'resolve')).toBe(false);
+
+    const reconciled = await apply();
+    const resolved = await resolve();
+
+    expect(reconciled.counts.skipped).toBeUndefined();
+    expect(last(applies(trail, 'agent_a'))?.reasons).toEqual(
+      expect.arrayContaining(['unresolved_intent', 'preserved_changed:tools', MANUAL_REVIEW]),
+    );
+    expect(resolved.outcome).toBe('resolved');
   });
 });

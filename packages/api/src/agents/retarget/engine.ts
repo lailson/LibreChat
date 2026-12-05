@@ -1,7 +1,6 @@
 import type {
   ModelRef,
   AgentPlan,
-  TrailSink,
   TrailRecord,
   RetargetList,
   ModelCatalog,
@@ -10,11 +9,10 @@ import type {
   RetargetReader,
   RetargetOutcome,
   RetargetSummary,
-  AgentRevision,
   RetargetGateway,
-  AgentModelUpdate,
   AgentObservation,
 } from './types';
+import type { RetargetOptions } from './read';
 import type { TrailScope } from './intent';
 import {
   trailScope,
@@ -26,24 +24,18 @@ import {
   ROLLBACK_SOURCES,
   WRITE_UNCONFIRMED,
 } from './intent';
-import { RetargetGatewayError, RetargetSafeError } from './types';
-import { changedFacets, observe } from './fingerprint';
+import {
+  UNSUPPORTED,
+  writeOnce,
+  onlyOurWrite,
+  sameRevision,
+  readForWrite,
+  restoreModel,
+} from './write';
+import { sameModel, errorCode, observeWith, withReadRetry, readObservation } from './read';
+import { changedFacets } from './fingerprint';
+import { RetargetSafeError } from './types';
 import { planAgent } from './checks';
-
-const DEFAULT_READ_ATTEMPTS = 3;
-const DEFAULT_RETRY_BASE_MS = 500;
-/** The server applied a write without confirming it checked the precondition. */
-const PRECONDITION_NOT_APPLIED = 'precondition_not_applied';
-
-export interface RetargetOptions {
-  sink: TrailSink;
-  /** HMAC key for every digest; the same key must be used for plan, apply, verify, rollback. */
-  digestKey: Buffer;
-  now?: () => Date;
-  sleep?: (ms: number) => Promise<void>;
-  readAttempts?: number;
-  retryBaseMs?: number;
-}
 
 export interface ApplyOptions extends RetargetOptions {
   /**
@@ -72,32 +64,6 @@ const PLAN_OUTCOMES: Readonly<Record<AgentPlan['action'], RetargetOutcome>> = {
   skip: 'skipped',
   block: 'blocked',
 };
-
-const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-function errorCode(error: unknown): string {
-  return error instanceof RetargetGatewayError ? error.code : 'unexpected';
-}
-
-export async function withReadRetry<T>(
-  read: () => Promise<T>,
-  options: RetargetOptions,
-): Promise<T> {
-  const attempts = options.readAttempts ?? DEFAULT_READ_ATTEMPTS;
-  const base = options.retryBaseMs ?? DEFAULT_RETRY_BASE_MS;
-  const sleep = options.sleep ?? defaultSleep;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await read();
-    } catch (error) {
-      const retryable =
-        error instanceof RetargetGatewayError &&
-        (error.kind === 'transient' || error.kind === 'uncertain');
-      if (!retryable || attempt >= attempts) throw error;
-      await sleep(base * 2 ** (attempt - 1));
-    }
-  }
-}
 
 type RecordFields = Pick<TrailRecord, 'id' | 'outcome'> & Partial<TrailRecord>;
 
@@ -161,10 +127,6 @@ export class Recorder implements TrailScope {
   }
 }
 
-function observeWith(options: RetargetOptions) {
-  return (agent: AgentSnapshot) => observe(agent, options.digestKey);
-}
-
 /** Read-only pass over the list: what would change, and why anything would not. */
 export async function planRetarget(
   list: RetargetList,
@@ -191,15 +153,6 @@ export async function planRetarget(
   return { summary: recorder.summary(), plans };
 }
 
-export function sameModel(observation: AgentObservation, ref: ModelRef): boolean {
-  return observation.provider === ref.provider && observation.model === ref.model;
-}
-
-/** True when nothing but our own write could have happened between the two observations. */
-function onlyOurWrite(before: AgentObservation, after: AgentObservation): boolean {
-  return before.version != null && after.version === before.version + 1;
-}
-
 /** Postconditions of a migration write, relative to the observation taken just before it. */
 function migrationProblems(
   before: AgentObservation,
@@ -216,22 +169,6 @@ function migrationProblems(
     problems.push('concurrent_write');
   }
   return problems;
-}
-
-function sameRevision(a: AgentObservation, b: AgentObservation): boolean {
-  return a.version === b.version && a.updatedAt === b.updatedAt && changedFacets(a, b).length === 0;
-}
-
-/** The PATCH precondition for a write decided on `observation`; null when it cannot be pinned. */
-function revisionOf(observation: AgentObservation): AgentRevision | null {
-  if (observation.updatedAt == null || observation.version == null) return null;
-  if (observation.provider == null) return null;
-  return {
-    updatedAt: observation.updatedAt,
-    version: observation.version,
-    provider: observation.provider,
-    model: observation.model,
-  };
 }
 
 /** The record was written for this entry's approved source and this list's target. */
@@ -256,153 +193,6 @@ function planGate(
   /** A plan reviewed for another source or target never authorizes this one. */
   if (!sameIntent(latest, entry, recorder.list)) return 'plan_target_mismatch';
   return sameRevision(latest.before, now) ? null : 'changed_since_plan';
-}
-
-interface RollbackResult {
-  outcome: 'rolled_back' | 'rollback_incomplete';
-  reasons: string[];
-  after: AgentObservation | null;
-}
-
-/**
- * Writes `restore`'s provider/model back onto an agent observed as `current`. Clean only when
- * the model is back, exactly one version was added (no other writer landed in between), the
- * parameter model is untouched and every preserved facet matches `expected`.
- */
-async function restoreModel(
-  id: string,
-  current: AgentObservation,
-  restore: AgentObservation,
-  expected: AgentObservation,
-  gateway: RetargetGateway,
-  options: RetargetOptions,
-): Promise<RollbackResult> {
-  if (restore.provider == null || restore.model == null) {
-    return { outcome: 'rollback_incomplete', reasons: ['rollback_source_unknown'], after: current };
-  }
-  if (current.parameterModel !== restore.parameterModel) {
-    /** Restoring it would mean sending `model_parameters` whole; that is the editor's call. */
-    return {
-      outcome: 'rollback_incomplete',
-      reasons: ['parameter_model_changed', MANUAL_REVIEW],
-      after: current,
-    };
-  }
-  const restoreRef = { provider: restore.provider, model: restore.model };
-  const revision = revisionOf(current);
-  if (revision == null) {
-    return {
-      outcome: 'rollback_incomplete',
-      reasons: ['revision_unknown', MANUAL_REVIEW],
-      after: current,
-    };
-  }
-  const reasons: string[] = [];
-  try {
-    await gateway.updateAgent(id, restoreRef, revision);
-  } catch (error) {
-    /** Never retried blind: the read below tells whether it landed. */
-    if (error instanceof RetargetGatewayError && error.kind === 'unprotected') {
-      reasons.push(PRECONDITION_NOT_APPLIED);
-    } else if (!(error instanceof RetargetGatewayError) || error.kind === 'rejected') {
-      const after = await readObservation(id, gateway, options);
-      return {
-        outcome: 'rollback_incomplete',
-        reasons: [`rollback_rejected:${errorCode(error)}`, MANUAL_REVIEW],
-        after,
-      };
-    }
-  }
-  const after = await readObservation(id, gateway, options);
-  if (after == null || !sameModel(after, restoreRef)) reasons.push('rollback_model_not_restored');
-  if (after != null) {
-    if (!onlyOurWrite(current, after)) reasons.push('concurrent_write');
-    if (after.parameterModel !== current.parameterModel) reasons.push('parameter_model_changed');
-    for (const facet of changedFacets(expected, after)) {
-      reasons.push(`rollback_preserved_differs:${facet}`);
-    }
-  }
-  if (reasons.length > 0) reasons.push(MANUAL_REVIEW);
-  return { outcome: reasons.length > 0 ? 'rollback_incomplete' : 'rolled_back', reasons, after };
-}
-
-export async function readObservation(
-  id: string,
-  reader: RetargetReader,
-  options: RetargetOptions,
-): Promise<AgentObservation | null> {
-  const agent = await withReadRetry(() => reader.getAgent(id), options);
-  return agent ? observeWith(options)(agent) : null;
-}
-
-type WriteResult =
-  | { landed: true }
-  | {
-      landed: false;
-      reason: string;
-      /** The server wrote without confirming the precondition: the run must stop. */
-      unprotected?: boolean;
-      /** An earlier attempt of ours may still have landed: the next apply reconciles it. */
-      unconfirmed?: boolean;
-    };
-
-/**
- * Applies the update at most twice: a second attempt only when a re-read proves the first
- * one did not land (same revision as before), never on a rejection. Both attempts carry the
- * revision of `before` as the PATCH precondition, so whichever reaches the server second (a
- * retry, or a timed-out first attempt that was still running) is refused instead of landing on
- * a revision it was not decided on.
- */
-async function writeOnce(
-  entry: RetargetEntry,
-  update: AgentModelUpdate,
-  before: AgentObservation,
-  target: ModelRef,
-  gateway: RetargetGateway,
-  options: RetargetOptions,
-): Promise<WriteResult> {
-  const expected = revisionOf(before);
-  if (expected == null) return { landed: false, reason: 'revision_unknown' };
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    try {
-      await gateway.updateAgent(entry.id, update, expected);
-      return { landed: true };
-    } catch (error) {
-      if (error instanceof RetargetGatewayError && error.kind === 'unprotected') {
-        /** It landed, but not on a checked revision: what it overwrote is unknown. */
-        return {
-          landed: false,
-          reason: PRECONDITION_NOT_APPLIED,
-          unprotected: true,
-          unconfirmed: true,
-        };
-      }
-      if (!(error instanceof RetargetGatewayError) || error.kind === 'rejected') {
-        /**
-         * A refused retry says nothing about the first attempt: it may have landed after the
-         * re-read (which is exactly why the retry's precondition no longer matched).
-         */
-        return {
-          landed: false,
-          reason: `write_rejected:${errorCode(error)}`,
-          unconfirmed: attempt > 1,
-        };
-      }
-      let now: AgentObservation | null;
-      try {
-        now = await readObservation(entry.id, gateway, options);
-      } catch {
-        /** Neither confirmed nor refuted: the intent record is what recovers it. */
-        return { landed: false, reason: `unverified_write:${errorCode(error)}` };
-      }
-      if (now != null && sameModel(now, target)) return { landed: true };
-      const untouched = now != null && sameRevision(now, before);
-      if (!untouched || attempt === 2) {
-        return { landed: false, reason: `uncertain_write:${errorCode(error)}` };
-      }
-    }
-  }
-  return { landed: false, reason: 'uncertain_write' };
 }
 
 /**
@@ -464,47 +254,19 @@ interface MigrationContext {
   gateway: RetargetGateway;
   recorder: Recorder;
   options: ApplyOptions;
-  /** Set once the server announced, on a read, that it checks the precondition. */
-  probed: boolean;
-}
-
-/**
- * Asks the server, with a read (never a PATCH: a server without the precondition would apply
- * one unconditionally, whatever it holds), whether it checks the precondition. Returns the
- * reason to stop, or null. `recorder.aborted` is set when it does not: every later write
- * would land unconditionally.
- */
-async function checkSupport(
-  id: string,
-  gateway: RetargetGateway,
-  recorder: Recorder,
-  options: RetargetOptions,
-): Promise<string | null> {
-  try {
-    await withReadRetry(() => gateway.checkPreconditionSupport(id), options);
-    return null;
-  } catch (error) {
-    if (error instanceof RetargetGatewayError && error.kind === 'unprotected') {
-      recorder.aborted = true;
-    }
-    return `${PROBE_FAILED}:${errorCode(error)}`;
-  }
-}
-
-/** Before the run's first write, once. */
-async function probeOnce(entry: RetargetEntry, ctx: MigrationContext): Promise<string | null> {
-  if (ctx.probed) return null;
-  const problem = await checkSupport(entry.id, ctx.gateway, ctx.recorder, ctx.options);
-  ctx.probed = problem == null;
-  return problem;
 }
 
 async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<void> {
   const { list, catalog, gateway, recorder, options } = ctx;
   const base = { id: entry.id, from: entry.from, target: list.target };
   let agent: AgentSnapshot | null;
+  /** This read is the one the PATCH is decided on, capability included. */
+  let supported: boolean;
   try {
-    agent = await withReadRetry(() => gateway.getAgent(entry.id), options);
+    ({ agent, preconditionSupported: supported } = await withReadRetry(
+      () => gateway.readAgent(entry.id),
+      options,
+    ));
   } catch (error) {
     await recorder.record({
       ...base,
@@ -540,21 +302,31 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
     return;
   }
 
-  const probe = await probeOnce(entry, ctx);
-  if (probe != null) {
-    await recorder.record({ ...planned, outcome: 'failed', reasons: [probe] });
+  if (!supported) {
+    /** Every later write would land unconditionally too: stop, whatever the budget. */
+    recorder.aborted = true;
+    await recorder.record({
+      ...planned,
+      outcome: 'failed',
+      reasons: [`${PROBE_FAILED}:${UNSUPPORTED}`],
+    });
     return;
   }
 
   /** Durable before the PATCH, so an interrupted run still leaves what to roll back from. */
   await recorder.intent({ ...planned, outcome: 'writing' });
   const write = await writeOnce(entry, plan.update, plan.before, list.target, gateway, options);
+  /** An unprotected write, or a server that lost the precondition, stops the run. */
+  if (!write.landed && (write.unprotected || write.abort)) recorder.aborted = true;
   let after: AgentObservation | null;
+  let afterSupported: boolean;
   try {
-    after = await readObservation(entry.id, gateway, options);
+    ({ observation: after, supported: afterSupported } = await readForWrite(
+      entry.id,
+      gateway,
+      options,
+    ));
   } catch (error) {
-    /** An unprotected write stops the run whether or not it can be read back. */
-    if (!write.landed && write.unprotected) recorder.aborted = true;
     await recorder.record({
       ...planned,
       outcome: 'failed',
@@ -568,7 +340,6 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
     return;
   }
   if (!write.landed && write.unprotected) {
-    recorder.aborted = true;
     await recorder.record({
       ...planned,
       outcome: 'failed',
@@ -616,7 +387,15 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
     });
     return;
   }
-  const rollback = await restoreModel(entry.id, after, plan.before, plan.before, gateway, options);
+  const rollback = await restoreModel(
+    entry.id,
+    { current: after, supported: afterSupported },
+    plan.before,
+    plan.before,
+    gateway,
+    options,
+  );
+  if (rollback.abort) recorder.aborted = true;
   await recorder.record({
     ...planned,
     outcome: rollback.outcome,
@@ -640,7 +419,7 @@ export async function applyRetarget(
   const catalog = await withReadRetry(() => gateway.getCatalog(), options);
   const maxFailures = options.maxFailures ?? 0;
   const entries = list.agents.filter((entry) => options.only == null || options.only.has(entry.id));
-  const ctx: MigrationContext = { list, catalog, gateway, recorder, options, probed: false };
+  const ctx: MigrationContext = { list, catalog, gateway, recorder, options };
   let halted = false;
   for (const entry of entries) {
     if (halted) {
@@ -715,7 +494,8 @@ export async function rollbackRetarget(
     return recorder.record({ ...base, outcome: 'blocked', reasons: [problem] });
   }
   const before = record.before as AgentObservation;
-  const current = await readObservation(record.id, gateway, options);
+  /** The read the rollback's PATCH is decided on, capability included. */
+  const { observation: current, supported } = await readForWrite(record.id, gateway, options);
   if (current == null) {
     return recorder.record({ ...base, outcome: 'blocked', reasons: ['not_found'] });
   }
@@ -730,13 +510,24 @@ export async function rollbackRetarget(
   const reference = record.after ?? before;
   const warnings = changedFacets(reference, current).length > 0 ? ['edited_since_migration'] : [];
   /** A rollback is a write too: on a server without the precondition it would land blind. */
-  const probe = await checkSupport(record.id, gateway, recorder, options);
-  if (probe != null) {
-    return recorder.record({ ...base, outcome: 'blocked', reasons: [probe], after: current });
+  if (!supported) {
+    return recorder.record({
+      ...base,
+      outcome: 'blocked',
+      reasons: [`${PROBE_FAILED}:${UNSUPPORTED}`],
+      after: current,
+    });
   }
   /** Durable before the PATCH, as in apply: an interrupted rollback still shows it was sent. */
   await recorder.intent({ ...base, outcome: 'writing', after: current });
-  const rollback = await restoreModel(record.id, current, before, current, gateway, options);
+  const rollback = await restoreModel(
+    record.id,
+    { current, supported },
+    before,
+    current,
+    gateway,
+    options,
+  );
   return recorder.record({
     ...base,
     outcome: rollback.outcome,
@@ -749,17 +540,23 @@ export async function rollbackRetarget(
 /**
  * Records that an operator dealt with a failure that asked for manual review, with the agent's
  * observation at that moment. Read-only towards the stack. A later apply still needs a fresh
- * plan, since the agent changed since the last one.
+ * plan, since the agent changed since the last one. An interrupted write no run has examined
+ * yet is refused: a resolution settles it, so the apply that reconciles it must come first.
  */
 export async function resolveRetarget(
   list: RetargetList,
   id: string,
   reader: RetargetReader,
-  options: RetargetOptions,
+  options: RetargetOptions & { trail: TrailRecord[] },
 ): Promise<TrailRecord> {
   const entry = list.agents.find((candidate) => candidate.id === id);
   if (entry == null) throw new RetargetSafeError('refused: the agent is not in the list');
   const recorder = new Recorder(options, 'resolve', list);
+  if (pendingIntent(id, options.trail, recorder) != null) {
+    throw new RetargetSafeError(
+      'refused: an interrupted write for the agent was never examined; run apply first',
+    );
+  }
   const after = await readObservation(id, reader, options);
   return recorder.record({
     id,

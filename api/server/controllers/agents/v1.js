@@ -1041,7 +1041,11 @@ const getAgentHandler = async (req, res, expandProperties = false) => {
     }
 
     // EDIT permission: Full agent details including sensitive configuration
-    res.set(AGENT_PRECONDITION_HEADER, AGENT_PRECONDITION_SUPPORTED);
+    // The capability header must come from the server answering now, never from a cache.
+    res.set({
+      [AGENT_PRECONDITION_HEADER]: AGENT_PRECONDITION_SUPPORTED,
+      'Cache-Control': 'private, no-store',
+    });
     return res.status(200).json(agent);
   } catch (error) {
     logger.error('[/Agents/:id] Error retrieving agent', error);

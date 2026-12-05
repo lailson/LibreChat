@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type {
+  AgentRead,
   ModelCatalog,
   AgentSnapshot,
   RetargetReader,
@@ -77,18 +78,23 @@ function writeFailure(status: number): RetargetGatewayError {
   return new RetargetGatewayError('rejected', `http_${status}`);
 }
 
+/** `/expanded` requires EDIT on the agent, the same ACL the write will need. */
+async function readExpanded(request: HttpRequest, id: string): Promise<AgentRead> {
+  const response = await send(request, 'GET', agentPath(id, '/expanded'));
+  const preconditionSupported = response.headers?.[PRECONDITION_HEADER] === PRECONDITION_SUPPORTED;
+  if (response.status === 404) return { agent: null, preconditionSupported };
+  if (response.status !== 200) throw readFailure(response.status);
+  const parsed = agentSchema.safeParse(response.body);
+  if (!parsed.success || parsed.data.id !== id) {
+    throw new RetargetGatewayError('rejected', 'unexpected_body');
+  }
+  return { agent: parsed.data as AgentSnapshot, preconditionSupported };
+}
+
 export function createRetargetReader(request: HttpRequest): RetargetReader {
   return {
     async getAgent(id: string): Promise<AgentSnapshot | null> {
-      /** `/expanded` requires EDIT on the agent, the same ACL the write will need. */
-      const response = await send(request, 'GET', agentPath(id, '/expanded'));
-      if (response.status === 404) return null;
-      if (response.status !== 200) throw readFailure(response.status);
-      const parsed = agentSchema.safeParse(response.body);
-      if (!parsed.success || parsed.data.id !== id) {
-        throw new RetargetGatewayError('rejected', 'unexpected_body');
-      }
-      return parsed.data as AgentSnapshot;
+      return (await readExpanded(request, id)).agent;
     },
 
     async getCatalog(): Promise<ModelCatalog> {
@@ -111,15 +117,8 @@ export function createRetargetReader(request: HttpRequest): RetargetReader {
 export function createRetargetGateway(request: HttpRequest): RetargetGateway {
   return {
     ...createRetargetReader(request),
-    async checkPreconditionSupport(id: string) {
-      /** A read: the agents API announces the precondition on `GET /expanded`. Never a PATCH,
-       *  which a server without it would apply unconditionally, whatever the body holds. */
-      const response = await send(request, 'GET', agentPath(id, '/expanded'));
-      if (response.status !== 200) throw readFailure(response.status);
-      if (response.headers?.[PRECONDITION_HEADER] !== PRECONDITION_SUPPORTED) {
-        throw new RetargetGatewayError('unprotected', 'precondition_unsupported');
-      }
-    },
+    /** A read, never a PATCH: a server without the precondition would apply one blind. */
+    readAgent: (id: string) => readExpanded(request, id),
     async updateAgent(id: string, update: AgentModelUpdate, expected: AgentRevision) {
       /** Built field by field: nothing but provider, model and the precondition is sent. */
       const body = {

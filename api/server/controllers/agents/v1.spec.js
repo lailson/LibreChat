@@ -1286,7 +1286,7 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
   });
 
   describe('getAgentHandler', () => {
-    test('announces the update precondition on the expanded read only', async () => {
+    test('announces the precondition, uncached, on both agent routes', async () => {
       const agent = await Agent.create({
         id: `agent_${uuidv4()}`,
         name: 'Precondition Agent',
@@ -1297,12 +1297,17 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
       mockReq.params = { id: agent.id };
       const expandedRes = { ...mockRes, set: jest.fn().mockReturnThis() };
       const basicRes = { ...mockRes, set: jest.fn().mockReturnThis() };
+      const announced = {
+        'X-Agent-Precondition': 'supported',
+        'Cache-Control': 'private, no-store',
+      };
 
+      /** As the routes call it: `GET /:id/expanded` passes true, `GET /:id` passes `next`. */
       await getAgentHandler(mockReq, expandedRes, true);
-      await getAgentHandler(mockReq, basicRes);
+      await getAgentHandler(mockReq, basicRes, jest.fn());
 
-      expect(expandedRes.set).toHaveBeenCalledWith('X-Agent-Precondition', 'supported');
-      expect(basicRes.set).not.toHaveBeenCalled();
+      expect(expandedRes.set).toHaveBeenCalledWith(announced);
+      expect(basicRes.set).toHaveBeenCalledWith(announced);
     });
 
     test('should return the safe Responses API flag in the basic VIEW response', async () => {

@@ -66,7 +66,9 @@ class RacingApi implements RetargetGateway {
   }
 
   /** The server reads as one that checks the precondition. */
-  async checkPreconditionSupport() {}
+  async readAgent(id: string) {
+    return { agent: await this.getAgent(id), preconditionSupported: true };
+  }
 
   async updateAgent(id: string, update: AgentModelUpdate) {
     this.writes.push({ id, update: structuredClone(update) });

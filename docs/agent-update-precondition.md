@@ -69,10 +69,15 @@ Responses:
 - **Mixed versions.** A server without this feature strips `expected` and applies the write
   unconditionally, without the response header. A client that needs the guarantee must treat a
   success without `X-Agent-Precondition: applied` as "not protected" and stop. To find out
-  before writing, read the agent: `GET /api/agents/:id/expanded` answers
-  `X-Agent-Precondition: supported` on a server with the feature. Do not probe with a PATCH: an
-  older server can write even for a body with no update fields (its MCP permission gate
-  rewrites `tools` for an author without the MCP permission).
+  before writing, read the agent: on a server with the feature, the full agent read answers
+  `X-Agent-Precondition: supported` with `Cache-Control: private, no-store`. Both agent routes
+  reach it: `GET /api/agents/:id/expanded`, and `GET /api/agents/:id`, whose route hands
+  Express's `next` to the handler where it expects `expandProperties` (existing behavior, not
+  changed here). Check the header on the read each write is decided on, not once: servers of
+  both versions can answer behind the same origin during a rollout. Do not probe with a PATCH:
+  an older server can write even for a body with no update fields (its MCP permission gate
+  rewrites `tools` for an author without the MCP permission). The header is a statement by the
+  app over HTTPS; an intermediary that forges headers is outside this threat model.
 - **Stored MCP tools.** A conditional update that does not name `tools` skips the MCP
   permission gate, so an author without the MCP permission keeps the MCP tools already saved
   on the agent; an unconditional save still strips them. This is the current behavior, pending

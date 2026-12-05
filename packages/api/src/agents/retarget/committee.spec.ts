@@ -62,7 +62,9 @@ class CasApi implements RetargetGateway {
   }
 
   /** The agents API announces the precondition on its read; this stand-in always checks it. */
-  async checkPreconditionSupport(_id: string) {}
+  async readAgent(id: string) {
+    return { agent: await this.getAgent(id), preconditionSupported: true };
+  }
 
   private matches(expected: AgentRevision): boolean {
     const current = this.agent;
@@ -161,7 +163,10 @@ describe('a failure that needs manual review stays pending', () => {
     api.beforeNextWrite = () => api.edit({ ...TARGET, tools: [] });
     await apply();
 
-    const resolved = await resolveRetarget(list(), 'agent_a', api, options);
+    const resolved = await resolveRetarget(list(), 'agent_a', api, {
+      ...options,
+      trail: trail.slice(),
+    });
     await planRetarget(list(), api, options);
     const again = await apply();
     const verified = await verifyRetarget(list(), trail.slice(), api, options);
@@ -173,9 +178,9 @@ describe('a failure that needs manual review stays pending', () => {
 
   it('refuses to resolve an agent outside the list', async () => {
     const { api, options } = setup();
-    await expect(resolveRetarget(list(), 'agent_other', api, options)).rejects.toThrow(
-      'not in the list',
-    );
+    await expect(
+      resolveRetarget(list(), 'agent_other', api, { ...options, trail: [] }),
+    ).rejects.toThrow('not in the list');
   });
 });
 

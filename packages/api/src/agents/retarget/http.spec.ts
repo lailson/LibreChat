@@ -100,37 +100,35 @@ describe('retarget HTTP gateway', () => {
     });
   });
 
-  it('checks for the precondition with a read, never a PATCH', async () => {
-    const { request, calls } = respond({
-      status: 200,
-      body: { id: 'agent_a' },
-      headers: { 'x-agent-precondition': 'supported' },
+  it('reads the agent a write is decided on, with the capability its server announced', async () => {
+    const { request, calls } = respond(
+      { status: 200, body: { id: 'agent_a' }, headers: { 'x-agent-precondition': 'supported' } },
+      { status: 200, body: { id: 'agent_a' } },
+      { status: 200, body: { id: 'agent_a' }, headers: APPLIED },
+      { status: 404, body: {} },
+    );
+    const gateway = createRetargetGateway(request);
+
+    expect(await gateway.readAgent('agent_a')).toEqual({
+      agent: { id: 'agent_a' },
+      preconditionSupported: true,
     });
-
-    await createRetargetGateway(request).checkPreconditionSupport('agent_a');
-
-    expect(calls).toEqual([
-      { method: 'GET', path: '/api/agents/agent_a/expanded', body: undefined },
-    ]);
+    expect((await gateway.readAgent('agent_a')).preconditionSupported).toBe(false);
+    expect((await gateway.readAgent('agent_a')).preconditionSupported).toBe(false);
+    expect((await gateway.readAgent('agent_a')).agent).toBeNull();
+    expect(calls.every((call) => call.method === 'GET' && call.path.endsWith('/expanded'))).toBe(
+      true,
+    );
   });
 
   it.each([
-    [{ status: 200, body: { id: 'agent_a' } }, 'unprotected:precondition_unsupported'],
-    [
-      { status: 200, body: { id: 'agent_a' }, headers: APPLIED },
-      'unprotected:precondition_unsupported',
-    ],
-    [{ status: 404, body: {} }, 'rejected:http_404'],
     [{ status: 403, body: {} }, 'rejected:http_403'],
     [{ status: 503, body: {} }, 'transient:http_503'],
     [new Error('reset'), 'transient:network'],
-  ])('classifies a capability check answer %#', async (response, expected) => {
-    const { request, calls } = respond(response);
+  ])('classifies a failed read before a write %#', async (response, expected) => {
+    const { request } = respond(response);
 
-    expect(await kindOf(createRetargetGateway(request).checkPreconditionSupport('agent_a'))).toBe(
-      expected,
-    );
-    expect(calls.every((call) => call.method === 'GET')).toBe(true);
+    expect(await kindOf(createRetargetGateway(request).readAgent('agent_a'))).toBe(expected);
   });
 
   it('validates the served catalog', async () => {

@@ -8,8 +8,9 @@ import type {
   RetargetSummary,
   AgentObservation,
 } from './types';
-import type { RetargetOptions } from './engine';
-import { Recorder, sameIntent, sameModel, withReadRetry, readObservation } from './engine';
+import type { RetargetOptions } from './read';
+import { sameModel, withReadRetry, readObservation } from './read';
+import { Recorder, sameIntent } from './engine';
 import { changedFacets } from './fingerprint';
 import { catalogServes } from './checks';
 

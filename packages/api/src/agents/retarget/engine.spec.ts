@@ -78,7 +78,9 @@ class FakeAgentsApi implements RetargetGateway {
   }
 
   /** The server reads as one that checks the precondition. */
-  async checkPreconditionSupport(): Promise<void> {}
+  async readAgent(id: string) {
+    return { agent: await this.getAgent(id), preconditionSupported: true };
+  }
 
   async updateAgent(id: string, update: AgentModelUpdate): Promise<void> {
     this.writes.push({ id, update: structuredClone(update) });

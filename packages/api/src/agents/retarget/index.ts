@@ -1,6 +1,7 @@
 export type * from './types';
 export type { HttpRequest, HttpResponse } from './http';
-export type { ApplyOptions, RetargetOptions } from './engine';
+export type { ApplyOptions } from './engine';
+export type { RetargetOptions } from './read';
 export type { RetargetCliDeps, RetargetMode } from './cli';
 export type {
   BrowserLike,

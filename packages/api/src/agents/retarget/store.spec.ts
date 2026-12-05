@@ -34,9 +34,8 @@ function gateway(): RetargetGateway {
       return { openAI: [SOURCE.model, TARGET.model] };
     },
     /** This store checks the precondition: the agents API announces it on its read. */
-    async checkPreconditionSupport(id) {
-      const agent = await methods.getAgent({ id }, {});
-      if (agent == null) throw new RetargetGatewayError('rejected', 'http_404');
+    async readAgent(id) {
+      return { agent: await this.getAgent(id), preconditionSupported: true };
     },
     async updateAgent(id, update, expected) {
       const race = beforeNextWrite;

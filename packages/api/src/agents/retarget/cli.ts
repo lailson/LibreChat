@@ -162,7 +162,7 @@ async function runMode(
   }
   if (cli.mode === 'resolve') {
     const reader = createRetargetReader(session.request);
-    const record = await resolveRetarget(list, cli.agent as string, reader, options);
+    const record = await resolveRetarget(list, cli.agent as string, reader, { ...options, trail });
     return { counts: { [record.outcome]: 1 }, ok: record.reasons.length === 0, halted: false };
   }
   const gateway = createRetargetGateway(session.request);
