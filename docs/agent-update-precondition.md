@@ -71,9 +71,8 @@ Responses:
   success without `X-Agent-Precondition: applied` as "not protected" and stop. To find out
   before writing, read the agent: on a server with the feature, the full agent read answers
   `X-Agent-Precondition: supported` with `Cache-Control: private, no-store`. Both agent routes
-  reach it: `GET /api/agents/:id/expanded`, and `GET /api/agents/:id`, whose route hands
-  Express's `next` to the handler where it expects `expandProperties` (existing behavior, not
-  changed here). Check the header on the read each write is decided on, not once: servers of
+  reach it: `GET /api/agents/:id/expanded`, and `GET /api/agents/:id`, which today reaches the
+  same branch of the handler. Check the header on the read each write is decided on, not once: servers of
   both versions can answer behind the same origin during a rollout. Do not probe with a PATCH:
   an older server can write even for a body with no update fields (its MCP permission gate
   rewrites `tools` for an author without the MCP permission). The header is a statement by the

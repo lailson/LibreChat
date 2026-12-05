@@ -55,14 +55,25 @@ still has that revision (docs/agent-update-precondition.md), and answers
   `precondition_not_applied` and `write_unconfirmed` (the write landed on an unchecked
   revision; `rollback` accepts its intent), or `rollback_incomplete` with
   `precondition_not_applied` for an automatic restore, and the run stops whatever
-  `--max-failures` says, also when the re-read fails. This window, between one read and the
-  PATCH that follows it, is the residue: at most one unprotected write per run, reported.
+  `--max-failures` says, also when the re-read fails.
+- **Only a confirmed response counts:** a write is protected only when its PATCH response says
+  `X-Agent-Precondition: applied`. A write whose response never arrived (a timeout, a reset
+  after the request was sent, a 5xx) is `write_unconfirmed` even when the re-read finds the
+  agent on the target (`unconfirmed_write:<code>`, `uncertain_write:<code>`,
+  `unverified_write:<code>`), and the run stops whatever `--max-failures` says: the client
+  cannot tell whether a handler with the precondition took it. An automatic restore without
+  its response ends `rollback_incomplete` with `rollback_unconfirmed:<code>` and
+  `write_unconfirmed`, and also stops the run. The next `apply` reconciles the agent first
+  (`reconciled_intent` when nothing but the tool's write landed, `unresolved_intent` for a
+  review otherwise). The residue is therefore at most one write per run without a confirmed
+  precondition, always reported: the one between a read and the PATCH that follows it, or the
+  one whose response was lost.
 - **Trust boundary:** the header is a statement by the app the tool talks to over HTTPS. The
   agent reads are served `Cache-Control: private, no-store`, so a cache does not replay the
   answer of another server version. An intermediary that forges response headers is outside
   this threat model: it could equally rewrite the bodies the tool reads.
 
-What it does not do: stop an owner who saves *after* the tool's write from changing the model
+What it does not do: stop an owner who saves _after_ the tool's write from changing the model
 again. `verify` reports that (`not_on_target`, `edited_since_migration`); the trail and the
 agent's version history show the order.
 
@@ -218,9 +229,22 @@ pending state.
 Read-only towards the stack. Records `resolved` for one listed agent with its current
 observation; it changes nothing on the agent. Use it only after reviewing the version history
 of an agent left with `manual_review_version_history`. A `resolve` settles the agent's pending
-intent, so it is refused while a `writing` intent no run has examined yet is pending (an
-interrupted apply): run `apply` first, which reconciles it (`reconciled_intent`, or
-`unresolved_intent` for the review the `resolve` then records).
+intent, so it is refused while a `writing` intent is still unsettled: one no run has examined
+yet (an interrupted apply), or one the last apply left `write_unconfirmed`. Run `apply` first,
+which reconciles it without writing (`reconciled_intent`, or `unresolved_intent` for the review
+the `resolve` then records). An intent is never settled just because the agent reads unchanged:
+the PATCH it stands for may still be in flight.
+
+When that `apply` cannot reconcile, nothing is written and the refusal stays:
+
+- **The agent reads unchanged and the stack lacks the precondition** (`probe_failed`): deploy
+  the version with the precondition, then `apply` reconciles (a normal migration when the
+  intent provably never landed).
+- **The operator lost EDIT on the agent** (`read_failed:http_403`, or `http_404` when the agent
+  is gone from the operator's view): restore the grant, or run with an account that has it.
+- **To carry on with the other agents meanwhile:** `apply --only <the others>`, or raise
+  `--max-failures`, so the stuck agent does not halt the rest; or take the agent out of the
+  list (a new list needs a new `plan`), leaving it to its version history and the trail.
 
 ### `verify`
 
@@ -269,8 +293,8 @@ set sampling parameter as unknown; the runtime keeps it), `provider_changes`,
 
 Failures: `read_failed:<code>`, `probe_failed:precondition_unsupported`,
 `retry_refused:precondition_unsupported`, `write_rejected:<code>`,
-`uncertain_write:<code>`,
-`unverified_write`, `write_unconfirmed`, `state_changed_after_failed_write`,
+`uncertain_write:<code>`, `unconfirmed_write:<code>`, `rollback_unconfirmed:<code>`,
+`unverified_write:<code>`, `write_unconfirmed`, `state_changed_after_failed_write`,
 `write_rejected:precondition_failed`, `precondition_not_applied`, `revision_unknown`,
 `trail_write_failed` (the run stops),
 `intent_target_mismatch`, `target_mismatch`,

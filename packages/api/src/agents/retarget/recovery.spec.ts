@@ -40,6 +40,10 @@ class Fleet implements RetargetGateway {
    * and a PATCH ignores `expected` and writes unconditionally, without the header.
    */
   legacy = false;
+  /** Reads announce the precondition, but PATCHes reach a handler without it (a mixed pool). */
+  legacyPatches = false;
+  /** The server handles each PATCH, then its response is lost on the way back. */
+  loseResponses = false;
   /** Runs as a PATCH arrives, before the server handles it: a swap mid-request. */
   beforePatch: ((id: string) => void) | null = null;
   /** Runs after a PATCH landed: a swap between two of the tool's requests. */
@@ -99,17 +103,20 @@ class Fleet implements RetargetGateway {
   async updateAgent(id: string, update: AgentModelUpdate, expected: AgentRevision) {
     this.events.push(`patch:${id}`);
     this.beforePatch?.(id);
-    if (this.legacy) {
+    if (this.legacy || this.legacyPatches) {
       this.writes.push({ id, update });
       this.edit(id, { ...update });
+      if (this.loseResponses) throw new RetargetGatewayError('uncertain', 'network');
       throw new RetargetGatewayError('unprotected', 'precondition_not_applied');
     }
     if (!this.matches(id, expected)) {
       throw new RetargetGatewayError('rejected', 'precondition_failed');
     }
+    const lose = this.loseResponses;
     this.writes.push({ id, update });
     this.edit(id, { ...this.sideEffect, ...update });
     this.afterPatch?.(id);
+    if (lose) throw new RetargetGatewayError('uncertain', 'network');
   }
 }
 
@@ -574,5 +581,88 @@ describe('a resolution settles only an intent a run has examined (R3)', () => {
       expect.arrayContaining(['unresolved_intent', 'preserved_changed:tools', MANUAL_REVIEW]),
     );
     expect(resolved.outcome).toBe('resolved');
+  });
+});
+
+/**
+ * Committee r6 on 74c03f93fa (Astra 1-2): a write counts as protected only when the PATCH
+ * response confirmed the precondition. A lost response, even with the agent read back on the
+ * target, is unconfirmed and stops the run: it may have reached a handler without it.
+ */
+describe('a write whose response was lost stops the run (E1)', () => {
+  const patches = (api: Fleet) => api.events.filter((e) => e.startsWith('patch:'));
+
+  it('stops after a lost response from a handler without the precondition', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a', 'agent_b']);
+    await planRetarget(list, api, options);
+    api.legacyPatches = true;
+    api.loseResponses = true;
+
+    const result = await apply({ maxFailures: 5 });
+
+    const record = last(applies(trail, 'agent_a')) as TrailRecord;
+    expect(patches(api)).toEqual(['patch:agent_a']);
+    expect(record.outcome).toBe('failed');
+    expect(record.reasons).toContain(WRITE_UNCONFIRMED);
+    expect(applies(trail, 'agent_b').map((r) => r.outcome)).toEqual(['not_attempted']);
+    expect(api.agents.agent_b.version).toBe(1);
+    expect(result.halted).toBe(true);
+  });
+
+  it('stops after a lost response to the automatic restore', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a', 'agent_b']);
+    await planRetarget(list, api, options);
+    api.sideEffect = { tools: [] };
+    api.afterPatch = () => {
+      api.sideEffect = null;
+      api.afterPatch = null;
+      api.legacyPatches = true;
+      api.loseResponses = true;
+    };
+
+    const result = await apply({ maxFailures: 5 });
+
+    const record = last(applies(trail, 'agent_a')) as TrailRecord;
+    expect(patches(api)).toEqual(['patch:agent_a', 'patch:agent_a']);
+    expect(record.outcome).toBe('rollback_incomplete');
+    expect(record.reasons).toEqual(expect.arrayContaining([WRITE_UNCONFIRMED, MANUAL_REVIEW]));
+    expect(applies(trail, 'agent_b').map((r) => r.outcome)).toEqual(['not_attempted']);
+    expect(result.halted).toBe(true);
+  });
+
+  it('stops on a lost response from a server with the precondition too, and reconciles it next', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a', 'agent_b']);
+    await planRetarget(list, api, options);
+    /** The write landed under the precondition, but the client cannot tell which handler. */
+    api.loseResponses = true;
+
+    const first = await apply({ maxFailures: 5 });
+    const firstRecord = last(applies(trail, 'agent_a')) as TrailRecord;
+    api.loseResponses = false;
+    const second = await apply({ maxFailures: 5 });
+
+    expect(first.halted).toBe(true);
+    expect(firstRecord.reasons).toContain(WRITE_UNCONFIRMED);
+    expect(applies(trail, 'agent_b').map((r) => r.outcome)).toEqual([
+      'not_attempted',
+      'writing',
+      'migrated',
+    ]);
+    expect(last(applies(trail, 'agent_a'))?.reasons).toContain('reconciled_intent');
+    expect(second).toEqual({ counts: { migrated: 2 }, ok: true, halted: false });
+  });
+});
+
+describe('resolve names what is pending (R6)', () => {
+  it('says the write is still unconfirmed once an apply has examined it', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    api.legacyPatches = true;
+    api.loseResponses = true;
+    await apply();
+
+    await expect(
+      resolveRetarget(list, 'agent_a', api, { ...options, trail: trail.slice() }),
+    ).rejects.toThrow('refused: the last write to the agent is still unconfirmed');
   });
 });

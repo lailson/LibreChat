@@ -316,8 +316,13 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
   /** Durable before the PATCH, so an interrupted run still leaves what to roll back from. */
   await recorder.intent({ ...planned, outcome: 'writing' });
   const write = await writeOnce(entry, plan.update, plan.before, list.target, gateway, options);
-  /** An unprotected write, or a server that lost the precondition, stops the run. */
-  if (!write.landed && (write.unprotected || write.abort)) recorder.aborted = true;
+  /**
+   * An unprotected or unconfirmed write, or a server that lost the precondition, stops the
+   * run: at most one write per run goes without a response confirming the precondition.
+   */
+  if (!write.landed && (write.unprotected || write.abort || write.unconfirmed)) {
+    recorder.aborted = true;
+  }
   let after: AgentObservation | null;
   let afterSupported: boolean;
   try {
@@ -552,9 +557,15 @@ export async function resolveRetarget(
   const entry = list.agents.find((candidate) => candidate.id === id);
   if (entry == null) throw new RetargetSafeError('refused: the agent is not in the list');
   const recorder = new Recorder(options, 'resolve', list);
-  if (pendingIntent(id, options.trail, recorder) != null) {
+  const intent = pendingIntent(id, options.trail, recorder);
+  if (intent != null) {
+    const examined = options.trail
+      .slice(options.trail.lastIndexOf(intent) + 1)
+      .some((record) => record.id === id && record.mode === 'apply' && recorder.inScope(record));
     throw new RetargetSafeError(
-      'refused: an interrupted write for the agent was never examined; run apply first',
+      examined
+        ? 'refused: the last write to the agent is still unconfirmed; run apply where the agent can be read, on a server with the precondition, to reconcile it'
+        : 'refused: an interrupted write for the agent was never examined; run apply first',
     );
   }
   const after = await readObservation(id, reader, options);

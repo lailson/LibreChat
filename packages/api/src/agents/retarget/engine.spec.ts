@@ -341,15 +341,20 @@ describe('applyRetarget', () => {
     expect(summary.counts).toEqual({ failed: 1, migrated: 1 });
   });
 
-  it('does not repeat a write that landed although the response was lost', async () => {
+  it('does not repeat a write that landed although the response was lost, nor count it', async () => {
     const { api, trail, options } = setup();
     api.seed({ id: 'agent_a' });
     api.writeFaults = [{ kind: 'uncertain', applied: true }];
 
-    await applyRetarget(list(['agent_a']), api, options);
+    const summary = await applyRetarget(list(['agent_a']), api, options);
 
+    /** No response confirmed the precondition: unconfirmed, and the run stops. */
     expect(api.writes).toHaveLength(1);
-    expect(trail[0].outcome).toBe('migrated');
+    expect(summary.halted).toBe(true);
+    expect(trail[0].outcome).toBe('failed');
+    expect(trail[0].reasons).toEqual(
+      expect.arrayContaining(['unconfirmed_write:network', 'write_unconfirmed']),
+    );
     expect(api.agents.get('agent_a')!.version).toBe(4);
   });
 

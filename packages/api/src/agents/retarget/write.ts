@@ -8,9 +8,9 @@ import type {
 } from './types';
 import type { RetargetOptions } from './read';
 import { errorCode, sameModel, observeWith, withReadRetry, readObservation } from './read';
+import { MANUAL_REVIEW, WRITE_UNCONFIRMED } from './intent';
 import { RetargetGatewayError } from './types';
 import { changedFacets } from './fingerprint';
-import { MANUAL_REVIEW } from './intent';
 
 /**
  * The tool's writes: every PATCH (the migration, its retry, the automatic restore and the
@@ -123,7 +123,14 @@ export async function restoreModel(
     if (error instanceof RetargetGatewayError && error.kind === 'unprotected') {
       reasons.push(PRECONDITION_NOT_APPLIED);
       abort = true;
-    } else if (!(error instanceof RetargetGatewayError) || error.kind === 'rejected') {
+    } else if (error instanceof RetargetGatewayError && error.kind !== 'rejected') {
+      /**
+       * No response confirmed the precondition: even a clean re-read cannot tell whether a
+       * handler without it took the restore. Reported unconfirmed, and the run stops.
+       */
+      reasons.push(`rollback_unconfirmed:${errorCode(error)}`, WRITE_UNCONFIRMED);
+      abort = true;
+    } else {
       const after = await readObservation(id, gateway, options);
       return {
         outcome: 'rollback_incomplete',
@@ -155,13 +162,18 @@ export type WriteResult =
       unprotected?: boolean;
       /** Nothing more may be sent to this server: the run must stop. */
       abort?: boolean;
-      /** An earlier attempt of ours may still have landed: the next apply reconciles it. */
+      /**
+       * An attempt of ours may have landed without a response confirming the precondition:
+       * the run stops, and the next apply reconciles it.
+       */
       unconfirmed?: boolean;
     };
 
 /**
  * Applies the update at most twice: a second attempt only when a re-read proves the first
- * one did not land (same revision as before), never on a rejection. Both attempts carry the
+ * one did not land (same revision as before), never on a rejection. Only a response that
+ * confirmed the precondition counts as landed: an agent read back on the target after a lost
+ * response may have been written by a handler without it, so that is `unconfirmed`. Both attempts carry the
  * revision of `before` as the PATCH precondition, so whichever reaches the server second (a
  * retry, or a timed-out first attempt that was still running) is refused instead of landing on
  * a revision it was not decided on.
@@ -206,13 +218,28 @@ export async function writeOnce(
         basis = await readForWrite(entry.id, gateway, options);
       } catch {
         /** Neither confirmed nor refuted: the intent record is what recovers it. */
-        return { landed: false, reason: `unverified_write:${errorCode(error)}` };
+        return {
+          landed: false,
+          reason: `unverified_write:${errorCode(error)}`,
+          unconfirmed: true,
+        };
       }
       const now = basis.observation;
-      if (now != null && sameModel(now, target)) return { landed: true };
+      if (now != null && sameModel(now, target)) {
+        /** It landed, but no response said under which handler. */
+        return {
+          landed: false,
+          reason: `unconfirmed_write:${errorCode(error)}`,
+          unconfirmed: true,
+        };
+      }
       const untouched = now != null && sameRevision(now, before);
       if (!untouched || attempt === 2) {
-        return { landed: false, reason: `uncertain_write:${errorCode(error)}` };
+        return {
+          landed: false,
+          reason: `uncertain_write:${errorCode(error)}`,
+          unconfirmed: true,
+        };
       }
       if (!basis.supported) {
         /** The retry would reach a server without the precondition: never sent. */
