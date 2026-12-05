@@ -533,9 +533,9 @@ jobs:
           MEILI_HOST: http://127.0.0.1:${{ job.services.meili.ports['7700'] }}
         run: cd api && npx --no-install jest --config test/tenant-invasion/jest.config.cjs --runInBand --forceExit
       # Jest's exit code cannot see a suite that was renamed away, never ran, or
-      # was emptied: each suite must also pass its floor of cases (reporter.cjs).
+      # was emptied: each suite must also pass exactly its count of cases (reporter.cjs).
       - name: Report is negative with every suite present and at its floor
-        run: jq -e '.result == "negative" and (.missingSuites | length) == 0 and (.belowMinimum | length) == 0' tenant-invasion-report.json
+        run: jq -e '.result == "negative" and (.missingSuites | length) == 0 and (.belowMinimum | length) == 0 and (.aboveFloor | length) == 0' tenant-invasion-report.json
       - name: Preserve case results, pushed head and tested merge commit
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -667,6 +667,16 @@ jobs:
       # dois juntos. A base já é a 0.8.8: a reavaliação está devida.
       - name: Test api
         run: cd api && npm run test:ci -- --forceExit --maxWorkers=2
+      # A suíte acima ordena os specs por tamanho e duração, e o worker em que
+      # cada um cai varia: a run 46864099330 perdeu o EndpointService.spec só
+      # porque o loadAsyncEndpoints.spec caiu antes dele no mesmo worker (o
+      # resolver do jest é um por worker e cacheia o ID do módulo). Aqui a
+      # ordem é fixa e o worker é um só, então a combinação roda sempre.
+      # Pares em api/test/order/sequences.cjs. `!cancelled()` pelo mesmo
+      # motivo do passo de config abaixo.
+      - name: Test api (suites in a fixed order)
+        if: ${{ !cancelled() }}
+        run: cd api && npm run test:order -- --forceExit
       # `config/jest.config.js` existia com quatro specs e NENHUM script do repo
       # o executava — nem o package.json, nem o local-ci, nem este workflow. O
       # resultado medido em 12/09/2026: um spec quebrado havia tempo

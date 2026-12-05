@@ -1,4 +1,4 @@
-jest.mock('sharp', () => jest.fn(), { virtual: true });
+jest.mock('sharp', () => jest.fn());
 
 const { cleanFileName, getContentDisposition } = require('./files');
 

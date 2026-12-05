@@ -1,6 +1,6 @@
 import { SYSTEM_TENANT_ID } from '@librechat/data-schemas';
 
-interface TenantStamped {
+export interface TenantStamped {
   tenantId?: string | null;
 }
 
@@ -20,6 +20,20 @@ export type ScopedAclEntry<U, G> = Omit<
 > & { userInfo?: U; groupInfo?: G };
 
 /**
+ * Whether a document reached through an `_id` join belongs to the active
+ * tenant. With no tenant or the system tenant there is nothing to scope.
+ */
+export function joinedInTenant(
+  joined: TenantStamped | undefined,
+  tenantId: string | undefined,
+): boolean {
+  if (!tenantId || tenantId === SYSTEM_TENANT_ID) {
+    return true;
+  }
+  return joined?.tenantId === tenantId;
+}
+
+/**
  * The concise `$lookup` form joins by `_id` alone (DocumentDB rejects the
  * sub-pipeline that could pin the tenant), so a planted or legacy ACL row can
  * point at another tenant's user, group or access role. Drop each joined
@@ -34,11 +48,10 @@ export function scopeAclJoins<U extends TenantStamped, G extends TenantStamped>(
   if (!tenantId || tenantId === SYSTEM_TENANT_ID) {
     return { ...rest, accessRoleId, userInfo, groupInfo };
   }
-  const inTenant = (joined?: TenantStamped) => joined?.tenantId === tenantId;
   return {
     ...rest,
     accessRoleId: roleTenantId == null || roleTenantId === tenantId ? accessRoleId : undefined,
-    userInfo: inTenant(userInfo) ? userInfo : undefined,
-    groupInfo: inTenant(groupInfo) ? groupInfo : undefined,
+    userInfo: joinedInTenant(userInfo, tenantId) ? userInfo : undefined,
+    groupInfo: joinedInTenant(groupInfo, tenantId) ? groupInfo : undefined,
   };
 }

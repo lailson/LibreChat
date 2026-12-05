@@ -26,17 +26,20 @@ const mockDataProvider = {
   isAssistantsEndpoint: (endpoint) => endpoint === 'assistants' || endpoint === 'azureAssistants',
 };
 
-jest.mock(
-  '@librechat/api',
-  () => ({
-    sendEvent: jest.fn(),
-    isEnabled: (value) => value === true || value === 'true' || value === '1',
-    isUserProvided: (value) => value === 'user_provided',
-  }),
-  { virtual: true },
-);
+/*
+ * Not `virtual`: both packages are installed. Jest keeps one resolver per worker and caches
+ * module IDs by (from, name) only, so a suite that resolved `@librechat/api` from
+ * EndpointService.js earlier in the same worker hands this require the real path's ID,
+ * which a virtual mock (keyed by the bare name) never matches; the real package then loads
+ * against the stub data-provider below. See test/order for the suite order that proved it.
+ */
+jest.mock('@librechat/api', () => ({
+  sendEvent: jest.fn(),
+  isEnabled: (value) => value === true || value === 'true' || value === '1',
+  isUserProvided: (value) => value === 'user_provided',
+}));
 
-jest.mock('librechat-data-provider', () => mockDataProvider, { virtual: true });
+jest.mock('librechat-data-provider', () => mockDataProvider);
 
 jest.mock('~/server/utils/handleText', () => ({
   generateConfig: (key) => (key ? { userProvide: key === 'user_provided' } : false),

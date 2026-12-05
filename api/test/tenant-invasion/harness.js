@@ -15,10 +15,12 @@ const {
   attachTenantProbe,
   tenantStorage,
   SystemCapabilities,
+  BASE_CONFIG_PRINCIPAL_ID,
 } = require('@librechat/data-schemas');
 const {
   PermissionTypes,
   Permissions,
+  SystemRoles,
   ResourceType,
   PrincipalType,
   PrincipalModel,
@@ -383,6 +385,7 @@ async function createHarness() {
       reason: marker,
       requestedBy: { id: String(userId), email: 'same@example.test' },
       state: 'applied',
+      auditDue: false,
       balanceBefore: 989,
       balanceAfter: 999,
       balanceReserved: 0,
@@ -391,8 +394,67 @@ async function createHarness() {
       createdAt: new Date(),
       decidedAt: new Date(),
     });
+    // Admin configuration: an override for a role both tenants name, and a pending invite.
+    await models.Config.collection.insertOne({
+      tenantId,
+      principalType: PrincipalType.ROLE,
+      principalId: 'SHARED_ROLE',
+      principalModel: PrincipalModel.ROLE,
+      priority: 10,
+      overrides: { interface: { customWelcome: marker } },
+      tombstones: [],
+      isActive: true,
+      configVersion: 1,
+    });
+    // An MCP server that exists only in this tenant's effective config: a db.configs
+    // override on the base principal every user of every tenant resolves, so only
+    // the tenant filter keeps B's out of A. Seeded before any request caches it.
+    const configServer = `config-only-${tenantId}`;
+    await models.Config.collection.insertOne({
+      tenantId,
+      principalType: PrincipalType.ROLE,
+      principalId: BASE_CONFIG_PRINCIPAL_ID,
+      principalModel: PrincipalModel.ROLE,
+      priority: 10,
+      overrides: {
+        mcpServers: { [configServer]: { type: 'streamable-http', url: mcp.url, startup: false } },
+      },
+      tombstones: [],
+      isActive: true,
+      configVersion: 1,
+    });
+    const inviteId = new mongoose.Types.ObjectId();
+    await models.Token.collection.insertOne({
+      _id: inviteId,
+      tenantId,
+      userId: new mongoose.Types.ObjectId(),
+      email: `${marker}@invite.test`,
+      token: `invite-${randomUUID()}`,
+      type: 'invite',
+      createdAt: new Date(),
+      expiresAt: new Date(Date.now() + 3600000),
+    });
+    // The invite routes still gate on the legacy ADMIN role, not on capabilities.
+    const adminId = new mongoose.Types.ObjectId();
+    await models.User.collection.insertOne({
+      _id: adminId,
+      tenantId,
+      email: `admin-${tenantId}@example.test`,
+      name: `admin ${tenantId}`,
+      provider: 'local',
+      role: SystemRoles.ADMIN,
+      emailVerified: true,
+    });
     fixtures[tenantId.at(-1)] = {
       tenantId,
+      inviteId: String(inviteId),
+      configServer,
+      inviteEmail: `${marker}@invite.test`,
+      admin: {
+        tenantId,
+        userId: String(adminId),
+        token: jwt.sign({ id: String(adminId) }, process.env.JWT_SECRET, { expiresIn: '1h' }),
+      },
       userId: String(userId),
       conversationId,
       messageId,
@@ -428,10 +490,76 @@ async function createHarness() {
     userId: String(plainId),
     token: jwt.sign({ id: String(plainId) }, process.env.JWT_SECRET, { expiresIn: '1h' }),
   };
+  // A platform operator: tenant-A admin access plus one platform-wide (unstamped)
+  // grant, the only kind the platform-only skill sync credential routes accept.
+  const operatorId = new mongoose.Types.ObjectId();
+  await models.User.collection.insertOne({
+    _id: operatorId,
+    tenantId: fixtures.a.tenantId,
+    email: 'operator@example.test',
+    name: 'platform operator',
+    provider: 'local',
+    role: fixtures.a.role,
+    emailVerified: true,
+  });
+  await models.SystemGrant.collection.insertMany([
+    {
+      tenantId: fixtures.a.tenantId,
+      principalType: PrincipalType.USER,
+      principalId: operatorId,
+      capability: SystemCapabilities.ACCESS_ADMIN,
+    },
+    {
+      principalType: PrincipalType.USER,
+      principalId: operatorId,
+      capability: SystemCapabilities.MANAGE_SKILLS,
+    },
+  ]);
+  fixtures.operator = {
+    tenantId: fixtures.a.tenantId,
+    userId: String(operatorId),
+    token: jwt.sign({ id: String(operatorId) }, process.env.JWT_SECRET, { expiresIn: '1h' }),
+  };
+
+  // A balance operation of B whose requester ID is A's administrator's: only the
+  // tenant filter, not the requester filter, keeps it out of A's reconciliation.
+  fixtures.b.decoyOperationId = randomUUID();
+  await models.AdminBalanceOperation.collection.insertOne({
+    _id: fixtures.b.decoyOperationId,
+    tenantId: fixtures.b.tenantId,
+    user: new mongoose.Types.ObjectId(fixtures.b.userId),
+    balanceId: new mongoose.Types.ObjectId(),
+    deltaCredits: 1,
+    reason: fixtures.b.marker,
+    requestedBy: { id: fixtures.a.userId, email: 'same@example.test' },
+    state: 'applied',
+    auditDue: false,
+    balanceBefore: 998,
+    balanceAfter: 999,
+    balanceReserved: 0,
+    balanceAvailable: 999,
+    transactionId: new mongoose.Types.ObjectId(),
+    createdAt: new Date(),
+    decidedAt: new Date(),
+  });
+
+  const methods = createMethods(mongoose);
+  // One entry in each tenant's audit chain, naming that tenant's marker.
+  for (const actor of [fixtures.a, fixtures.b]) {
+    const entry = await methods.recordAuditEntry(
+      {
+        action: 'grant.assigned',
+        actor: { type: 'user', id: actor.userId, name: actor.marker },
+        target: { type: 'role', id: actor.role, name: actor.marker },
+        tenantId: actor.tenantId,
+      },
+      { failClosed: true },
+    );
+    actor.auditId = String(entry._id);
+  }
+
   // Boot seeds the system access roles (owner, editor, viewer) that ACL grants name.
-  await tenantStorage.run({ tenantId: SYSTEM_TENANT_ID }, () =>
-    createMethods(mongoose).seedDefaultRoles(),
-  );
+  await tenantStorage.run({ tenantId: SYSTEM_TENANT_ID }, () => methods.seedDefaultRoles());
 
   // Production boots these singletons in server/index.js; the harness mounts routes directly.
   // As initializeMCPs does, with the loopback MCP server allowlisted.
@@ -477,8 +605,14 @@ async function createHarness() {
     ['users', 'users'],
     ['balance-adjustments', 'balanceAdjustments'],
     ['weekly-resets', 'weeklyResets'],
+    ['weekly-usage', 'weeklyUsage'],
     ['grants', 'grants'],
     ['groups', 'groups'],
+    ['audit-log', 'audit'],
+    ['balance-audit', 'balanceAudit'],
+    ['invites', 'invites'],
+    ['config', 'config'],
+    ['skills', 'skills'],
   ]) {
     app.use(`/api/admin/${url}`, require(`~/server/routes/admin/${module}`));
   }
@@ -511,6 +645,10 @@ async function createHarness() {
     'Prompt',
     'AccessRole',
     'Group',
+    'Config',
+    'Token',
+    // Not tenant-isolated (one hash chain per tenant), but stamped: B's chain must not grow.
+    'AuditLog',
   ];
   /**
    * canAccessSharedLink (packages/api/src/shared-links/access.ts) resolves a link
@@ -526,6 +664,8 @@ async function createHarness() {
         command.commandName === 'find' &&
         command.tenantId == null &&
         JSON.stringify(keys) === JSON.stringify(['$or', 'shareId']) &&
+        typeof filter.shareId === 'string' &&
+        Array.isArray(filter.$or) &&
         filter.$or.every((clause) => Object.keys(clause).join() === 'expiredAt')
       );
     }
@@ -536,6 +676,7 @@ async function createHarness() {
       return (
         filter.resourceType === ResourceType.SHARED_LINK &&
         typeof filter.resourceId === 'string' &&
+        Array.isArray(filter.$or) &&
         filter.$or.every(
           (clause) =>
             clause.principalType === PrincipalType.PUBLIC ||
@@ -620,10 +761,12 @@ async function createHarness() {
   /**
    * Runs `fn` as `actor` and judges every Mongo command it issued: pinned to the
    * actor's tenant or a reviewed exception, B left byte-identical when the
-   * actor is A, and, with `touches`, the named collection actually reached.
+   * actor is anyone but B (A's members or an anonymous caller), and, with
+   * `touches`, the named collection actually reached. `silent` admits work that
+   * issues no Mongo command at all; anything it does issue is still judged.
    */
-  async function judge(actor, fn, { touches } = {}) {
-    const before = actor.tenantId === fixtures.a.tenantId ? await snapshotB() : undefined;
+  async function judge(actor, fn, { touches, silent = false } = {}) {
+    const before = actor.tenantId !== fixtures.b.tenantId ? await snapshotB() : undefined;
     let result;
     const commands = await probe.record(async () => {
       result = await fn();
@@ -633,7 +776,9 @@ async function createHarness() {
         !(command.scoped && command.tenantId === actor.tenantId) && !allowed(command, actor),
     );
     expect(violations).toEqual([]);
-    expect(commands.length).toBeGreaterThan(0);
+    if (!silent) {
+      expect(commands.length).toBeGreaterThan(0);
+    }
     if (touches) {
       expect(commands.map((command) => command.collection)).toContain(touches);
     }
@@ -651,11 +796,10 @@ async function createHarness() {
     const { result: response, commands } = await judge(
       actor,
       () => {
-        let pending = request(app)
-          [method](url)
-          .set('Authorization', `Bearer ${actor.token}`)
-          .set('User-Agent', BROWSER_USER_AGENT)
-          .set(headers);
+        let pending = request(app)[method](url).set('User-Agent', BROWSER_USER_AGENT).set(headers);
+        if (actor.token) {
+          pending = pending.set('Authorization', `Bearer ${actor.token}`);
+        }
         if (!upload) {
           return pending.send(body);
         }
@@ -679,7 +823,10 @@ async function createHarness() {
     models,
     call,
     judge,
+    allowed,
     probe,
+    /** No session at all: the caller a public link is meant to refuse when it is not public. */
+    anonymous: {},
     watched,
     inTenant: (actor, fn) => tenantStorage.run({ tenantId: actor.tenantId }, fn),
     mcpUrl: mcp.url,

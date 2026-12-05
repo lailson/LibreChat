@@ -3,16 +3,19 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 /**
- * F1 (http, surface), F2 (search, vectors); F3 is the probe inside every one of
- * them. Each suite must pass at least this many cases: a suite emptied or cut
- * down would otherwise still count as present. Raise a floor with its suite.
+ * F1 (admin, http, surface), F2 (search, vectors); F3 is the probe inside every
+ * one of them. Each suite must pass exactly this many cases: below, a suite
+ * emptied or cut down would still count as present; above, a case added without
+ * raising the count would leave slack for a later deletion to hide in. Change a
+ * count in the same commit as its suite.
  */
 const REQUIRED_SUITES = {
-  'http.spec.js': 103,
-  'reporter.spec.js': 4,
+  'admin.spec.js': 17,
+  'http.spec.js': 125,
+  'reporter.spec.js': 5,
   'retarget.spec.js': 6,
   'search.spec.js': 4,
-  'surface.spec.js': 38,
+  'surface.spec.js': 41,
   'vectors.spec.js': 7,
 };
 
@@ -40,9 +43,13 @@ class InvasionReporter {
     const belowMinimum = Object.entries(REQUIRED_SUITES)
       .filter(([suite, minimum]) => passedBySuite.has(suite) && passedBySuite.get(suite) < minimum)
       .map(([suite, minimum]) => ({ suite, passed: passedBySuite.get(suite), minimum }));
+    const aboveFloor = Object.entries(REQUIRED_SUITES)
+      .filter(([suite, floor]) => passedBySuite.get(suite) > floor)
+      .map(([suite, floor]) => ({ suite, passed: passedBySuite.get(suite), floor }));
     const complete =
       missing.length === 0 &&
       belowMinimum.length === 0 &&
+      aboveFloor.length === 0 &&
       results.numFailedTestSuites === 0 &&
       results.numFailedTests === 0 &&
       results.numPendingTests === 0 &&
@@ -65,6 +72,7 @@ class InvasionReporter {
       failedSuites: results.numFailedTestSuites,
       missingSuites: missing,
       belowMinimum,
+      aboveFloor,
     };
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.writeFileSync(destination, `${JSON.stringify(report, null, 2)}\n`);

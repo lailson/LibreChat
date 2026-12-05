@@ -17,6 +17,7 @@ const adminAuditLog = require('./admin/audit');
 const adminBalanceAdjustments = require('./admin/balanceAdjustments');
 const adminBalanceAudit = require('./admin/balanceAudit');
 const adminWeeklyResets = require('./admin/weeklyResets');
+const adminWeeklyUsage = require('./admin/weeklyUsage');
 const endpoints = require('./endpoints');
 const staticRoute = require('./static');
 const messages = require('./messages');
@@ -71,6 +72,7 @@ module.exports = {
   adminBalanceAdjustments,
   adminBalanceAudit,
   adminWeeklyResets,
+  adminWeeklyUsage,
   keys,
   apiKeys,
   user,

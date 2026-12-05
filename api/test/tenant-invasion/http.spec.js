@@ -54,6 +54,7 @@ const OWN_EVIDENCE = {
   'agent ACL': (b) => b.userId,
   'MCP server': (b) => b.resourceIds.MCPServer,
   role: (b) => b.role,
+  'weekly usage': (b) => b.userId,
 };
 
 /** Denied, or a reviewed no-op status; never B's data. */
@@ -107,6 +108,8 @@ describe('same-database HTTP tenant invasion', () => {
       'AdminBalanceOperation',
       'SharedLink',
       'Transaction',
+      'Config',
+      'Token',
     ];
     for (const name of touched) {
       expect(watched).toContain(models[name].collection.collectionName);
@@ -141,6 +144,7 @@ describe('same-database HTTP tenant invasion', () => {
     ['role', (b) => `/api/admin/roles/${b.role}`],
     ['balance adjustment', (b) => `/api/admin/balance-adjustments/${b.operationId}`],
     ['weekly reset', (b) => `/api/admin/weekly-resets/${b.userId}/${b.resetId}`],
+    ['weekly usage', (b) => `/api/admin/weekly-usage/${b.userId}`],
   ])('reading B %s by guessed ID', (name, url) => {
     it('is served to B itself (positive control)', async () => {
       const { b, call } = harness;
@@ -507,6 +511,25 @@ describe('same-database HTTP tenant invasion', () => {
         arg: { conversationId, title: 'again' },
       });
       expect(second.status).toBe(404);
+      // The stale grant still lets the save run: one findAndModify that finds
+      // nothing. It must stay pinned to this conversation, A's user and A's
+      // tenant, so it can change nothing else; the read below proves it created nothing.
+      const writes = second.commands.filter((command) => WRITE_COMMANDS.has(command.commandName));
+      expect(
+        writes.map(({ commandName, collection, tenantId, predicate }) => ({
+          commandName,
+          collection,
+          tenantId,
+          filter: JSON.parse(predicate)[0],
+        })),
+      ).toEqual([
+        {
+          commandName: 'findAndModify',
+          collection: 'conversations',
+          tenantId: a.tenantId,
+          filter: { conversationId, user: a.userId, tenantId: a.tenantId },
+        },
+      ]);
       const resurrected = await inTenant(a, () =>
         models.Conversation.findOne({ conversationId }).lean().exec(),
       );
@@ -522,6 +545,23 @@ describe('same-database HTTP tenant invasion', () => {
       expectNotFoundWithoutWrite(forB, b);
       expectNotFoundWithoutWrite(forNothing, b);
       expect(forB.body).toEqual(forNothing.body);
+    });
+
+    it("serves each tenant its own config-override server, and A B's as a missing name", async () => {
+      const { a, b, call } = harness;
+      // Positive controls; B's read also warms whatever its lookups cache.
+      for (const actor of [b, a]) {
+        const own = await call(actor, 'get', `/api/mcp/servers/${actor.configServer}`);
+        expect(own.status).toBe(200);
+        // The body carries the config, not the name: 'config' says where it came from.
+        expect(own.body.source).toBe('config');
+      }
+      const forB = await call(a, 'get', `/api/mcp/servers/${b.configServer}`);
+      const forNothing = await call(a, 'get', `/api/mcp/servers/config-only-${randomUUID()}`);
+      expectNotFoundWithoutWrite(forB, b);
+      expectNotFoundWithoutWrite(forNothing, b);
+      expect(forB.body).toEqual(forNothing.body);
+      expect(forB.text).not.toContain(b.configServer);
     });
 
     describe('the same routes still change what A owns (positive controls)', () => {
