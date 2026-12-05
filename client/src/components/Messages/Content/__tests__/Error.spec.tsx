@@ -803,6 +803,27 @@ describe('Error — token balance and context budget', () => {
   });
 
   it.each([
+    [false, /^You have reached your daily general limit\. It resets every day at 00:00\.$/],
+    [
+      true,
+      /^This agent calls another agent .+ daily general limit.+ It resets every day at 00:00\.$/,
+    ],
+  ])('a daily General refusal (connected: %s) names the day, not the week', (connected, copy) => {
+    renderError({
+      type: ViolationTypes.TOKEN_BALANCE,
+      weekly: {
+        bar: 'general',
+        window: 'day',
+        resetsAt: '2026-11-26T03:00:00.000Z',
+        timezone: 'America/Fortaleza',
+        ...(connected ? { connected: true } : {}),
+      },
+    });
+
+    expect(screen.getByText(copy)).toBeInTheDocument();
+  });
+
+  it.each([
     ['general', /^You have reached your weekly general limit\. It resets .+ 00:00\.$/],
     ['premium', /^You have reached your weekly limit for premium models\. It resets .+ 00:00; /],
   ])('names the exhausted %s weekly bar and its reset without credit amounts', (bar, copy) => {

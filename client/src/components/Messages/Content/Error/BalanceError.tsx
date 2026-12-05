@@ -9,7 +9,7 @@ import {
   readNumber,
   readString,
 } from './parts';
-import { formatWeeklyReset } from '~/components/Nav/SettingsTabs/Balance/weekly';
+import { formatDailyReset, formatWeeklyReset } from '~/components/Nav/SettingsTabs/Balance/weekly';
 import { useLocalize } from '~/hooks';
 
 type GenerationRow = {
@@ -54,7 +54,22 @@ const connectedWeeklyCopy: Record<string, TranslationKeys> = {
   premium: 'com_error_weekly_premium_connected',
 };
 
-type WeeklyRefusal = { copy: TranslationKeys; resetsAt?: string; timezone?: string };
+const dailyCopy: Record<string, TranslationKeys> = {
+  general: 'com_error_daily_general',
+  premium: 'com_error_daily_premium',
+};
+
+const connectedDailyCopy: Record<string, TranslationKeys> = {
+  general: 'com_error_daily_general_connected',
+  premium: 'com_error_daily_premium_connected',
+};
+
+type WeeklyRefusal = {
+  copy: TranslationKeys;
+  resetsAt?: string;
+  timezone?: string;
+  daily?: boolean;
+};
 
 /**
  * Any `weekly` object marks a weekly refusal: `{bar, resetsAt, timezone}` names the exhausted
@@ -71,8 +86,18 @@ function readWeekly(json: ErrorRendererProps['json']): WeeklyRefusal | null {
   if (!known || resetsAt == null || Number.isNaN(new Date(resetsAt).getTime())) {
     return { copy: 'com_error_weekly_generic' };
   }
-  const copy = weekly.connected === true ? connectedWeeklyCopy[bar] : weeklyCopy[bar];
-  return { copy, resetsAt, timezone: readString(weekly, 'timezone') };
+  /** `window: 'day'` marks a bar that turns daily; its reset is a time of day, not a weekday. */
+  const daily = weekly.window === 'day';
+  const connected = weekly.connected === true;
+  const [plain, viaAgent] = daily
+    ? [dailyCopy, connectedDailyCopy]
+    : [weeklyCopy, connectedWeeklyCopy];
+  return {
+    copy: (connected ? viaAgent : plain)[bar],
+    resetsAt,
+    timezone: readString(weekly, 'timezone'),
+    daily,
+  };
 }
 
 export default function BalanceError({ json }: ErrorRendererProps) {
@@ -89,7 +114,11 @@ export default function BalanceError({ json }: ErrorRendererProps) {
   if (weekly) {
     const resets =
       weekly.resetsAt != null
-        ? formatWeeklyReset(weekly.resetsAt, weekly.timezone ?? '', i18n?.language)
+        ? (weekly.daily ? formatDailyReset : formatWeeklyReset)(
+            weekly.resetsAt,
+            weekly.timezone ?? '',
+            i18n?.language,
+          )
         : undefined;
     return (
       <ErrorBody>
