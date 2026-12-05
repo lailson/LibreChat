@@ -22,14 +22,15 @@
  * do dono.
  *
  * `staleQuotes` é a regra; o spec a importa para provar que cotação velha não
- * reprova o PR mas é pega aqui. Sem dependência (o job não instala nada): o
- * bloco meta.fx é lido por uma gramática fechada (ver fxEntries).
+ * reprova o PR mas é pega aqui. O job não instala nada: o yaml é lido pelo
+ * js-yaml vendorizado em scripts/vendor/js-yaml (ver readFx).
  *
  *   node scripts/fx-quote-age.cjs            # só relata (sem GITHUB_TOKEN)
  *   GITHUB_TOKEN=… REPO=owner/repo node scripts/fx-quote-age.cjs
  */
 const fs = require('fs');
 const path = require('path');
+const yaml = require('./vendor/js-yaml/js-yaml.js');
 
 const TABELA = path.join(__dirname, '..', 'pricing', 'provider-costs.yaml');
 const ISSUE_LABEL = 'fx-quote-stale';
@@ -38,6 +39,8 @@ const MARGIN_ISSUE_LABEL = 'fx-margin-negative';
 const MARGIN_ISSUE_TITLE = 'Tabela BRL vendendo abaixo do custo: cotação <= divisor da imagem';
 const LOW_MARGIN_ISSUE_LABEL = 'fx-margin-low';
 const LOW_MARGIN_ISSUE_TITLE = 'Margem da tabela BRL abaixo do piso: reavaliar o divisor';
+const UNREADABLE_ISSUE_LABEL = 'fx-sensor-unreadable';
+const UNREADABLE_ISSUE_TITLE = 'Sensor de câmbio não conseguiu ler o arquivo de preços';
 /**
  * Piso da margem da tabela BRL, em %, quando o yaml não traz
  * `meta.fx.<moeda>.margin_floor_pct`. Decisão do dono de 01/12/2026: manter o
@@ -58,245 +61,6 @@ const DIA_MS = 86400000;
 const FOLGA_SENSOR_DIAS = 1;
 
 /**
- * Escalar de UMA linha, respeitando aspas: `{ valor, aspas }`, ou `null` se a
- * linha não fecha (aspas abertas, lixo depois delas). O `#` só abre comentário
- * fora de aspas e depois de espaço: `'2026-12-01 # x'` é a string inteira, não
- * a data com comentário — cortar ali transformava texto em data válida.
- */
-function escalar(bruto) {
-  const v = bruto.trim();
-  const resto = (r) => /^(?:\s+#.*)?$/.test(r);
-  if (v.startsWith("'")) {
-    const m = v.match(/^'((?:[^']|'')*)'(.*)$/);
-    return m && resto(m[2]) ? { valor: m[1].replace(/''/g, "'"), aspas: true } : null;
-  }
-  if (v.startsWith('"')) {
-    const m = v.match(/^"((?:[^"\\]|\\.)*)"(.*)$/);
-    return m && resto(m[2]) ? { valor: m[1], aspas: true } : null;
-  }
-  if (v.startsWith('#')) return { valor: '', aspas: false };
-  return { valor: v.replace(/\s+#.*$/, ''), aspas: false };
-}
-
-/**
- * Número de um campo lido por INTEIRO e sem aspas: decimal simples (`5.5`,
- * `6`). Qualquer outra coisa (`1e999`, `.inf`, `+5.5`, `.5`, `5.5abc`, aspas,
- * sinal) é NaN, e a regra a trata como ilegível. `undefined` se o campo falta.
- */
-function decimal(bruto, inteiro = false) {
-  if (bruto === undefined) return undefined;
-  const e = escalar(bruto);
-  const forma = inteiro ? /^\d+$/ : /^\d+(?:\.\d+)?$/;
-  return e && !e.aspas && forma.test(e.valor) ? Number(e.valor) : NaN;
-}
-
-/** O texto de um escalar (com ou sem aspas); a linha crua se não fecha. */
-function textoEscalar(bruto) {
-  if (bruto === undefined) return undefined;
-  const e = escalar(bruto);
-  return e ? e.valor : bruto.trim();
-}
-
-/**
- * Campos que a regra lê: escalares de uma linha, sem continuação. Os demais
- * (source, as notas) podem continuar em linhas de 8+ espaços, mas SÓ dentro de
- * uma string entre aspas simples (a forma das notas no arquivo).
- */
-const VIGIADOS = ['per_usd', 'checked_at', 'staleness_days', 'image_divisor', 'margin_floor_pct'];
-/** Recuo mínimo das continuações das notas no arquivo. */
-const RECUO_CONTINUACAO = 8;
-
-const META = /^meta:\s*(?:#.*)?$/;
-const FX = /^ {2}fx:\s*(?:#.*)?$/;
-const MOEDA = /^ {4}([A-Za-z_]\w*):\s*(?:#.*)?$/;
-const CAMPO = /^ {6}([A-Za-z_]\w*):(?:\s+(.*))?$/;
-/** Uma chave de mapeamento com o recuo dado, nua ou entre aspas: o nome dela. */
-const chaveEm = (linha, recuo) => {
-  const m = linha
-    .slice(recuo)
-    .match(/^(?:'((?:[^']|'')*)'|"((?:[^"\\]|\\.)*)"|([^\s'"#][^:#]*?))\s*:(?:\s|$)/);
-  return linha.match(/^ */)[0].length === recuo && m ? (m[1] ?? m[2] ?? m[3]) : undefined;
-};
-const conteudo = (l) => !/^[ \t]*(?:#.*)?$/.test(l);
-
-/**
- * Fecha uma string entre aspas simples aberta: `{ fechou, resto }` a partir do
- * texto de dentro dela. `''` é aspa escapada; o resto vem depois da que fecha.
- */
-function aspasSimples(texto) {
-  const m = texto.match(/^(?:[^']|'')*'(.*)$/);
-  return m ? { fechou: true, resto: m[1] } : { fechou: false };
-}
-
-/**
- * A linha `  fx:` que é filha de `meta:`, com o fim do bloco de `meta`. Recusa
- * meta ausente, duplicado, citado ou em fluxo, e meta.fx ausente, duplicado,
- * citado ou em fluxo: `fx:` de outra seção nunca substitui o de meta (Astra r5).
- */
-function blocoFx(linhas) {
-  const metas = linhas.flatMap((l, i) => (chaveEm(l, 0) === 'meta' ? [i] : []));
-  if (metas.length !== 1 || !META.test(linhas[metas[0]])) {
-    throw new Error(`meta.fx: esperado 1 bloco "meta:" na coluna 0, achados ${metas.length}`);
-  }
-  let fim = linhas.length;
-  for (let i = metas[0] + 1; i < linhas.length; i++) {
-    if (conteudo(linhas[i]) && !/^[ \t]/.test(linhas[i])) {
-      fim = i;
-      break;
-    }
-  }
-  const fxs = [];
-  for (let i = metas[0] + 1; i < fim; i++) if (chaveEm(linhas[i], 2) === 'fx') fxs.push(i);
-  if (fxs.length !== 1 || !FX.test(linhas[fxs[0]])) {
-    throw new Error(`meta.fx: esperado 1 bloco "  fx:" dentro de meta, achados ${fxs.length}`);
-  }
-  return { meta: metas[0], inicio: fxs[0] + 1, fim };
-}
-
-/**
- * Chave vigiada em `meta` FORA do bloco fx, em qualquer recuo e citada ou não:
- * o campo saiu da moeda (recuo de 0 ou 2 encerra o bloco) e sumiria sem
- * alarme. Só `meta.staleness_days` existe de verdade nesse nível.
- */
-function vigiadoFora(linhas, { meta, inicio, fim }, fimFx) {
-  for (let i = meta + 1; i < fim; i++) {
-    if (i >= inicio && i < fimFx) continue;
-    const recuo = linhas[i].match(/^ */)[0].length;
-    const chave = chaveEm(linhas[i], recuo);
-    if (VIGIADOS.includes(chave) && !(recuo === 2 && chave === 'staleness_days')) {
-      throw new Error(
-        `meta.fx, linha ${i + 1}: campo vigiado fora de meta.fx: ${JSON.stringify(linhas[i])}`,
-      );
-    }
-  }
-}
-
-/**
- * As chaves de `meta.fx`, linha a linha: `{ moeda: { campo: valorBruto } }`.
- *
- * O job não instala nada, então não há js-yaml aqui. Em vez de procurar formas
- * ruins (cinco rodadas de bypass na #387), o leitor aceita uma GRAMÁTICA FECHADA,
- * a que o arquivo usa, e recusa toda linha fora dela:
- *
- * - `meta:` única na coluna 0 e `  fx:` única entre as filhas dela, ambas nuas
- *   e em bloco;
- * - linha vazia e comentário (fora de string aberta) separam e não encerram
- *   nada; tab na indentação é recusado;
- * - 4 espaços: `XXX:` (moeda, sem duplicada); 6 espaços: `chave: valor` com
- *   chave nua e sem duplicada; o bloco acaba na primeira linha de conteúdo com
- *   EXATAMENTE 2 espaços (a chave seguinte de meta); coluna 0 ou fim do arquivo
- *   antes disso é recusado, e campo vigiado em meta fora do bloco também;
- * - valor de uma linha tem de ser escalar completo (aspas fechadas, nada
- *   depois além de comentário);
- * - 8+ espaços só existem DENTRO de uma string entre aspas simples aberta no
- *   valor vazio de um campo não vigiado ou na própria linha dele. Dentro dela
- *   tudo é texto, como no YAML; fora dela, nada é continuação. Uma chave a 8
- *   espaços, citada ou não, depois da aspa que fecha a nota é lixo e é recusada.
- *
- * Bloco sem moeda e moeda sem per_usd também são recusados. O
- * tx.provider-cost.spec confere este leitor contra o js-yaml no arquivo real e
- * num corpus de mutações: ou o leitor recusa, ou lê o mesmo que o js-yaml.
- */
-function fxEntries(yaml) {
-  const linhas = yaml.split(/\r?\n/);
-  const bloco = blocoFx(linhas);
-  const { inicio, fim } = bloco;
-  let fimFx = fim;
-  const fx = {};
-  let moeda;
-  let campo;
-  /** 'nao' fora de string; 'aguarda' no valor vazio de nota; 'aberta' dentro dela. */
-  let nota = 'nao';
-  for (let i = inicio; i < fim; i++) {
-    const linha = linhas[i];
-    const recusa = (motivo) => {
-      throw new Error(`meta.fx, linha ${i + 1}: ${motivo}: ${JSON.stringify(linha)}`);
-    };
-    if (/^ *\t/.test(linha)) recusa('tab na indentação');
-    const recuo = linha.match(/^ */)[0].length;
-    if (nota === 'aberta') {
-      if (!/\S/.test(linha)) continue;
-      if (recuo < RECUO_CONTINUACAO) recusa(`string de ${campo} sem fechar`);
-      const { fechou, resto } = aspasSimples(linha.slice(recuo));
-      if (fechou) {
-        if (!/^\s*(?:#.*)?$/.test(resto)) recusa(`lixo depois da string de ${campo}`);
-        nota = 'nao';
-      }
-      continue;
-    }
-    if (!conteudo(linha)) continue;
-    if (recuo <= 2) {
-      if (recuo !== 2) recusa('meta.fx tem de acabar numa chave irmã a 2 espaços');
-      fimFx = i;
-      break;
-    }
-    if (recuo >= RECUO_CONTINUACAO && nota === 'aguarda') {
-      if (linha[recuo] !== "'") recusa(`continuação de ${campo} fora de aspas simples`);
-      const { fechou, resto } = aspasSimples(linha.slice(recuo + 1));
-      if (fechou && !/^\s*(?:#.*)?$/.test(resto)) recusa(`lixo depois da string de ${campo}`);
-      nota = fechou ? 'nao' : 'aberta';
-      continue;
-    }
-    nota = 'nao';
-    if (recuo === 4) {
-      const m = linha.match(MOEDA) || recusa('moeda fora da forma "    XXX:"');
-      if (m[1] in fx) recusa('moeda duplicada');
-      moeda = fx[m[1]] = {};
-      campo = undefined;
-    } else if (recuo === 6) {
-      if (!moeda) recusa('campo sem moeda');
-      const m = linha.match(CAMPO) || recusa('campo fora da forma "      chave: valor"');
-      if (m[1] in moeda) recusa('campo duplicado');
-      campo = m[1];
-      const bruto = m[2] ?? '';
-      moeda[campo] = bruto;
-      const vazio = /^(?:#.*)?$/.test(bruto.trim());
-      if (vazio) {
-        nota = VIGIADOS.includes(campo) ? 'nao' : 'aguarda';
-      } else if (!escalar(bruto)) {
-        // Só a aspa simples aberta continua; o resto que não fecha é recusado.
-        const aberta = !VIGIADOS.includes(campo) && /^'/.test(bruto.trim());
-        if (!aberta || aspasSimples(bruto.trim().slice(1)).fechou) {
-          recusa(`valor de ${campo} não fecha numa linha`);
-        }
-        nota = 'aberta';
-      }
-    } else {
-      recusa(
-        recuo >= RECUO_CONTINUACAO
-          ? `continuação fora de string entre aspas simples (campo ${campo ?? 'nenhum'})`
-          : 'indentação inesperada',
-      );
-    }
-  }
-  if (nota === 'aberta') throw new Error(`meta.fx: string de ${campo} sem fechar`);
-  // Bloco que vai até a coluna 0 (ou o fim do arquivo): um campo da moeda na
-  // coluna 0 encerraria meta e sumiria. O arquivo tem chaves de meta depois de fx.
-  if (fimFx === fim) throw new Error('meta.fx: o bloco tem de acabar numa chave irmã a 2 espaços');
-  vigiadoFora(linhas, bloco, fimFx);
-  if (Object.keys(fx).length === 0) throw new Error('meta.fx: bloco sem nenhuma moeda');
-  for (const [nome, campos] of Object.entries(fx)) {
-    if (!('per_usd' in campos)) throw new Error(`meta.fx.${nome}: moeda sem per_usd`);
-  }
-  return fx;
-}
-
-/** As moedas de `meta.fx`, com os campos que a regra lê. */
-function readFx(yaml) {
-  const fx = {};
-  for (const [nome, campos] of Object.entries(fxEntries(yaml))) {
-    fx[nome] = {
-      per_usd: decimal(campos.per_usd),
-      checked_at: textoEscalar(campos.checked_at),
-      staleness_days: decimal(campos.staleness_days ?? '', true),
-    };
-    if ('image_divisor' in campos) fx[nome].image_divisor = decimal(campos.image_divisor);
-    if ('margin_floor_pct' in campos) fx[nome].margin_floor_pct = decimal(campos.margin_floor_pct);
-  }
-  return fx;
-}
-
-/**
  * `AAAA-MM-DD` de calendário real, em ms UTC; NaN para o resto. O Date.parse
  * sozinho aceita formatos frouxos e normaliza 30/02 para março.
  */
@@ -304,6 +68,97 @@ function dataIso(texto) {
   if (typeof texto !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(texto)) return NaN;
   const em = Date.parse(`${texto}T00:00:00Z`);
   return Number.isFinite(em) && new Date(em).toISOString().startsWith(texto) ? em : NaN;
+}
+
+/**
+ * Campos que a regra lê em `meta.fx.<moeda>`, com a forma exigida. Os demais
+ * campos da moeda só podem ser texto de apoio (`source`, `note`, `*_note`):
+ * chave desconhecida é recusada, para que um campo vigiado escrito errado
+ * (`image_divsor`) não vire "campo ausente" e cale o alarme.
+ */
+const CAMPOS_FX = {
+  per_usd: { obrigatorio: true, forma: 'número finito > 0', ok: (v) => positivo(v) },
+  checked_at: {
+    obrigatorio: true,
+    forma: "texto 'AAAA-MM-DD' entre aspas",
+    ok: (v) => Number.isFinite(dataIso(v)),
+  },
+  staleness_days: {
+    obrigatorio: true,
+    forma: 'inteiro > 0',
+    ok: (v) => Number.isInteger(v) && v > 0,
+  },
+  image_divisor: { obrigatorio: false, forma: 'número finito > 0', ok: (v) => positivo(v) },
+  margin_floor_pct: { obrigatorio: false, forma: 'número finito > 0', ok: (v) => positivo(v) },
+};
+/**
+ * Moedas cuja margem o sensor vigia: têm de existir em meta.fx e trazer
+ * `image_divisor` e `margin_floor_pct`. Sem eles a margem não é conferida, e o
+ * run() fechava fx-margin-negative como "voltou acima do divisor" (GLM, #387).
+ */
+const MOEDAS_COM_MARGEM = ['BRL'];
+const CAMPOS_DA_MARGEM = ['image_divisor', 'margin_floor_pct'];
+const TEXTO_FX = /^(?:source|note|[a-z][a-z_]*_note)$/;
+const MOEDA_FX = /^[A-Z]{3}$/;
+const positivo = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+const objeto = (v) => Object.prototype.toString.call(v) === '[object Object]';
+
+/**
+ * As moedas de `meta.fx`, com os campos que a regra lê.
+ *
+ * O yaml é lido pelo js-yaml de verdade (scripts/vendor/js-yaml, cópia exata
+ * do 4.3.2 do npm, porque o job não instala nada), com o schema padrão. Seis
+ * rodadas da #387 mostraram que um leitor à mão sempre deixava passar uma forma
+ * de YAML válido lida com outro câmbio (CR solto, escalar de bloco, string
+ * multilinha, âncora, tag, chave explícita, escape na chave). Aqui o valor é o
+ * do parser, e o esquema de meta.fx é conferido à parte: tipos, faixas, chaves
+ * obrigatórias e nenhuma chave desconhecida. Falha de parse ou de esquema LANÇA:
+ * o sensor recusa (exit 2) em vez de ler "campo ausente" e calar o alarme.
+ */
+function readFx(texto) {
+  let doc;
+  try {
+    doc = yaml.load(texto, { schema: yaml.DEFAULT_SCHEMA });
+  } catch (erro) {
+    throw new Error(`meta.fx: o yaml não é lido pelo js-yaml: ${erro.message.split('\n')[0]}`);
+  }
+  if (!objeto(doc)) throw new Error('meta.fx: o documento não é um mapa');
+  if (!objeto(doc.meta)) throw new Error('meta.fx: o documento não tem o mapa meta');
+  const bruto = doc.meta.fx;
+  if (!objeto(bruto)) throw new Error('meta.fx: meta não tem o mapa fx');
+  const moedas = Object.keys(bruto);
+  if (moedas.length === 0) throw new Error('meta.fx: bloco sem nenhuma moeda');
+  for (const moeda of MOEDAS_COM_MARGEM) {
+    if (!moedas.includes(moeda))
+      throw new Error(`meta.fx: sem a moeda ${moeda}, cuja margem é vigiada`);
+  }
+  const fx = {};
+  for (const moeda of moedas) {
+    const campos = bruto[moeda];
+    const recusa = (motivo) => {
+      throw new Error(`meta.fx.${moeda}: ${motivo}`);
+    };
+    if (!MOEDA_FX.test(moeda)) recusa('moeda fora da forma "XXX" (três maiúsculas)');
+    if (!objeto(campos)) recusa('a moeda não é um mapa');
+    for (const [chave, valor] of Object.entries(campos)) {
+      if (chave in CAMPOS_FX) continue;
+      if (!TEXTO_FX.test(chave)) recusa(`chave desconhecida ${JSON.stringify(chave)}`);
+      if (typeof valor !== 'string') recusa(`${chave} tem de ser texto`);
+    }
+    fx[moeda] = {};
+    for (const [campo, regra] of Object.entries(CAMPOS_FX)) {
+      if (!(campo in campos)) {
+        const daMargem = MOEDAS_COM_MARGEM.includes(moeda) && CAMPOS_DA_MARGEM.includes(campo);
+        if (regra.obrigatorio || daMargem) recusa(`sem ${campo}`);
+        continue;
+      }
+      if (!regra.ok(campos[campo])) {
+        recusa(`${campo} tem de ser ${regra.forma} (lido: ${JSON.stringify(campos[campo])})`);
+      }
+      fx[moeda][campo] = campos[campo];
+    }
+  }
+  return fx;
 }
 
 /**
@@ -428,6 +283,30 @@ function lowMarginIssueBody(amarelos, runUrl) {
   ].join('\n');
 }
 
+function unreadableIssueBody(falhas, runUrl) {
+  return [
+    'O sensor da cotação de câmbio RECUSOU pricing/provider-costs.yaml:',
+    '',
+    ...falhas.map((f) => `- ${f}`),
+    '',
+    'Nesta rodada a idade da cotação e a margem da tabela BRL NÃO foram conferidas: um',
+    'alarme de margem negativa pode estar mudo. As issues de idade e de margem não foram',
+    'mexidas (nenhuma foi fechada). Corrigir o yaml num PR do fork; o sensor lê com o',
+    'js-yaml e exige meta.fx.<moeda> com per_usd, checked_at entre aspas, staleness_days',
+    'inteiro e nenhuma chave desconhecida.',
+    runUrl ? `\nRun: ${runUrl}` : '',
+  ].join('\n');
+}
+
+const SENSOR_ILEGIVEL = {
+  label: UNREADABLE_ISSUE_LABEL,
+  title: UNREADABLE_ISSUE_TITLE,
+  color: '5319e7',
+  description: 'Sensor de câmbio: provider-costs.yaml recusado (parse ou esquema de meta.fx)',
+  body: unreadableIssueBody,
+  resolvido: 'O sensor voltou a ler o arquivo de preços; idade e margem foram conferidas.',
+};
+
 const SENSOR_IDADE = {
   label: ISSUE_LABEL,
   title: ISSUE_TITLE,
@@ -469,6 +348,11 @@ function reportMarginIssue({ vermelhos, ...resto }) {
 /** Abre ou comenta a issue de margem abaixo do piso; fecha a aberta quando ela sobe. */
 function reportLowMarginIssue({ amarelos, ...resto }) {
   return syncIssue({ sensor: SENSOR_MARGEM_BAIXA, achados: amarelos, ...resto });
+}
+
+/** Abre ou comenta a issue de sensor ilegível; fecha a aberta quando ele volta a ler. */
+function reportUnreadable({ falhas, ...resto }) {
+  return syncIssue({ sensor: SENSOR_ILEGIVEL, achados: falhas, ...resto });
 }
 
 /** Vencida ou margem <= 0 derrubam o job; margem abaixo do piso só abre issue. */
@@ -531,18 +415,33 @@ async function syncIssue({ sensor, achados, repo, token, runUrl, fetchImpl = fet
 /**
  * Uma rodada do sensor sobre o texto do yaml: relata, sincroniza as issues
  * (com token) e devolve o código de saída. Yaml que o leitor recusa lança
- * ANTES de qualquer chamada à API: nenhuma issue é fechada por leitura ruim.
+ * ANTES de qualquer chamada às issues de idade e de margem: nenhuma delas é
+ * fechada por leitura ruim. Com token, a recusa abre (ou comenta) a issue
+ * UNREADABLE_ISSUE_LABEL, para o vermelho do job não ser o único sinal; a
+ * leitura boa fecha a que estiver aberta.
  */
 async function run({ texto: yaml, now, env, fetchImpl, log = console }) {
-  const fx = readFx(yaml);
+  const { GITHUB_TOKEN: token, REPO: repo, RUN_URL: runUrl } = env;
+  const comum = token && repo ? { repo, token, runUrl, ...(fetchImpl ? { fetchImpl } : {}) } : null;
+  let fx;
+  try {
+    fx = readFx(yaml);
+  } catch (erro) {
+    log.error(`ILEGÍVEL: ${erro.message}`);
+    if (comum) {
+      log.log(
+        `issue sensor ilegível: ${await reportUnreadable({ falhas: [erro.message], ...comum })}`,
+      );
+    }
+    throw erro;
+  }
   const vencidas = staleQuotes(fx, now);
   const { vermelhos, amarelos } = marginAlerts(fx);
   for (const v of vencidas) log.error(`VENCIDA: ${v}`);
   for (const v of vermelhos) log.error(`MARGEM: ${v}`);
   for (const a of amarelos) log.warn(`AVISO: ${a}`);
-  const { GITHUB_TOKEN: token, REPO: repo, RUN_URL: runUrl } = env;
-  if (token && repo) {
-    const comum = { repo, token, runUrl, ...(fetchImpl ? { fetchImpl } : {}) };
+  if (comum) {
+    log.log(`issue sensor ilegível: ${await reportUnreadable({ falhas: [], ...comum })}`);
     log.log(`issue idade: ${await reportIssue({ vencidas, ...comum })}`);
     log.log(`issue margem: ${await reportMarginIssue({ vermelhos, ...comum })}`);
     log.log(`issue margem baixa: ${await reportLowMarginIssue({ amarelos, ...comum })}`);
@@ -565,6 +464,7 @@ module.exports = {
   ISSUE_LABEL,
   MARGIN_ISSUE_LABEL,
   LOW_MARGIN_ISSUE_LABEL,
+  UNREADABLE_ISSUE_LABEL,
   FOLGA_SENSOR_DIAS,
   MARGEM_PISO_PADRAO_PCT,
   readFx,
@@ -573,6 +473,7 @@ module.exports = {
   reportIssue,
   reportMarginIssue,
   reportLowMarginIssue,
+  reportUnreadable,
   exitCode,
   run,
 };

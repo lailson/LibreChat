@@ -24,9 +24,16 @@ import {
 // spec, que roda em todo PR, confere só forma e banda. O `require` traz a MESMA
 // função que o cron roda, para o teste abaixo provar a divisão das duas.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { staleQuotes, readFx } = require('../../../../scripts/fx-quote-age.cjs') as {
+const { staleQuotes, readFx, marginAlerts } = require('../../../../scripts/fx-quote-age.cjs') as {
   staleQuotes: (fx: Record<string, FxLinha>, now: number) => string[];
   readFx: (texto: string) => Record<string, FxLinha>;
+  marginAlerts: (fx: Record<string, FxLinha>) => { vermelhos: string[]; amarelos: string[] };
+};
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { casosAdversarios } = require('../../../../scripts/fx-quote-age.casos.cjs') as {
+  casosAdversarios: (real: string) => {
+    casos: { nome: string; texto: string; tipo: 'negativa' | 'baixa' }[];
+  };
 };
 
 // One instant for the file: the yaml side (`vigente`) and the image side read the
@@ -180,91 +187,31 @@ const CAMPOS_FX = [
   'image_divisor',
   'margin_floor_pct',
 ] as const;
-/** Linhas injetadas pelo corpus: chaves soltas, citadas, lixo, fluxo, tab. */
-const INJECOES = [
-  "        'image_divisor': 5.5",
-  '        "margin_floor_pct": 2',
-  '        image_divisor: 5.5',
-  '        margin_floor_pct: 2',
-  '      image_divisor: 1',
-  '      per_usd: 9',
-  '     solto: 1',
-  '       x',
-  '        x',
-  "        'x'",
-  "        'x",
-  "        y: 'z'",
-  '        # c',
-  '         # c',
-  '    EUR:',
-  '  fx: {BRL: {per_usd: 5.49}}',
-  '\t# t',
-  '',
-];
-
-/** Mutações de `meta:` e de cada linha do bloco `  fx:` do texto dado. */
-function mutacoesFx(texto: string): string[] {
-  const linhas = texto.split('\n');
-  const meta = linhas.indexOf('meta:');
-  const fx = linhas.indexOf('  fx:');
-  let fim = fx + 1;
-  while (fim < linhas.length && (/^ {4,}/.test(linhas[fim]) || linhas[fim] === '')) fim++;
-  const alvos = [meta, ...Array.from({ length: fim - fx + 1 }, (_, k) => fx + k)];
-  const saida: string[] = [];
-  const com = (muda: (c: string[]) => void) => {
-    const copia = [...linhas];
-    muda(copia);
-    saida.push(copia.join('\n'));
-  };
-  for (const i of alvos) {
-    const corpo = linhas[i].trimStart();
-    for (const recuo of [0, 2, 4, 5, 6, 7, 8, 10]) {
-      com((c) => (c[i] = ' '.repeat(recuo) + corpo));
-    }
-    const chave = corpo.match(/^([A-Za-z_]\w*):/)?.[1];
-    for (const aspa of chave ? ["'", '"'] : []) {
-      com((c) => (c[i] = linhas[i].replace(`${chave}:`, `${aspa}${chave}${aspa}:`)));
-    }
-    com((c) => c.splice(i, 1));
-    com((c) => c.splice(i, 0, linhas[i]));
-    for (const linha of INJECOES) com((c) => c.splice(i + 1, 0, linha));
-  }
-  const bloco = linhas.slice(fx, fim).join('\n');
-  const fluxo = '  fx: {BRL: {per_usd: 5.49, image_divisor: 5.5}}';
-  saida.push(texto.replace('meta:\n', 'unrelated:\n'));
-  saida.push(`${texto}\nunrelated:\n${bloco}\n`);
-  saida.push(`${texto.replace(bloco, fluxo)}\nunrelated:\n${bloco}\n`);
-  return saida;
+/** Os campos vigiados de meta.fx como o js-yaml instalado os lê. */
+function vigiadosJsYaml(texto: string): Record<string, Record<string, unknown>> {
+  const fx = (yaml.load(texto) as typeof custo).meta.fx;
+  return Object.fromEntries(
+    Object.entries(fx).map(([moeda, linha]) => [
+      moeda,
+      Object.fromEntries(
+        CAMPOS_FX.filter((c) => c in linha).map((c) => [c, linha[c as keyof FxLinha]]),
+      ),
+    ]),
+  );
 }
 
 /**
- * Campos vigiados que o leitor leu diferente da referência. Campo ilegível
- * (NaN, data fora da forma) é vermelho no sensor e não diverge; campo que a
- * referência tem e o leitor não, ou valor trocado, diverge.
+ * O veredito do sensor sobre cada issue: 'alarma' (abre ou comenta) ou 'fecha'
+ * (fecha a aberta). É o que o run() faz com as listas de achados.
  */
-function divergenciasFx(
-  lido: Record<string, FxLinha>,
-  referencia: Record<string, FxLinha> | undefined,
-): string[] {
-  const ref = referencia ?? {};
-  if (Object.keys(lido).join() !== Object.keys(ref).join()) return ['moedas diferentes'];
-  const normal = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : v);
-  const ilegivel = (v: unknown) =>
-    typeof v === 'number' ? Number.isNaN(v) : !/^\d{4}-\d{2}-\d{2}$/.test(String(v));
-  const achados: string[] = [];
-  for (const [moeda, campos] of Object.entries(lido)) {
-    const linhaRef = ref[moeda] as Record<string, unknown>;
-    for (const campo of CAMPOS_FX) {
-      const temRef = campo in linhaRef && linhaRef[campo] !== null;
-      const valor = (campos as Record<string, unknown>)[campo];
-      if (valor === undefined) {
-        if (temRef) achados.push(`${moeda}.${campo} perdido`);
-      } else if (!ilegivel(valor) && (!temRef || normal(linhaRef[campo]) !== valor)) {
-        achados.push(`${moeda}.${campo}: leitor ${valor}, js-yaml ${normal(linhaRef[campo])}`);
-      }
-    }
-  }
-  return achados;
+function veredito(fx: Record<string, FxLinha>, now: number) {
+  const acao = (achados: string[]) => (achados.length > 0 ? 'alarma' : 'fecha');
+  const { vermelhos, amarelos } = marginAlerts(fx);
+  return {
+    idade: acao(staleQuotes(fx, now)),
+    margem: acao(vermelhos),
+    margemBaixa: acao(amarelos),
+  };
 }
 
 describe('o preço da frota contra o custo do provedor', () => {
@@ -363,10 +310,28 @@ describe('o preço da frota contra o custo do provedor', () => {
     expect(toolCallValues.maritaca).toEqual({ web_search_call: 3000, page_read: 12000 });
   });
 
-  // O sensor não instala nada e lê meta.fx sem js-yaml (task #648). Este teste,
-  // que tem js-yaml, prova que o leitor dele vê os MESMOS números, inclusive com
-  // linhas vazias, comentários e CRLF que o recorte por regex de antes perdia.
-  it('o leitor sem dependência do sensor lê meta.fx como o js-yaml', () => {
+  // O sensor não instala nada: lê o yaml com a cópia do js-yaml em
+  // scripts/vendor/js-yaml (task #648, rodada 7 da #387). Este teste, que tem o
+  // js-yaml instalado pelo npm, prova que a cópia é o MESMO pacote (bytes e versão
+  // do lockfile) e que o sensor lê meta.fx com os mesmos valores.
+  it('o js-yaml vendorizado do sensor é byte a byte o instalado, na mesma versão', () => {
+    const raiz = path.join(__dirname, '..', '..', '..', '..');
+    const instalado = path.dirname(require.resolve('js-yaml/package.json'));
+    const versao = (
+      JSON.parse(fs.readFileSync(path.join(instalado, 'package.json'), 'utf8')) as {
+        version: string;
+      }
+    ).version;
+    expect(versao).toBe('4.3.2');
+    for (const arquivo of [['dist', 'js-yaml.js'], ['LICENSE']]) {
+      const copia = fs.readFileSync(
+        path.join(raiz, 'scripts', 'vendor', 'js-yaml', arquivo[arquivo.length - 1]),
+      );
+      expect(copia.equals(fs.readFileSync(path.join(instalado, ...arquivo)))).toBe(true);
+    }
+  });
+
+  it('o sensor lê meta.fx com os valores do js-yaml', () => {
     const texto = fs.readFileSync(TABELA, 'utf8');
     const variantes = [
       texto,
@@ -379,63 +344,65 @@ describe('o preço da frota contra o custo do provedor', () => {
     // fixture viraria cópia do original e o teste ficaria verde sem testar nada.
     for (const variante of variantes.slice(1)) expect(variante).not.toBe(texto);
     for (const variante of variantes) {
-      const fxYaml = (yaml.load(variante) as typeof custo).meta.fx;
-      const campos = ['per_usd', 'checked_at', 'staleness_days', 'image_divisor'] as const;
-      const esperado = Object.fromEntries(
-        Object.entries(fxYaml).map(([moeda, linha]) => [
-          moeda,
-          {
-            ...Object.fromEntries(campos.filter((c) => c in linha).map((c) => [c, linha[c]])),
-            ...(linha.margin_floor_pct !== undefined
-              ? { margin_floor_pct: linha.margin_floor_pct }
-              : {}),
-          },
-        ]),
-      );
-      expect(readFx(variante)).toEqual(esperado);
+      expect(readFx(variante)).toEqual(vigiadosJsYaml(variante));
     }
   });
 
-  // Cinco rodadas de bypass na #387 vieram de formas que o leitor aceitava e lia
-  // diferente do YAML. Em vez de mais um caso por rodada, um corpus de mutações do
-  // arquivo real (recuo, chave citada, linha apagada/duplicada, linha injetada) em
-  // meta e meta.fx: para cada uma, ou o leitor RECUSA, ou lê os mesmos campos
-  // vigiados que o js-yaml (campo ilegível conta como recusa: é vermelho). Quando
-  // o js-yaml recusa a variante e o leitor não, a referência é o arquivo de origem:
-  // a mutação não pode ter perdido nem trocado campo.
-  it('corpus de mutações de meta.fx: o leitor recusa ou lê o mesmo que o js-yaml', () => {
-    const real = fs.readFileSync(TABELA, 'utf8');
-    const bases = [real, real.replace(/^( {6}per_usd:) [\d.]+$/m, '$1 5.49')];
-    expect(bases[1]).not.toBe(real);
-    let aceitas = 0;
-    let recusadas = 0;
-    const divergencias: string[] = [];
-    for (const base of bases) {
-      const referencia = (yaml.load(base) as typeof custo).meta.fx;
-      for (const variante of mutacoesFx(base)) {
-        let lido: Record<string, FxLinha>;
-        try {
-          lido = readFx(variante);
-        } catch {
-          recusadas++;
-          continue;
-        }
-        aceitas++;
-        let fxYaml = referencia;
-        try {
-          fxYaml = (yaml.load(variante) as typeof custo).meta.fx;
-        } catch {
-          // js-yaml recusa: compara com a origem.
-        }
-        for (const d of divergenciasFx(lido, fxYaml)) {
-          divergencias.push(`${d}\n${variante.split('\n').slice(0, 45).join('\n')}`);
-        }
+  // As formas de YAML com que Astra e Fable fizeram o leitor feito à mão ler
+  // outro câmbio (rodadas 5 e 6 da #387): o sensor tem de ler o valor do js-yaml
+  // ou RECUSAR. Recusar quando o js-yaml lê é o lado seguro (o esquema do sensor
+  // é mais estrito); ler outro valor nunca. O run() de cada caso, com as issues,
+  // está na prova do sensor.
+  it('reproduções de Astra e Fable: o sensor lê o valor do js-yaml ou recusa', () => {
+    const { casos } = casosAdversarios(fs.readFileSync(TABELA, 'utf8'));
+    expect(casos.length).toBeGreaterThanOrEqual(16);
+    const lidos: string[] = [];
+    for (const caso of casos) {
+      let lido: Record<string, FxLinha>;
+      try {
+        lido = readFx(caso.texto);
+      } catch (erro) {
+        expect((erro as Error).message).toMatch(/^meta\.fx/);
+        continue;
       }
+      lidos.push(caso.nome);
+      expect({ caso: caso.nome, fx: lido }).toEqual({
+        caso: caso.nome,
+        fx: vigiadosJsYaml(caso.texto),
+      });
     }
-    expect(divergencias.slice(0, 3)).toEqual([]);
-    // Controle: o corpus exercita os dois lados, e não só recusas.
-    expect(aceitas).toBeGreaterThan(100);
-    expect(recusadas).toBeGreaterThan(100);
+    // Controle: há casos que o sensor lê, e não só recusas.
+    expect(lidos.length).toBeGreaterThanOrEqual(4);
+  });
+
+  // GLM 5.4 (r6): comparar campos não basta, o que importa é o que o sensor faz
+  // com cada issue. Para o arquivo real e cada caso, o veredito do sensor sobre
+  // idade, margem e margem baixa é o mesmo que o dos valores do js-yaml, ou o
+  // sensor recusa (exit 2, nenhuma dessas issues mexida). E nenhum caso que o
+  // sensor lê fecha a issue que o caso exige aberta.
+  it('o veredito do sensor sobre cada issue é o dos valores do js-yaml, ou recusa', () => {
+    const real = fs.readFileSync(TABELA, 'utf8');
+    const agora = Date.parse('2026-12-01T12:00:00Z');
+    const { casos } = casosAdversarios(real);
+    const exige = { negativa: 'margem', baixa: 'margemBaixa' } as const;
+    const lidos: string[] = [];
+    for (const { nome, texto, tipo } of [
+      { nome: 'real', texto: real, tipo: undefined },
+      ...casos,
+    ]) {
+      let doSensor: ReturnType<typeof veredito>;
+      try {
+        doSensor = veredito(readFx(texto), agora);
+      } catch {
+        continue;
+      }
+      lidos.push(nome);
+      const doJsYaml = veredito(vigiadosJsYaml(texto) as Record<string, FxLinha>, agora);
+      expect({ nome, veredito: doSensor }).toEqual({ nome, veredito: doJsYaml });
+      if (tipo) expect({ nome, acao: doSensor[exige[tipo]] }).toEqual({ nome, acao: 'alarma' });
+    }
+    expect(lidos).toContain('real');
+    expect(lidos.length).toBeGreaterThanOrEqual(5);
   });
 
   it('o gate de PR ainda pega câmbio ilegível ou datado no futuro', () => {

@@ -36,7 +36,8 @@
     "data-node/**/*",
     "meili_data/**/*",
     "**/node_modules/**/*",
-    ".devcontainer/**/*"
+    ".devcontainer/**/*",
+    "scripts/vendor/**/*"
   ],
   "rules": {
     "no-restricted-imports": [

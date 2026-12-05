@@ -193,7 +193,7 @@ fi
 
 # Sensor da cotação: só quando o sensor ou a prova mudaram; o job `changes`
 # do CI e o local-ci a rodam sempre.
-if printf '%s\n' "${alterados[@]}" | grep '^scripts/fx-quote-age' >/dev/null; then
+if printf '%s\n' "${alterados[@]}" | grep -E '^scripts/(fx-quote-age|vendor/js-yaml/)' >/dev/null; then
 	titulo 'Prova do sensor da cotação'
 	if node --test scripts/fx-quote-age.selftest.cjs >/dev/null; then ok 'fx-quote-age (prova)'; else falhou 'fx-quote-age (prova)'; fi
 fi

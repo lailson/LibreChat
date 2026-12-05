@@ -17,7 +17,7 @@
 #
 # O arquivo do workflow, ESTE arquivo e o local-ci entram nos dois filtros:
 # mexer no que decide o que rodar força run cheia, em qualquer direção.
-CI_API_RE='^(api|packages|pricing|config)/|^Dockerfile(\.multi)?$|^package(-lock)?\.json$|^\.github/(workflows/(labschat-ci|labschat-image)\.yml|actions/)|^scripts/(lib/ci-paths\.sh|local-ci\.sh|smoke-config-requires\.cjs|workflow-watch\.cjs|pricing-watch\.cjs|fx-quote-age\.cjs|check-tool-versions\.cjs)$'
+CI_API_RE='^(api|packages|pricing|config)/|^Dockerfile(\.multi)?$|^package(-lock)?\.json$|^\.github/(workflows/(labschat-ci|labschat-image)\.yml|actions/)|^scripts/(lib/ci-paths\.sh|local-ci\.sh|smoke-config-requires\.cjs|workflow-watch\.cjs|pricing-watch\.cjs|fx-quote-age\.cjs|fx-quote-age\.casos\.cjs|vendor/js-yaml/js-yaml\.js|check-tool-versions\.cjs)$'
 # Os Dockerfiles entram SÓ no de api: config/__tests__/entrypoint.spec.js
 # confere o ENTRYPOINT do estágio final dos dois, e sem isso um PR que só mexa
 # num Dockerfile não rodaria o guarda que existe para ele.

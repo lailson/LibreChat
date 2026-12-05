@@ -43,6 +43,7 @@ const tenantModelRestrictions = [
 export default [
   {
     ignores: [
+      'scripts/vendor/**/*',
       'client/dist/**/*',
       'client/public/**/*',
       'client/coverage/**/*',
