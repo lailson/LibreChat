@@ -281,7 +281,12 @@ check that failed, a block, a write of its own that was refused (`write_rejected
 `429` twice, a re-read without the precondition, `parameter_model_changed`). The refused
 writes and restores record `earlier_write_unconfirmed`, so the next `apply` still reconciles
 the earlier write. Likewise, a review asked by a failure is not cleared by a later run that
-could not read the agent: only `resolve` clears it. Run `resolve` only once the proxy's request
+could not read the agent: only `resolve` clears it. A write refused outright (a 4xx) whose
+re-read then fails asks no review by itself (`write_rejected:<code>,read_failed:<code>`):
+nothing was written, and the next run decides on its own read, under the precondition; a `409`
+(`write_rejected:precondition_failed`) is the exception, since it proves another writer changed
+the agent, and records `state_changed_after_failed_write` with
+`manual_review_version_history` as it does when the re-read succeeds. Run `resolve` only once the proxy's request
 timeout has passed since the last unconfirmed write: a review asked by `unresolved_intent` (an
 owner edited the agent after a lost answer) settles that write, so a late PATCH landing after
 the `resolve` reads as the agent's own state, and the next `apply` skips it as already on the

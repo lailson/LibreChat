@@ -196,6 +196,9 @@ function planGate(
   return sameRevision(latest.before, now) ? null : 'changed_since_plan';
 }
 
+/** The code a 409 maps to (`http.ts`): the revision the write was decided on is gone. */
+const PRECONDITION_FAILED = 'precondition_failed';
+
 /** A run wrote an agent whose earlier write was never confirmed and could still land. */
 const REWROTE_OVER_UNCONFIRMED = 'rewrote_over_unconfirmed';
 
@@ -349,17 +352,27 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
   } catch (error) {
     /** A write refused outright left nothing of ours: only an earlier one may be pending. */
     const refused = !write.landed && !write.unconfirmed;
-    const pendingMark = pending != null ? [EARLIER_WRITE_UNCONFIRMED] : [];
-    await recorder.record({
-      ...written,
-      outcome: 'failed',
-      reasons: [
-        write.landed ? 'unverified_write' : write.reason,
-        `read_failed:${errorCode(error)}`,
-        ...(refused ? pendingMark : [WRITE_UNCONFIRMED]),
-        MANUAL_REVIEW,
-      ],
-    });
+    const reason = write.landed ? 'unverified_write' : write.reason;
+    const read = `read_failed:${errorCode(error)}`;
+    if (!refused) {
+      await recorder.record({
+        ...written,
+        outcome: 'failed',
+        reasons: [reason, read, WRITE_UNCONFIRMED, MANUAL_REVIEW],
+      });
+      return;
+    }
+    /**
+     * Nothing was written, so no review is owed for the agent's state: the next run decides on
+     * its own read, under the precondition. A 409 is the exception: it proves another writer
+     * changed the agent, which asks a review as it does when the re-read succeeds.
+     */
+    const reasons = [reason, read];
+    if (pending != null) reasons.push(EARLIER_WRITE_UNCONFIRMED);
+    if (reason === `write_rejected:${PRECONDITION_FAILED}`) {
+      reasons.push('state_changed_after_failed_write', MANUAL_REVIEW);
+    }
+    await recorder.record({ ...written, outcome: 'failed', reasons });
     return;
   }
   if (!write.landed && write.unprotected) {
