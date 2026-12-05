@@ -1,5 +1,5 @@
 import { weeklyUsageView } from '@librechat/data-schemas';
-import { resolveWeeklyPolicy } from 'librechat-data-provider';
+import { weekWindow, weeklyBarUnit, resolveWeeklyPolicy } from 'librechat-data-provider';
 import type {
   TWeeklyBalanceConfig,
   TWeeklyBalanceView,
@@ -47,11 +47,17 @@ function weeklyView(
   now: Date,
 ): TWeeklyBalanceView {
   const usage = weeklyUsageView(record, policy, now);
-  const bars = Object.fromEntries(
-    (['general', 'premium'] as const).map((bar) => [bar, barView(usage[bar])]),
-  ) as Record<WeeklyBar, TWeeklyBarView>;
+  const { tz, weekday, hour } = policy.reset;
+  const bar = (name: WeeklyBar): TWeeklyBarView =>
+    weeklyBarUnit(policy, name) === 'day'
+      ? { ...barView(usage[name]), window: 'day', resetsAt: usage[name].resetsAt.toISOString() }
+      : barView(usage[name]);
+  const bars: Record<WeeklyBar, TWeeklyBarView> = {
+    general: bar('general'),
+    premium: bar('premium'),
+  };
   return {
-    resetsAt: usage.general.resetsAt.toISOString(),
+    resetsAt: weekWindow(now, tz, weekday, hour).resetsAt.toISOString(),
     timezone: policy.reset.tz,
     ...bars,
     extra: Math.max(0, (record.tokenCredits ?? 0) - (record.reservedCredits ?? 0)),

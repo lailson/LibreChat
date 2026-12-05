@@ -773,7 +773,7 @@ export function createTransactionMethods(
       ? {
           ...weekly,
           resets: [],
-          reserved: weeklyReservationTotals(reservations, weekly.windowStart, now),
+          reserved: weeklyReservationTotals(reservations, weekly, now),
         }
       : undefined;
     return {

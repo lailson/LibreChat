@@ -1,7 +1,8 @@
 import { randomUUID } from 'crypto';
 import { logger } from '@librechat/data-schemas';
 import {
-  weekWindow,
+  weeklyBarUnit,
+  weeklyBarWindow,
   ViolationTypes,
   resolveWeeklyPolicy,
   classifyWeeklyModel,
@@ -308,13 +309,13 @@ function weeklyRefusal(
   bar: WeeklyBar,
   windowStart: Date | undefined,
   connected: boolean,
-): { bar: WeeklyBar; resetsAt: string; timezone: string; connected?: true } {
-  const { tz, weekday, hour } = policy.reset;
+): { bar: WeeklyBar; window?: 'day'; resetsAt: string; timezone: string; connected?: true } {
   const judgedAt = windowStart ?? new Date();
   return {
     bar,
-    resetsAt: weekWindow(judgedAt, tz, weekday, hour).resetsAt.toISOString(),
-    timezone: tz,
+    ...(weeklyBarUnit(policy, bar) === 'day' ? { window: 'day' as const } : {}),
+    resetsAt: weeklyBarWindow(policy, bar, judgedAt).resetsAt.toISOString(),
+    timezone: policy.reset.tz,
     ...(connected ? { connected: true as const } : {}),
   };
 }

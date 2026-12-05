@@ -55,6 +55,52 @@ describe('projectBalance', () => {
     expect(body).not.toHaveProperty('reservedCredits');
   });
 
+  test('a daily General carries its own reset and window; Premium and the week stay weekly', () => {
+    const daily = { ...weekly, windows: { general: 'day' } };
+    const body = projectBalance(
+      weeklyRecord({
+        weekly: {
+          windowStart,
+          used: { general: 300, premium: 100 },
+          reserved: { general: 0, premium: 0 },
+          resets: [],
+          barStarts: { general: new Date('2026-11-25T03:00:00.000Z') },
+        },
+      } as Partial<IBalance>),
+      daily as never,
+      now,
+    );
+    expect(body.weekly).toEqual({
+      resetsAt,
+      timezone: 'America/Fortaleza',
+      general: {
+        pct: 30,
+        unavailable: false,
+        window: 'day',
+        resetsAt: '2026-11-26T03:00:00.000Z',
+      },
+      premium: { pct: 25, unavailable: false },
+      extra: 380,
+    });
+  });
+
+  test('a daily General opens the next day at zero', () => {
+    const daily = { ...weekly, windows: { general: 'day' } };
+    const record = weeklyRecord({
+      weekly: {
+        windowStart,
+        used: { general: 1000, premium: 100 },
+        reserved: { general: 0, premium: 0 },
+        resets: [],
+        barStarts: { general: new Date('2026-11-24T03:00:00.000Z') },
+      },
+    } as Partial<IBalance>);
+    expect(projectBalance(record, daily as never, now).weekly).toMatchObject({
+      general: { pct: 0, window: 'day' },
+      premium: { pct: 25 },
+    });
+  });
+
   const usage = (
     general: number,
     reservedGeneral = 0,

@@ -117,4 +117,51 @@ describe('WeeklyUsage', () => {
 
     expect(screen.getByText('Extra credits: 1,500')).toBeInTheDocument();
   });
+
+  test('a daily General says it resets every day; the week reset stays for Premium', () => {
+    render(
+      <WeeklyUsage
+        heading
+        weekly={view({
+          general: {
+            pct: 30,
+            unavailable: false,
+            window: 'day',
+            resetsAt: '2026-11-26T03:00:00.000Z',
+          },
+        })}
+      />,
+    );
+
+    const general = screen.getByRole('group', { name: 'General' });
+    expect(within(general).getByText('Resets every day at 00:00')).toBeInTheDocument();
+    expect(
+      within(general).getByRole('progressbar', { name: 'General daily usage' }),
+    ).toHaveAttribute('aria-valuenow', '30');
+    const premium = screen.getByRole('group', { name: 'Premium' });
+    expect(within(premium).queryByText(/every day/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^Premium resets Saturday 00:00$/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Usage limits' })).toBeInTheDocument();
+  });
+
+  test('a daily General exhausted with extra credits says the daily limit was reached', () => {
+    render(
+      <WeeklyUsage
+        weekly={view({
+          extra: 10,
+          general: {
+            pct: 100,
+            unavailable: false,
+            window: 'day',
+            resetsAt: '2026-11-26T03:00:00.000Z',
+          },
+        })}
+      />,
+    );
+
+    const general = screen.getByRole('group', { name: 'General' });
+    expect(
+      within(general).getByText('Daily limit reached; using extra credits.'),
+    ).toBeInTheDocument();
+  });
 });

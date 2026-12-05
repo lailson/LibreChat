@@ -5,7 +5,7 @@ import type { TWeeklyBalanceView, TWeeklyBarView, WeeklyBar } from 'librechat-da
 import type { ProgressTone } from '@librechat/client';
 import type { WeeklyBarStatus } from './weekly';
 import type { TranslationKeys } from '~/hooks';
-import { formatWeeklyReset, weeklyBarStatus } from './weekly';
+import { formatDailyReset, formatWeeklyReset, weeklyBarStatus } from './weekly';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
@@ -39,18 +39,25 @@ function WeeklyBarRow({
   bar,
   view,
   extra,
+  timezone,
 }: {
   bar: WeeklyBar;
   view: TWeeklyBarView;
   extra: number;
+  timezone: string;
 }) {
   const localize = useLocalize();
+  const { i18n } = useTranslation();
   const status = weeklyBarStatus(view);
   const name = localize(barLabels[bar]);
   const labelId = useId();
+  const daily = view.window === 'day' && view.resetsAt != null;
   /** General requests continue on extra credits once the bar is full; premium never does. */
   const onExtra = status === 'exhausted' && bar === 'general' && extra > 0;
-  const hint = onExtra ? 'com_nav_weekly_extra_in_use' : statusCopy[status];
+  const extraCopy: TranslationKeys = daily
+    ? 'com_nav_daily_extra_in_use'
+    : 'com_nav_weekly_extra_in_use';
+  const hint = onExtra ? extraCopy : statusCopy[status];
   const tone: WeeklyBarStatus = onExtra ? 'warning' : status;
 
   return (
@@ -69,9 +76,18 @@ function WeeklyBarRow({
         <Progress
           value={view.pct}
           tone={statusTone[tone]}
-          aria-label={localize('com_nav_weekly_bar_label', { 0: name })}
+          aria-label={localize(daily ? 'com_nav_daily_bar_label' : 'com_nav_weekly_bar_label', {
+            0: name,
+          })}
         />
       )}
+      {daily ? (
+        <p className="text-xs text-text-secondary">
+          {localize('com_nav_daily_resets', {
+            0: formatDailyReset(view.resetsAt!, timezone, i18n?.language),
+          })}
+        </p>
+      ) : null}
       {hint ? (
         <p className={cn('text-xs text-text-secondary', statusText[tone])}>{localize(hint)}</p>
       ) : null}
@@ -90,20 +106,47 @@ export default function WeeklyUsage({
   const localize = useLocalize();
   const { i18n } = useTranslation();
   const resets = formatWeeklyReset(weekly.resetsAt, weekly.timezone, i18n?.language);
+  /** Bars without their own (daily) reset follow the week; name them when the other is daily. */
+  const weeklyBars = (['general', 'premium'] as const).filter(
+    (bar) => weekly[bar].window !== 'day',
+  );
+  const anyDaily = weeklyBars.length < 2;
+  let footer: string | null = localize('com_nav_weekly_resets', { 0: resets });
+  if (weeklyBars.length === 0) {
+    footer = null;
+  } else if (anyDaily) {
+    footer = localize('com_nav_weekly_bar_resets', {
+      0: localize(barLabels[weeklyBars[0]]),
+      1: resets,
+    });
+  }
 
   return (
     <div className="flex flex-col gap-3 text-sm">
       {heading ? (
         <div className="flex items-center gap-2">
-          <h4 className="font-semibold text-text-primary">{localize('com_nav_weekly_title')}</h4>
-          <InfoHoverCard side={ESide.Bottom} text={localize('com_nav_weekly_info')} />
+          <h4 className="font-semibold text-text-primary">
+            {localize(anyDaily ? 'com_nav_limits_title' : 'com_nav_weekly_title')}
+          </h4>
+          <InfoHoverCard
+            side={ESide.Bottom}
+            text={localize(anyDaily ? 'com_nav_limits_info' : 'com_nav_weekly_info')}
+          />
         </div>
       ) : null}
-      <WeeklyBarRow bar="general" view={weekly.general} extra={weekly.extra} />
-      <WeeklyBarRow bar="premium" view={weekly.premium} extra={weekly.extra} />
-      <p className="text-xs text-text-secondary">
-        {localize('com_nav_weekly_resets', { 0: resets })}
-      </p>
+      <WeeklyBarRow
+        bar="general"
+        view={weekly.general}
+        extra={weekly.extra}
+        timezone={weekly.timezone}
+      />
+      <WeeklyBarRow
+        bar="premium"
+        view={weekly.premium}
+        extra={weekly.extra}
+        timezone={weekly.timezone}
+      />
+      {footer != null ? <p className="text-xs text-text-secondary">{footer}</p> : null}
       {weekly.extra > 0 ? (
         <p className="text-xs text-text-secondary">
           {localize('com_nav_weekly_extra', {

@@ -2947,6 +2947,17 @@ export const weeklyBalanceSchema = weeklyLimitSchema
       })
       .default({}),
     premiumModels: z.array(z.string().min(1)).default([]),
+    /**
+     * Fork: a bar may turn daily at `reset.hour` in `reset.tz` instead of weekly. Absent, or a bar
+     * left out, keeps the weekly window, so a weekly-only config parses and behaves as before.
+     */
+    windows: z
+      .object({
+        general: z.enum(['day', 'week']).optional(),
+        premium: z.enum(['day', 'week']).optional(),
+      })
+      .strict()
+      .optional(),
     groups: z.record(weeklyLimitSchema).default({}),
     maxResetsPerWeek: z.number().int().nonnegative().default(1),
     /** Fork: minutes between passes of the reset-ledger repair job (default 10); 0 turns it off. */

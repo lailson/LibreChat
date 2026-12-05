@@ -34,3 +34,18 @@ export function formatWeeklyReset(resetsAt: string, timezone: string, locale?: s
     return new Intl.DateTimeFormat(locale, options).format(date);
   }
 }
+
+/** Local time of a daily reset in the configured zone ("00:00"), whatever the browser zone. */
+export function formatDailyReset(resetsAt: string, timezone: string, locale?: string): string {
+  const date = new Date(resetsAt);
+  const options: Intl.DateTimeFormatOptions = {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  };
+  try {
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone: timezone }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat(locale, options).format(date);
+  }
+}

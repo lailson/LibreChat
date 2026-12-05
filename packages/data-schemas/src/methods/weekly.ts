@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { weekWindow, classifyWeeklyModel } from 'librechat-data-provider';
+import { weeklyBarUnit, weeklyBarWindow, classifyWeeklyModel } from 'librechat-data-provider';
 import type { WeeklyBar, TWeeklyBalanceConfig } from 'librechat-data-provider';
 import type { Model, FilterQuery, Types } from 'mongoose';
 import type {
@@ -14,7 +14,13 @@ import type {
   WeeklyCharge,
   WeeklyDebit,
 } from '~/types';
-import { balanceAdmission, weeklyReservationTotals } from '~/utils/admission';
+import {
+  WEEKLY_BARS,
+  weeklyWindows,
+  balanceAdmission,
+  recordedBarStart,
+  weeklyReservationTotals,
+} from '~/utils/admission';
 import { tenantStorage } from '~/config/tenantContext';
 import logger from '~/config/winston';
 
@@ -113,7 +119,83 @@ export function createWeeklyMethods(
     });
   }
 
-  async function rollover(record: IBalance, windowStart: Date): Promise<void> {
+  /**
+   * Brings the record to the windows of `target`. A new week replaces every counter; within the
+   * week, a daily bar whose day turned starts at zero while the other bar keeps its use. One
+   * guarded write per call; the caller re-reads after `moved`. `ahead` names the bars a peer with
+   * a later clock already moved past `target`; the other bars are still brought forward.
+   *
+   * Only admission and the admin reset (`admit`) change a bar's mode: they open the first day of
+   * a bar that turned daily (at zero, even when that day starts with the week) and drop the day
+   * of a bar that turned weekly. A settlement (`settle`) may carry a policy older than the
+   * deployment's, so it only turns days of bars already daily in the record and never switches a
+   * mode: a stale daily settlement can neither reopen a day over weekly use nor drop a day.
+   */
+  async function advance(
+    record: IBalance,
+    target: ReturnType<typeof weeklyWindows>,
+    policy: TWeeklyBalanceConfig,
+    mode: 'admit' | 'settle',
+  ): Promise<{ position: 'current' | 'moved'; ahead: Set<WeeklyBar> }> {
+    const week = target.week.windowStart;
+    if (!record.weekly || record.weekly.windowStart < week) {
+      const opened = record.weekly?.barStarts;
+      const starts = dailyStarts(target, policy).filter(
+        ([bar]) => mode === 'admit' || !record.weekly || opened?.[bar] != null,
+      );
+      await rollover(record, week, Object.fromEntries(starts));
+      return { position: 'moved', ahead: new Set() };
+    }
+    if (record.weekly.windowStart > week) {
+      return { position: 'current', ahead: new Set(WEEKLY_BARS) };
+    }
+    const ahead = new Set<WeeklyBar>();
+    const filter: FilterQuery<IBalance> = {
+      _id: record._id,
+      'weekly.windowStart': record.weekly.windowStart,
+    };
+    const $set: Record<string, number | Date> = {};
+    const $unset: Record<string, ''> = {};
+    for (const bar of WEEKLY_BARS) {
+      const stored = record.weekly.barStarts?.[bar];
+      if (weeklyBarUnit(policy, bar) === 'week') {
+        if (stored != null && mode === 'admit') {
+          filter[`weekly.barStarts.${bar}`] = stored;
+          $unset[`weekly.barStarts.${bar}`] = '';
+        }
+        continue;
+      }
+      const day = target[bar].windowStart;
+      if (stored == null && mode === 'settle') {
+        continue;
+      }
+      if (stored != null && stored > day) {
+        ahead.add(bar);
+        continue;
+      }
+      /** A bar without a day is turning daily: its first day opens at zero (owner's rule). */
+      if (stored == null || stored < day) {
+        filter[`weekly.barStarts.${bar}`] = stored ?? null;
+        $set[`weekly.used.${bar}`] = 0;
+        $set[`weekly.reserved.${bar}`] = 0;
+        $set[`weekly.barStarts.${bar}`] = day;
+      }
+    }
+    if (!Object.keys($set).length && !Object.keys($unset).length) {
+      return { position: 'current', ahead };
+    }
+    await model().updateOne(filter, {
+      ...(Object.keys($set).length ? { $set } : {}),
+      ...(Object.keys($unset).length ? { $unset } : {}),
+    });
+    return { position: 'moved', ahead };
+  }
+
+  async function rollover(
+    record: IBalance,
+    windowStart: Date,
+    barStarts?: Partial<Record<WeeklyBar, Date>>,
+  ): Promise<void> {
     const pending: WeeklyReset[] = [];
     for (const reset of record.weekly?.resets ?? []) {
       if (reset.ledgerRecorded) {
@@ -143,6 +225,7 @@ export function createWeeklyMethods(
             used: { general: 0, premium: 0 },
             reserved: { general: 0, premium: 0 },
             resets: [],
+            ...(barStarts && Object.keys(barStarts).length ? { barStarts } : {}),
           },
         },
       },
@@ -214,22 +297,30 @@ export function createWeeklyMethods(
       if (!record) {
         return null;
       }
+      const now = new Date();
+      const { position, ahead } = await advance(
+        record,
+        weeklyWindows(policy, now),
+        policy,
+        'admit',
+      );
+      if (position === 'moved') {
+        continue;
+      }
+      if (ahead.has(bar) || !record.weekly) {
+        /** A peer with a later clock opened this bar's next window; refuse against that window. */
+        const later = recordedBarStart(record.weekly, bar, policy) ?? now;
+        return { reserved: false, balance: 0, windowStart: later, bar };
+      }
       const decision = balanceAdmission(record, {
         weekly: policy,
         bar,
         amount: Math.ceil(request.amount),
+        now,
       });
       const windowStart = decision.windowStart!;
-      if (!record.weekly || record.weekly.windowStart < windowStart) {
-        await rollover(record, windowStart);
-        continue;
-      }
-      if (record.weekly.windowStart > windowStart) {
-        /** A peer with a later clock opened the next window; refuse against that window. */
-        return { reserved: false, balance: 0, windowStart: record.weekly.windowStart, bar };
-      }
       // Older images may remove a new-format reservation without maintaining weekly counters.
-      const totals = weeklyReservationTotals(record.reservations, windowStart);
+      const totals = weeklyReservationTotals(record.reservations, record.weekly, undefined, now);
       if (
         totals.general !== record.weekly.reserved.general ||
         totals.premium !== record.weekly.reserved.premium
@@ -254,7 +345,8 @@ export function createWeeklyMethods(
       const updated = await model().updateOne(
         {
           _id: record._id,
-          'weekly.windowStart': windowStart,
+          'weekly.windowStart': record.weekly.windowStart,
+          [`weekly.barStarts.${bar}`]: record.weekly.barStarts?.[bar] ?? null,
           [`weekly.used.${bar}`]: record.weekly.used[bar],
           ...(reservation.weekly.amount > 0
             ? {
@@ -333,30 +425,60 @@ export function createWeeklyMethods(
         const bar = weeklyBar(weekly.model, weekly.policy, priceKey);
         const reservationId = weekly.barReservations?.[bar] ?? weekly.reservationId;
         const held = record.reservations?.find((entry) => entry.id === reservationId);
-        const { tz, weekday, hour } = weekly.policy.reset;
         return {
           amount,
           weekly,
           bar,
           reservationId,
-          windowStart:
-            weekly.windowStart ??
-            held?.weekly?.windowStart ??
-            weekWindow(new Date(), tz, weekday, hour).windowStart,
+          windowStart: chargeWindow(weekly, bar, held),
         };
       });
-      const latest = new Date(Math.max(...charges.map((entry) => entry.windowStart.getTime())));
-      if (!record.weekly || record.weekly.windowStart < latest) {
-        await rollover(record, latest);
+      const latest = charges.reduce((a, b) => (b.windowStart > a.windowStart ? b : a));
+      /**
+       * The windows holding the latest admission: a charge never moves a record backwards. A
+       * debit of a bar already daily in the record is charged to the day it settles in, so the
+       * record is first brought to now: without that, a turn in flight at midnight with no
+       * admission after it would land in the closed day and the new one would start at zero.
+       * A weekly-only lot keeps the admission's windows (as before #665).
+       */
+      const turnsDay = charges.some(
+        ({ weekly, bar }) =>
+          weeklyBarUnit(weekly.policy, bar) === 'day' &&
+          (!record.weekly || record.weekly.barStarts?.[bar] != null),
+      );
+      const now = new Date();
+      const { position } = await advance(
+        record,
+        weeklyWindows(
+          latest.weekly.policy,
+          turnsDay && now > latest.windowStart ? now : latest.windowStart,
+        ),
+        latest.weekly.policy,
+        'settle',
+      );
+      if (position === 'moved') {
         continue;
       }
+      const stored = record.weekly;
+      if (!stored) {
+        continue;
+      }
+      /**
+       * A weekly bar settles only in the window it was admitted in: a closed week is not charged,
+       * as before #665. A daily bar never drops a debit: one admitted in a day that has since
+       * closed (or before its first day opened) is charged to the bar's current window, so a turn
+       * in flight at midnight still counts, against today, instead of leaking seven times a week.
+       */
       const current = charges.filter(
-        (entry) => entry.windowStart.getTime() === record.weekly!.windowStart.getTime(),
+        (entry) =>
+          entry.windowStart.getTime() ===
+            recordedBarStart(stored, entry.bar, entry.weekly.policy)?.getTime() ||
+          weeklyBarUnit(entry.weekly.policy, entry.bar) === 'day',
       );
       if (!current.length) {
         return record;
       }
-      const used = { ...record.weekly.used };
+      const used = { ...stored.used };
       let credits = record.tokenCredits ?? 0;
       let reserved = record.reservedCredits ?? 0;
       let splitGuard = false;
@@ -372,41 +494,52 @@ export function createWeeklyMethods(
       const changed = new Set<string>();
       for (const { amount, weekly, bar, reservationId, windowStart } of current) {
         const candidate = holds.get(reservationId ?? '');
+        /** A debit moved into the current day spends no hold: that hold is outside today's total. */
+        const inWindow =
+          windowStart.getTime() === recordedBarStart(stored, bar, weekly.policy)?.getTime();
         const held =
-          candidate?.weekly?.windowStart.getTime() === windowStart.getTime()
+          inWindow && candidate?.weekly?.windowStart.getTime() === windowStart.getTime()
             ? candidate
             : undefined;
+        /**
+         * The extra credits a hold set aside stay the turn's after its day closed: a debit moved
+         * into today still pays its overflow from them, so a release cannot hand back credits the
+         * turn spent. Only the hold's bar share is tied to its window.
+         */
+        const own = held ?? (weeklyBarUnit(weekly.policy, bar) === 'day' ? candidate : undefined);
         const limit = record.weeklyLimit?.[bar] ?? weekly.policy[bar] ?? 0;
         const overflow = Math.max(0, amount - Math.max(0, limit - used[bar]));
         const available = Math.min(
           Math.max(0, credits),
-          Math.max(0, credits - reserved + (held?.amount ?? 0)),
+          Math.max(0, credits - reserved + (own?.amount ?? 0)),
         );
         splitGuard ||= bar === 'general' && available > 0;
         const extra = bar === 'general' ? Math.min(overflow, available) : 0;
         const weeklyAmount = amount - extra;
         const releasedWeekly =
           held?.weekly?.bar === bar ? Math.min(held.weekly.amount, weeklyAmount) : 0;
-        const releasedExtra = held ? Math.min(held.amount, extra) : 0;
+        const releasedExtra = own ? Math.min(own.amount, extra) : 0;
         used[bar] += weeklyAmount;
         credits -= extra;
         reserved -= releasedExtra;
-        if (held?.weekly && (releasedWeekly > 0 || releasedExtra > 0)) {
-          held.amount -= releasedExtra;
-          held.weekly.amount -= releasedWeekly;
-          changed.add(held.id);
+        if (own?.weekly && (releasedWeekly > 0 || releasedExtra > 0)) {
+          own.amount -= releasedExtra;
+          own.weekly.amount -= releasedWeekly;
+          changed.add(own.id);
         }
       }
       const filter: FilterQuery<IBalance> = {
         _id: record._id,
-        'weekly.windowStart': record.weekly.windowStart,
+        'weekly.windowStart': stored.windowStart,
+        'weekly.barStarts.general': stored.barStarts?.general ?? null,
+        'weekly.barStarts.premium': stored.barStarts?.premium ?? null,
       };
       const inc: Record<string, number> = {
-        'weekly.used.general': used.general - record.weekly.used.general,
-        'weekly.used.premium': used.premium - record.weekly.used.premium,
+        'weekly.used.general': used.general - stored.used.general,
+        'weekly.used.premium': used.premium - stored.used.premium,
       };
       if (splitGuard) {
-        filter['weekly.used.general'] = record.weekly.used.general;
+        filter['weekly.used.general'] = stored.used.general;
         filter.weeklyLimit = record.weeklyLimit ?? null;
         filter.tokenCredits = { $gte: (record.tokenCredits ?? 0) - credits };
         filter.reservedCredits = record.reservedCredits ?? null;
@@ -569,8 +702,9 @@ export function createWeeklyMethods(
   async function decide(
     request: WeeklyResetRequest,
     policy: TWeeklyBalanceConfig,
-    current: Date,
+    target: ReturnType<typeof weeklyWindows>,
   ): Promise<WeeklyResetResult> {
+    const current = target.week.windowStart;
     for (let attempt = 0; attempt < 20; attempt++) {
       const record = await read(request.user);
       if (!record) {
@@ -594,18 +728,21 @@ export function createWeeklyMethods(
       if (recorded) {
         return replay(recorded, request);
       }
-      if (!record.weekly || record.weekly.windowStart < current) {
-        await rollover(record, current);
+      const { position, ahead } = await advance(record, target, policy, 'admit');
+      if (position === 'moved') {
         continue;
       }
-      if (record.weekly.windowStart.getTime() !== current.getTime()) {
+      const bars = request.bar === 'both' ? (['general', 'premium'] as const) : [request.bar];
+      if (
+        bars.some((bar) => ahead.has(bar)) ||
+        record.weekly?.windowStart.getTime() !== current.getTime()
+      ) {
         /** The window turned after this request started; an earlier same-id reset may exist. */
         const settled = await getWeeklyReset(request);
         return settled
           ? replay(settled, request)
           : { ok: false, error: { code: 'WINDOW_MISMATCH' } };
       }
-      const bars = request.bar === 'both' ? (['general', 'premium'] as const) : [request.bar];
       const applied = bars.some((bar) => record.weekly!.used[bar] !== 0);
       const appliedSoFar = record.weekly.resets.filter((entry) => entry.applied !== false).length;
       if (applied && appliedSoFar >= policy.maxResetsPerWeek) {
@@ -627,6 +764,8 @@ export function createWeeklyMethods(
         {
           _id: record._id,
           'weekly.windowStart': current,
+          'weekly.barStarts.general': record.weekly.barStarts?.general ?? null,
+          'weekly.barStarts.premium': record.weekly.barStarts?.premium ?? null,
           [`weekly.resets.${record.weekly.resets.length}`]: { $exists: false },
           'weekly.resets.operationId': { $ne: request.operationId },
           ...(!applied ? Object.fromEntries(bars.map((bar) => [`weekly.used.${bar}`, 0])) : {}),
@@ -666,16 +805,15 @@ export function createWeeklyMethods(
     if (!policy?.enabled) {
       return { ok: false, error: { code: 'WEEKLY_DISABLED' } };
     }
-    const { tz, weekday, hour } = policy.reset;
-    const current = weekWindow(startedAt, tz, weekday, hour).windowStart;
+    const windows = weeklyWindows(policy, startedAt);
     if (
       request.expectedWindowStart != null &&
-      request.expectedWindowStart.getTime() !== current.getTime()
+      request.expectedWindowStart.getTime() !== windows.week.windowStart.getTime()
     ) {
       return { ok: false, error: { code: 'WINDOW_MISMATCH' } };
     }
     /** Every write lands in the target's tenant, whatever the caller's scope. */
-    return inTenantOf(target.tenantId, () => decide(request, policy, current));
+    return inTenantOf(target.tenantId, () => decide(request, policy, windows));
   }
 
   return {
@@ -737,4 +875,37 @@ function resetTransactionHex(user: string, operationId: string): string {
 function retry(attempt: number): Promise<void> {
   const delay = Math.min(10 * 2 ** attempt, 500);
   return new Promise((resolve) => setTimeout(resolve, delay + Math.random() * delay));
+}
+
+/** The day each daily bar starts in, for a record entering a new week. */
+function dailyStarts(
+  target: ReturnType<typeof weeklyWindows>,
+  policy: TWeeklyBalanceConfig,
+): [WeeklyBar, Date][] {
+  return WEEKLY_BARS.filter((bar) => weeklyBarUnit(policy, bar) === 'day').map((bar) => [
+    bar,
+    target[bar].windowStart,
+  ]);
+}
+
+/**
+ * The window a debit was admitted in. With a daily bar the turn's bars live in different windows,
+ * so each bar takes the window of its own hold; without one (a title or tool on another bar's
+ * model), the bar's window around the start of the primary hold's window (the turn's charge
+ * context), or around now when the context has none. A weekly-only policy keeps the
+ * order it had before #665: the turn's window, then the hold's, then now.
+ */
+function chargeWindow(
+  weekly: WeeklyCharge,
+  bar: WeeklyBar,
+  held: { weekly?: { bar: WeeklyBar; windowStart: Date } } | undefined,
+): Date {
+  const reference = weekly.windowStart ?? held?.weekly?.windowStart;
+  if (!WEEKLY_BARS.some((name) => weeklyBarUnit(weekly.policy, name) === 'day')) {
+    return reference ?? weeklyBarWindow(weekly.policy, bar, new Date()).windowStart;
+  }
+  if (held?.weekly?.bar === bar) {
+    return held.weekly.windowStart;
+  }
+  return weeklyBarWindow(weekly.policy, bar, reference ?? new Date()).windowStart;
 }
