@@ -100,6 +100,31 @@ describe('retarget HTTP gateway', () => {
     });
   });
 
+  it('probes the precondition with a body that holds nothing to write', async () => {
+    const { request, calls } = respond({ status: 200, body: { id: 'agent_a' }, headers: APPLIED });
+
+    const revision = { ...REVISION, extra: 'x' };
+
+    await createRetargetGateway(request).probePrecondition('agent_a', revision);
+
+    expect(calls).toEqual([
+      { method: 'PATCH', path: '/api/agents/agent_a', body: { expected: REVISION } },
+    ]);
+  });
+
+  it.each([
+    [{ status: 200, body: {} }, 'unprotected:precondition_not_applied'],
+    [{ status: 409, body: {} }, 'rejected:precondition_failed'],
+    [{ status: 403, body: {} }, 'rejected:http_403'],
+    [{ status: 503, body: {} }, 'transient:http_503'],
+  ])('classifies a probe answer %#', async (response, expected) => {
+    const { request } = respond(response);
+
+    expect(
+      await kindOf(createRetargetGateway(request).probePrecondition('agent_a', REVISION)),
+    ).toBe(expected);
+  });
+
   it('validates the served catalog', async () => {
     const { request } = respond(
       { status: 200, body: { openAI: ['a', 'b'] } },

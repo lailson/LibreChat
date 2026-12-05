@@ -18,18 +18,29 @@ still has that revision (docs/agent-update-precondition.md), and answers
 
 - **Prevented:** overwriting a save an owner made after the tool's read. The PATCH is refused
   with `409`; the agent ends `failed` with `write_rejected:precondition_failed` and, when it
-  changed, `manual_review_version_history`; nothing was written.
+  changed, `manual_review_version_history`. That refused PATCH wrote nothing. When it was the
+  retry of an uncertain first attempt, the first attempt may be what changed the agent, so the
+  record also carries `write_unconfirmed` and the next `apply` reconciles it like an
+  interrupted write (`reconciled_intent` when the change is exactly the tool's).
 - **Prevented:** a write that reaches the server late (a timed-out request still running, a
   proxy retry). It carries the revision it was decided on, so it is refused once anything
   (the tool's own retry, a rollback, an editor) has written since. A retry after an uncertain
   write is therefore safe: at most one of the two attempts can land.
 - **Prevented by construction:** loss of any field other than `provider`/`model`. The tool never
   sends `model_parameters`, and agents that store the model in `model_parameters.model` are
-  blocked for a manual edit (`parameter_model_stored`).
-- **Fail closed on an older server:** a success without the response header means the server
-  ignored `expected` and wrote unconditionally. The agent ends `failed` with
-  `precondition_not_applied`, and the run stops whatever `--max-failures` says. Deploy the
+  blocked for a manual edit (`parameter_model_stored`). A conditional PATCH that does not name
+  `tools` keeps the stored tools: the MCP permission gate, which on an ordinary save strips the
+  MCP tools of an agent whose author may no longer use MCP, does not run for it.
+- **Fail closed on an older server, before the first write:** before the run's first PATCH the
+  tool sends one with only `expected` (nothing to write). A server with the precondition checks
+  it and answers the header; one without it answers `200` without the header. The run then
+  stops with nothing written: the agent ends `failed` with
+  `probe_failed:precondition_not_applied` and every other agent `not_attempted`. Deploy the
   precondition to the stack before its window.
+- **Fail closed if a write still comes back without the header** (a proxy dropping it, a
+  server replaced mid-run): the agent ends `failed` with `precondition_not_applied` and
+  `write_unconfirmed` (the write landed on an unchecked revision; `rollback` accepts its
+  intent), and the run stops whatever `--max-failures` says, also when the re-read fails.
 
 What it does not do: stop an owner who saves *after* the tool's write from changing the model
 again. `verify` reports that (`not_on_target`, `edited_since_migration`); the trail and the
@@ -67,15 +78,27 @@ per-facet **counts and HMAC-SHA256 digests** (`tools`, `mcp`, `files`, `graph`, 
 line that does not match the schema refuses the whole file.
 
 **Cut-short last line (`invalid_trail: torn_tail`).** Every record is one fsynced line, and an
-intent is durable before its PATCH is sent. A last line without its newline is therefore a
-write interrupted mid-record (crash, full disk); every mode refuses the trail until it is
-recovered, by hand and keeping the evidence:
+intent is durable before its PATCH is sent: a record the file system takes only in part (a full
+disk or quota returns a short count, not an error) fails with `trail_write_failed`, the PATCH it
+announces is never sent, and the run refuses every later record. A last line without its
+newline is therefore a record interrupted mid-write (crash, full disk), and the write it would
+have announced was never sent:
 
-1. Copy the trail as it is (`cp trail.jsonl trail.jsonl.torn-<date>`); keep it with the key.
-2. Drop the unterminated last line, nothing else:
+- a cut-short **intent** (`"outcome":"writing"`): its PATCH was not sent;
+- a cut-short **outcome**: the intent before it is complete, and is what the next `apply`
+  reconciles, so dropping the fragment loses no evidence of a write.
+
+Every mode refuses the trail until it is recovered, by hand and keeping the evidence:
+
+1. Copy the trail as it is (`cp trail.jsonl trail.jsonl.torn-<date>`); keep the copy with the
+   key, it is the evidence of what was cut.
+2. Look at the fragment (`tail -c 300 trail.jsonl.torn-<date>`) and note its agent id and
+   outcome. An intent fragment means that agent was not written; an outcome fragment means its
+   previous `writing` line is now the last one for the agent.
+3. Drop the unterminated last line, nothing else:
    `sed '$d' trail.jsonl.torn-<date> > trail.jsonl && chmod 600 trail.jsonl`. Check with
    `diff` that only that fragment is gone.
-3. Run `plan`, then `apply`. A `writing` intent left without its outcome is reconciled
+4. Run `plan`, then `apply`. A `writing` intent left without its outcome is reconciled
    against the agent first (`reconciled_intent`, or `unresolved_intent` for manual review).
 
 A malformed line anywhere else is not a torn tail and is never repaired this way.
@@ -108,7 +131,7 @@ Run from a checkout with dependencies installed (`npm ci`, `npm run build:data-p
 The account needs the agent CREATE permission (the PATCH route checks it) and EDIT on each
 agent, or the agents-management capability bypass. `plan` reads through the EDIT-gated
 `/expanded` route, so a missing EDIT shows up there; a missing CREATE only shows up on `apply`,
-as `write_rejected:http_403`.
+as `probe_failed:http_403` on the write-free probe, before anything is written.
 
 ## Modes
 
@@ -123,7 +146,9 @@ node config/retarget-agents.js resolve  --list L --trail T --base-url https://st
 Exit codes: `0` every agent ended well; `1` refused before any agent was written (arguments,
 scope, files, session, tenant); `2` at least one agent was blocked, failed, rolled back or not
 attempted, the run stopped part way, or a write mode could not close its session. Only `1`
-guarantees this run wrote nothing.
+guarantees no agent was written. It does not mean nothing changed: by then the session may
+have rotated its cookie (`POST /api/auth/refresh`, written back to the storage-state file) and
+the first run created `<trail>.key`.
 
 ### `plan` (dry-run)
 
@@ -132,10 +157,14 @@ Reads the served catalog (`GET /api/models`) once, then each agent, and records 
 
 ### `apply`
 
-For each agent: reconcile any unconfirmed earlier write, read, re-check every precondition,
+For each agent: reconcile any unconfirmed earlier write (the latest `writing` intent that no
+later record settled: a later `not_attempted`, a `read_failed` before the agent was read or
+another unconfirmed failure leaves it pending), read, re-check every precondition,
 require the latest `plan` record to say `planned` for the list's `from` and `target`
 (`plan_target_mismatch` otherwise) with the same version, revision and digests (`not_planned` /
-`changed_since_plan` otherwise), **record a `writing` intent (fsynced)**, write once with the
+`changed_since_plan` otherwise), before the run's first write probe the precondition with
+nothing to write (`probe_failed:<code>` otherwise, the run stopping on
+`precondition_not_applied`), **record a `writing` intent (fsynced)**, write once with the
 precondition, re-read and verify. The catalog is read before the first write; failing to read it aborts
 with nothing written. After more than `--max-failures` failures (default `0`) the remaining
 agents are recorded `not_attempted`.
@@ -192,7 +221,10 @@ tenant and key, and match the list's `from` and `target`. Writes only `{ provide
 with the precondition of the agent as just read, so edits made after the migration survive
 (`edited_since_migration` warns) and a late migration write cannot land after it. Refused when
 the agent is no longer on the target or its `model_parameters.model` changed; never reported
-`rolled_back` when another write landed meanwhile.
+`rolled_back` when another write landed meanwhile. Like `apply`, it records a `writing` intent
+(mode `rollback`) before its PATCH, so a rollback interrupted after the PATCH leaves the trail
+saying the tool sent it: `verify` then fails with `unresolved_intent` until the agent is
+reviewed, rather than reporting a migration that the stack no longer shows.
 
 ## Reason codes
 
@@ -207,9 +239,11 @@ set sampling parameter as unknown; the runtime keeps it), `provider_changes`,
 `has_subagents_or_edges`, `has_mcp_tools`, `has_actions`, `edited_since_migration`,
 `no_baseline`.
 
-Failures: `read_failed:<code>`, `write_rejected:<code>`, `uncertain_write:<code>`,
+Failures: `read_failed:<code>`, `probe_failed:<code>`, `write_rejected:<code>`,
+`uncertain_write:<code>`,
 `unverified_write`, `write_unconfirmed`, `state_changed_after_failed_write`,
 `write_rejected:precondition_failed`, `precondition_not_applied`, `revision_unknown`,
+`trail_write_failed` (the run stops),
 `intent_target_mismatch`, `target_mismatch`,
 `unresolved_intent`, `state_changed_after_intent`, `model_not_applied`,
 `parameter_model_changed`, `parameter_model_not_target`, `preserved_changed:<facet>`,

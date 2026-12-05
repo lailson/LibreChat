@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { createMethods, createModels, AgentPreconditionError } from '@librechat/data-schemas';
+import {
+  createMethods,
+  createModels,
+  AgentPreconditionError,
+  assertAgentPrecondition,
+} from '@librechat/data-schemas';
 import type { AllMethods } from '@librechat/data-schemas';
 import type { AgentSnapshot, RetargetGateway, RetargetList, TrailRecord } from './types';
 import { applyRetarget, planRetarget, rollbackRetarget, verifyRetarget } from './engine';
@@ -31,6 +36,19 @@ function gateway(): RetargetGateway {
     },
     async getCatalog() {
       return { openAI: [SOURCE.model, TARGET.model] };
+    },
+    async probePrecondition(id, expected) {
+      /** What the PATCH route does for a body holding only `expected`. */
+      const agent = await methods.getAgent({ id }, {});
+      if (agent == null) throw new RetargetGatewayError('rejected', 'http_404');
+      try {
+        assertAgentPrecondition(agent, expected);
+      } catch (error) {
+        if (error instanceof AgentPreconditionError) {
+          throw new RetargetGatewayError('rejected', 'precondition_failed');
+        }
+        throw error;
+      }
     },
     async updateAgent(id, update, expected) {
       const race = beforeNextWrite;

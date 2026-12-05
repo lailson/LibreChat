@@ -77,6 +77,11 @@ export interface RetargetReader {
 
 export interface RetargetGateway extends RetargetReader {
   updateAgent(id: string, update: AgentModelUpdate, expected: AgentRevision): Promise<void>;
+  /**
+   * Sends the precondition with nothing to write and resolves only when the server confirms it
+   * checked it. Lets a run find a server without conditional updates before its first write.
+   */
+  probePrecondition(id: string, expected: AgentRevision): Promise<void>;
 }
 
 /**

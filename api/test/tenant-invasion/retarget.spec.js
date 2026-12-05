@@ -15,7 +15,12 @@ const {
   rollbackRetarget,
   createRetargetGateway,
 } = require('@librechat/api');
-const { ResourceType, PrincipalType, PrincipalModel } = require('librechat-data-provider');
+const {
+  Constants,
+  ResourceType,
+  PrincipalType,
+  PrincipalModel,
+} = require('librechat-data-provider');
 const { createHarness, BROWSER_USER_AGENT } = require('./harness');
 
 /**
@@ -34,6 +39,9 @@ describe('agent retarget through the authenticated agents API', () => {
   /** Tenant A users: EDIT through an ACL grant only, no system capability. */
   let editor;
   let noCreate;
+  /** Same tenant, may create agents but not use MCP servers: the handler strips MCP tools
+   *  from an agent it authored on an unconditional save. */
+  let noMcp;
   let agentId;
 
   beforeAll(async () => {
@@ -61,28 +69,38 @@ describe('agent retarget through the authenticated agents API', () => {
       name: 'RETARGET_NO_CREATE',
       permissions: { AGENTS: { USE: true, CREATE: false } },
     });
+    await models.Role.collection.insertOne({
+      tenantId: a.tenantId,
+      name: 'RETARGET_NO_MCP',
+      permissions: { AGENTS: { USE: true, CREATE: true }, MCP_SERVERS: { USE: false } },
+    });
     editor = await user(a.role);
     noCreate = await user('RETARGET_NO_CREATE');
+    noMcp = await user('RETARGET_NO_MCP');
   }, 120000);
 
   afterAll(async () => {
     await harness?.close();
   });
 
-  /** A fresh tenant-A agent, as `createAgent` stores it, with EDIT granted to the operators. */
-  beforeEach(async () => {
+  /**
+   * A tenant-A agent, as `createAgent` stores it, with EDIT granted to `grantees`; every
+   * grant lives in the agent's tenant unless the grantee says otherwise.
+   */
+  async function insertAgent({ author, tools = ['file_search'], extra = {}, grantees }) {
     const { a, models } = harness;
-    agentId = `agent_${randomUUID()}`;
+    const id = `agent_${randomUUID()}`;
     const _id = new mongoose.Types.ObjectId();
     const now = new Date();
     const fields = {
-      id: agentId,
+      id,
       name: 'Synthetic retarget',
       instructions: 'synthetic',
       ...SOURCE,
-      tools: ['file_search'],
+      tools,
       model_parameters: { max_tokens: 512 },
-      author: new mongoose.Types.ObjectId(a.userId),
+      author: new mongoose.Types.ObjectId(author),
+      ...extra,
     };
     await models.Agent.collection.insertOne({
       _id,
@@ -92,9 +110,9 @@ describe('agent retarget through the authenticated agents API', () => {
       createdAt: now,
       updatedAt: now,
     });
-    for (const operator of [editor, noCreate]) {
+    for (const operator of grantees) {
       await models.AclEntry.collection.insertOne({
-        tenantId: a.tenantId,
+        tenantId: operator.tenantId,
         resourceType: ResourceType.AGENT,
         resourceId: _id,
         principalType: PrincipalType.USER,
@@ -103,6 +121,11 @@ describe('agent retarget through the authenticated agents API', () => {
         permBits: 3,
       });
     }
+    return id;
+  }
+
+  beforeEach(async () => {
+    agentId = await insertAgent({ author: harness.a.userId, grantees: [editor, noCreate] });
   });
 
   /** The CLI's HTTP seam, served by the real routes as `actor`. */
@@ -117,12 +140,12 @@ describe('agent retarget through the authenticated agents API', () => {
     };
   }
 
-  const list = () => ({
+  const list = (id = agentId) => ({
     stack: 'invasion',
     origin: 'https://stack.example',
     tenantId: harness.a.tenantId,
     target: TARGET,
-    agents: [{ id: agentId, from: SOURCE }],
+    agents: [{ id, from: SOURCE }],
   });
 
   function trailOf() {
@@ -133,9 +156,17 @@ describe('agent retarget through the authenticated agents API', () => {
     };
   }
 
-  async function stored() {
+  async function stored(id = agentId) {
     const { a, models } = harness;
-    return harness.inTenant(a, () => models.Agent.findOne({ id: agentId }).lean().exec());
+    return harness.inTenant(a, () => models.Agent.findOne({ id }).lean().exec());
+  }
+
+  /** Nothing was written: the source model and the seeded version only. */
+  async function untouched() {
+    const agent = await stored();
+    expect(agent.model).toBe(SOURCE.model);
+    expect(agent.provider).toBe(SOURCE.provider);
+    expect(agent.versions).toHaveLength(1);
   }
 
   it('migrates, verifies and rolls back for an editor, keeping every other field and the history', async () => {
@@ -196,8 +227,10 @@ describe('agent retarget through the authenticated agents API', () => {
     const applied = await applyRetarget(list(), api, { ...options, trail: trail.slice() });
 
     expect(applied.ok).toBe(false);
-    expect(trail.at(-1).reasons).toContain('write_rejected:http_403');
-    expect((await stored()).versions).toHaveLength(1);
+    /** The write-free probe is the first PATCH, so the missing CREATE stops the run there. */
+    expect(trail.at(-1).reasons).toEqual(['probe_failed:http_403']);
+    expect(trail.some((r) => r.outcome === 'writing')).toBe(false);
+    await untouched();
   });
 
   it('writes nothing for a member without EDIT on the agent, whatever the precondition says', async () => {
@@ -213,7 +246,7 @@ describe('agent retarget through the authenticated agents API', () => {
     /** `/expanded` is EDIT-gated: the read itself is refused, before any write is decided. */
     expect(plan).toMatchObject({ kind: 'rejected', code: 'http_403' });
     expect(direct.status).toBe(403);
-    expect((await stored()).versions).toHaveLength(1);
+    await untouched();
   });
 
   it('does not find a tenant-A agent from tenant B, and writes nothing there', async () => {
@@ -231,7 +264,31 @@ describe('agent retarget through the authenticated agents API', () => {
     expect(applied.ok).toBe(false);
     expect(trail.filter((r) => r.mode === 'plan').at(-1).reasons).toContain('not_found');
     expect([403, 404]).toContain(direct.status);
-    expect((await stored()).versions).toHaveLength(1);
+    await untouched();
+  });
+
+  it('does not reach a tenant-A agent from tenant B even with an ACL entry for it', async () => {
+    const { b } = harness;
+    /** A grant naming tenant B's user on tenant A's agent, as a leaked or forged entry would. */
+    const shared = await insertAgent({ author: harness.a.userId, grantees: [editor, b] });
+    agentId = shared;
+    const api = gatewayAs(b);
+    const { trail, options } = trailOf();
+    const fromB = { ...list(), tenantId: b.tenantId };
+
+    await planRetarget(fromB, api, options);
+    const applied = await applyRetarget(fromB, api, { ...options, trail: trail.slice() });
+    const read = await harness.call(b, 'get', `/api/agents/${shared}/expanded`);
+    const direct = await harness.call(b, 'patch', `/api/agents/${shared}`, {
+      ...TARGET,
+      expected: { version: 1, provider: SOURCE.provider, model: SOURCE.model },
+    });
+
+    expect(applied.ok).toBe(false);
+    expect(trail.filter((r) => r.mode === 'plan').at(-1).reasons).toContain('not_found');
+    expect([403, 404]).toContain(read.status);
+    expect([403, 404]).toContain(direct.status);
+    await untouched();
   });
 
   it('refuses an invalid token before any agent is read', async () => {
@@ -251,6 +308,35 @@ describe('agent retarget through the authenticated agents API', () => {
 
     expect(read.status).toBe(401);
     expect(write.status).toBe(401);
-    expect((await stored()).versions).toHaveLength(1);
+    await untouched();
+  });
+
+  it('keeps the MCP tools of an agent whose author may not use MCP, through migration and rollback', async () => {
+    const mcpTool = `lookup${Constants.mcp_delimiter}docs`;
+    const id = await insertAgent({
+      author: noMcp.userId,
+      tools: ['file_search', mcpTool],
+      extra: { mcpServerNames: ['docs'] },
+      grantees: [noMcp],
+    });
+    const api = gatewayAs(noMcp);
+    const { trail, options } = trailOf();
+
+    await planRetarget(list(id), api, options);
+    const applied = await applyRetarget(list(id), api, { ...options, trail: trail.slice() });
+    const migrated = await stored(id);
+    const record = trail.find((r) => r.outcome === 'migrated');
+    const rolledBack = record ? await rollbackRetarget(list(id), record, api, options) : null;
+
+    expect(applied).toEqual({ counts: { migrated: 1 }, ok: true, halted: false });
+    expect(migrated.model).toBe(TARGET.model);
+    expect(migrated.tools).toEqual(['file_search', mcpTool]);
+    expect(migrated.mcpServerNames).toEqual(['docs']);
+    expect(rolledBack?.outcome).toBe('rolled_back');
+    const agent = await stored(id);
+    expect(agent.model).toBe(SOURCE.model);
+    expect(agent.tools).toEqual(['file_search', mcpTool]);
+    expect(agent.mcpServerNames).toEqual(['docs']);
+    expect(agent.versions.map((v) => v.model)).toEqual([SOURCE.model, TARGET.model, SOURCE.model]);
   });
 });

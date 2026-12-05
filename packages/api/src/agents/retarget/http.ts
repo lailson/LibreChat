@@ -109,6 +109,32 @@ export function createRetargetReader(request: HttpRequest): RetargetReader {
 export function createRetargetGateway(request: HttpRequest): RetargetGateway {
   return {
     ...createRetargetReader(request),
+    async probePrecondition(id: string, expected: AgentRevision) {
+      /** Only `expected`: a server with the precondition checks it and writes nothing; one
+       *  without it strips the field and answers 200 for an update with no fields. */
+      const body = {
+        expected: {
+          updatedAt: expected.updatedAt,
+          version: expected.version,
+          provider: expected.provider,
+          model: expected.model,
+        },
+      };
+      let response: HttpResponse;
+      try {
+        response = await request('PATCH', agentPath(id), body);
+      } catch (error) {
+        if (error instanceof RetargetGatewayError) throw error;
+        throw new RetargetGatewayError('transient', 'network');
+      }
+      if (response.status === 409) {
+        throw new RetargetGatewayError('rejected', 'precondition_failed');
+      }
+      if (response.status !== 200) throw readFailure(response.status);
+      if (response.headers?.[PRECONDITION_HEADER] !== PRECONDITION_APPLIED) {
+        throw new RetargetGatewayError('unprotected', 'precondition_not_applied');
+      }
+    },
     async updateAgent(id: string, update: AgentModelUpdate, expected: AgentRevision) {
       /** Built field by field: nothing but provider, model and the precondition is sent. */
       const body = {

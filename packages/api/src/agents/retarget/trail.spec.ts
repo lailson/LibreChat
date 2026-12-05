@@ -206,6 +206,27 @@ describe('retarget local files', () => {
       expect(fs.readFileSync(`${file}.torn`, 'utf8')).toBe(content);
     });
 
+    it('fails a record the file system wrote only in part, and refuses every record after it', () => {
+      const file = path.join(root, 'trail.jsonl');
+      const sink = openTrail(file);
+      const line = `${JSON.stringify(record)}\n`;
+      const real = jest.requireActual<typeof fs>('node:fs').writeSync;
+      /** A full disk or quota: the call returns fewer bytes than asked, without an exception. */
+      const write = jest
+        .spyOn(fs, 'writeSync')
+        .mockImplementationOnce(((fd: number, data: string) =>
+          real(fd, data.slice(0, 40))) as typeof fs.writeSync);
+      try {
+        expect(() => sink(record)).toThrow('trail_write_failed: short write');
+        expect(() => sink(record)).toThrow('trail_write_failed');
+      } finally {
+        write.mockRestore();
+      }
+
+      expect(fs.readFileSync(file, 'utf8')).toBe(line.slice(0, 40));
+      expect(() => readTrail(file)).toThrow('invalid_trail: torn_tail: line 1');
+    });
+
     it('still refuses a malformed line in the middle, even when the tail is intact', () => {
       const file = path.join(root, 'trail.jsonl');
       fs.writeFileSync(

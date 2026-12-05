@@ -64,6 +64,9 @@ class RacingApi implements RetargetGateway {
     return structuredClone(this.catalog);
   }
 
+  /** This stand-in has no precondition to check: the probe only confirms it would. */
+  async probePrecondition() {}
+
   async updateAgent(id: string, update: AgentModelUpdate) {
     this.writes.push({ id, update: structuredClone(update) });
     const hook = this.beforeNextWrite;

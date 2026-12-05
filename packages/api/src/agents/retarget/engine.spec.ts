@@ -81,6 +81,9 @@ class FakeAgentsApi implements RetargetGateway {
     this.agents.set(id, next);
   }
 
+  /** This stand-in has no precondition to check: the probe only confirms it would. */
+  async probePrecondition(): Promise<void> {}
+
   async updateAgent(id: string, update: AgentModelUpdate): Promise<void> {
     this.writes.push({ id, update: structuredClone(update) });
     const fault = this.writeFaults.shift();

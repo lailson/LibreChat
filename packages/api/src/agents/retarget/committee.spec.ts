@@ -6,6 +6,9 @@ import type {
   RetargetGateway,
   AgentModelUpdate,
 } from './types';
+import type { RetargetSession } from './session';
+import type { RetargetCliDeps } from './cli';
+import type { HttpResponse } from './http';
 import {
   planRetarget,
   applyRetarget,
@@ -14,9 +17,6 @@ import {
   rollbackRetarget,
 } from './engine';
 import { RetargetGatewayError } from './types';
-import type { RetargetSession } from './session';
-import type { RetargetCliDeps } from './cli';
-import type { HttpResponse } from './http';
 import { runRetargetCli } from './cli';
 
 /**
@@ -66,18 +66,26 @@ class CasApi implements RetargetGateway {
     return { openAI: [SOURCE.model, TARGET.model, THIRD.model] };
   }
 
-  async updateAgent(_id: string, update: AgentModelUpdate, expected: AgentRevision) {
-    const hook = this.beforeNextWrite;
-    this.beforeNextWrite = undefined;
-    hook?.();
+  async probePrecondition(_id: string, expected: AgentRevision) {
+    if (!this.matches(expected)) throw new RetargetGatewayError('rejected', 'precondition_failed');
+  }
+
+  private matches(expected: AgentRevision): boolean {
     const current = this.agent;
-    const matches =
+    return (
       expected != null &&
       expected.version === current.version &&
       expected.updatedAt === current.updatedAt &&
       expected.provider === current.provider &&
-      expected.model === (current.model ?? null);
-    if (!matches) throw new RetargetGatewayError('rejected', 'precondition_failed');
+      expected.model === (current.model ?? null)
+    );
+  }
+
+  async updateAgent(_id: string, update: AgentModelUpdate, expected: AgentRevision) {
+    const hook = this.beforeNextWrite;
+    this.beforeNextWrite = undefined;
+    hook?.();
+    if (!this.matches(expected)) throw new RetargetGatewayError('rejected', 'precondition_failed');
     this.writes.push({ update: structuredClone(update), expected: structuredClone(expected) });
     this.edit({ ...update });
   }
@@ -306,7 +314,8 @@ describe('CLI', () => {
                 expected: AgentRevision;
               };
               try {
-                await api.updateAgent('agent_a', update, expected);
+                if (update.provider == null) await api.probePrecondition('agent_a', expected);
+                else await api.updateAgent('agent_a', update, expected);
               } catch {
                 return { status: 409, body: {}, headers: {} };
               }

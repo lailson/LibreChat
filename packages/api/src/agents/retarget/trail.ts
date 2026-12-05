@@ -131,13 +131,29 @@ export function loadRetargetList(file: string): RetargetList {
 /**
  * Append-only JSON lines, created owner-only and opened without following a link; each
  * record is fsynced before the call returns, so an intent is durable before its write.
+ * A record the file system took only in part (a full disk or quota returns a short count, not
+ * an error) throws, so the write it announces is never sent; every later record is refused
+ * too, since it would land after the fragment and leave a malformed line in the middle.
  */
 export function openTrail(file: string): TrailSink {
   const target = assertOutsideRepository(file);
   const fd = fs.openSync(target, appendFlags(), 0o600);
   fs.fchmodSync(fd, 0o600);
+  let broken = false;
   return (record: TrailRecord) => {
-    fs.writeSync(fd, `${JSON.stringify(record)}\n`);
+    if (broken) throw new RetargetSafeError('trail_write_failed: an earlier record was cut short');
+    const line = Buffer.from(`${JSON.stringify(record)}\n`, 'utf8');
+    let written: number;
+    try {
+      written = fs.writeSync(fd, line);
+    } catch (error) {
+      broken = true;
+      throw error;
+    }
+    if (written !== line.length) {
+      broken = true;
+      throw new RetargetSafeError('trail_write_failed: short write; see the recovery steps');
+    }
     fs.fsyncSync(fd);
   };
 }

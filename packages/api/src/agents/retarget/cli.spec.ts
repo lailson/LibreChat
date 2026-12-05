@@ -37,6 +37,10 @@ function fakeStack() {
     if (expected.version !== agent.version || expected.updatedAt !== agent.updatedAt) {
       return { status: 409, body: {} };
     }
+    /** The probe: nothing to write, the precondition checked and confirmed. */
+    if (Object.keys(update).length === 0) {
+      return { status: 200, body: agent, headers: { 'x-agent-precondition': 'applied' } };
+    }
     const next = {
       ...agent,
       ...update,
