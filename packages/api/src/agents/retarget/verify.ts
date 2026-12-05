@@ -11,6 +11,7 @@ import type {
 import type { RetargetOptions } from './read';
 import { sameModel, withReadRetry, readObservation } from './read';
 import { Recorder, sameIntent } from './engine';
+import { foreignPendingIntent } from './intent';
 import { changedFacets } from './fingerprint';
 import { catalogServes } from './checks';
 
@@ -75,6 +76,14 @@ export async function verifyRetarget(
       target: list.target,
       before: record?.before ?? null,
     };
+    if (foreignPendingIntent(entry.id, records, recorder) != null) {
+      await recorder.record({
+        ...base,
+        outcome: 'verify_failed',
+        reasons: ['digest_key_mismatch'],
+      });
+      continue;
+    }
     if (record == null || record.mode !== 'apply' || !VERIFIABLE.has(record.outcome)) {
       const status = record == null ? 'none' : record.outcome;
       let reason = status === 'writing' ? 'unresolved_intent' : `not_migrated:${status}`;

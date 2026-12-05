@@ -97,6 +97,29 @@ export function pendingIntent(
   return actions.slice(index + 1).some(settlesIntent) ? null : intent;
 }
 
+/** A later action under another key cannot settle an intent whose digest it cannot check. */
+export function foreignPendingIntent(
+  id: string,
+  trail: TrailRecord[],
+  scope: TrailScope,
+): TrailRecord | null {
+  const keys = new Set(
+    actionsOn(id, trail, scope)
+      .filter((record) => record.digestKeyId !== scope.keyId)
+      .map((record) => record.digestKeyId),
+  );
+  for (const keyId of keys) {
+    const foreignScope: TrailScope = {
+      keyId,
+      sameTarget: scope.sameTarget,
+      inScope: (record) => scope.sameTarget(record) && record.digestKeyId === keyId,
+    };
+    const pending = pendingIntent(id, trail, foreignScope);
+    if (pending != null) return pending;
+  }
+  return null;
+}
+
 /**
  * True when the agent's latest meaningful action asked for manual review and no operator has
  * recorded a resolution since. Re-running apply must not turn that into a skip or a success.

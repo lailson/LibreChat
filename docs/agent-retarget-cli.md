@@ -164,6 +164,20 @@ are keyed so that someone holding only the trail cannot confirm a guess ("does t
 tool X?") by hashing candidates. The trail is still sensitive metadata (counts, ids, models):
 keep both files protected, and never share the key with the trail.
 
+Keep the original key with its trail for the entire migration, including reconciliation and
+review. Do not rotate or replace it while an intent is unresolved. If the key is missing and
+the trail is nonempty, the CLI refuses to create a replacement: restore the original from a
+protected backup. If a different key is used, an unsettled intent under the original key blocks
+apply, verify, resolve and rollback for that agent; records under the replacement key cannot
+settle it. Restore the original key and follow the reconciliation procedure below. If the key
+cannot be recovered, preserve the trail and stop for a controlled manual investigation; do not
+delete the pending intent or treat a new trail as evidence of a clean migration. Once every
+intent is settled and reviews resolved, archive the trail and its key together in protected
+storage and start a new trail with its own key for a new migration.
+These checks require the original trail to remain intact: replacing or deleting both files is
+indistinguishable from a new migration. Keep the trail and key in durable, access-controlled
+storage and do not run concurrent commands against the same files.
+
 ## Session
 
 The API bans clients whose User-Agent is not a browser, so requests run inside a real headless
@@ -291,6 +305,13 @@ timeout has passed since the last unconfirmed write: a review asked by `unresolv
 owner edited the agent after a lost answer) settles that write, so a late PATCH landing after
 the `resolve` reads as the agent's own state, and the next `apply` skips it as already on the
 target.
+
+The conclusion that a 4xx wrote nothing is an operational assumption about the fork's handler
+and the request path, not something the CLI can verify. A proxy, Cloudflare, Worker, mixed
+deployment, or other intermediary must not return a 4xx after forwarding a request that can
+still write. Likewise, retrying 429 assumes the response means no handler saw that attempt.
+If these guarantees cannot be established for the whole path, do not run the migration; an
+apparently rejected request may otherwise land later and invalidate the recovery decisions.
 
 When that `apply` cannot reconcile, nothing is written and the refusal stays:
 

@@ -165,6 +165,10 @@ export function openTrail(file: string): TrailSink {
 export function openDigestKey(trailFile: string): Buffer {
   const target = assertOutsideRepository(`${trailFile}.key`);
   if (!fs.existsSync(target)) {
+    const trail = assertOutsideRepository(trailFile);
+    if (fs.existsSync(trail) && fs.statSync(trail).size > 0) {
+      throw new RetargetSafeError('digest_key_missing: restore the original key for this trail');
+    }
     const fd = fs.openSync(target, createFlags(), 0o600);
     try {
       fs.writeSync(fd, randomBytes(MIN_DIGEST_KEY_BYTES));

@@ -204,6 +204,8 @@ export type WriteResult =
       unprotected?: boolean;
       /** Nothing more may be sent to this server: the run must stop. */
       abort?: boolean;
+      /** A read after refusal observed that another writer changed the agent. */
+      stateChanged?: boolean;
       /**
        * An attempt of ours may have landed without a response confirming the precondition:
        * the run stops, and the next apply reconciles it.
@@ -268,7 +270,11 @@ export async function writeOnce(
         /** A 429: refused before any handler saw it, so nothing of ours landed. */
         const untouched = now != null && sameRevision(now, before);
         if (!untouched || attempt === 2) {
-          return { landed: false, reason: `write_rejected:${errorCode(error)}` };
+          return {
+            landed: false,
+            reason: `write_rejected:${errorCode(error)}`,
+            stateChanged: !untouched,
+          };
         }
         if (!basis.supported) {
           /** The retry would reach a server without the precondition: never sent. */

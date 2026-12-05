@@ -21,6 +21,7 @@ import {
   MANUAL_REVIEW,
   reviewPending,
   pendingIntent,
+  foreignPendingIntent,
   rollbackSource,
   ROLLBACK_SOURCES,
   WRITE_UNCONFIRMED,
@@ -268,6 +269,10 @@ interface MigrationContext {
 async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<void> {
   const { list, catalog, gateway, recorder, options } = ctx;
   const base = { id: entry.id, from: entry.from, target: list.target };
+  if (foreignPendingIntent(entry.id, options.trail, recorder) != null) {
+    await recorder.record({ ...base, outcome: 'blocked', reasons: ['digest_key_mismatch'] });
+    return;
+  }
   let agent: AgentSnapshot | null;
   /** This read is the one the PATCH is decided on, capability included. */
   let supported: boolean;
@@ -369,7 +374,10 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
      */
     const reasons = [reason, read];
     if (pending != null) reasons.push(EARLIER_WRITE_UNCONFIRMED);
-    if (reason === `write_rejected:${PRECONDITION_FAILED}`) {
+    if (
+      reason === `write_rejected:${PRECONDITION_FAILED}` ||
+      (!write.landed && write.stateChanged)
+    ) {
       reasons.push('state_changed_after_failed_write', MANUAL_REVIEW);
     }
     await recorder.record({ ...written, outcome: 'failed', reasons });
@@ -391,7 +399,7 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
       pending != null
     )
       reasons.push(EARLIER_WRITE_UNCONFIRMED);
-    if (after == null || !sameRevision(plan.before, after)) {
+    if (write.stateChanged || after == null || !sameRevision(plan.before, after)) {
       reasons.push('state_changed_after_failed_write', MANUAL_REVIEW);
     }
     await recorder.record({ ...written, outcome: 'failed', reasons, after });
@@ -487,7 +495,8 @@ export function rollbackSourceRecord(
   id: string,
   options: RetargetOptions,
 ): TrailRecord | undefined {
-  return rollbackSource(id, trail, trailScope(list, options.digestKey));
+  const scope = trailScope(list, options.digestKey);
+  return foreignPendingIntent(id, trail, scope) ?? rollbackSource(id, trail, scope);
 }
 
 function sameRef(a: ModelRef | null, b: ModelRef | null): boolean {
@@ -598,6 +607,9 @@ export async function resolveRetarget(
   const entry = list.agents.find((candidate) => candidate.id === id);
   if (entry == null) throw new RetargetSafeError('refused: the agent is not in the list');
   const recorder = new Recorder(options, 'resolve', list);
+  if (foreignPendingIntent(id, options.trail, recorder) != null) {
+    throw new RetargetSafeError('refused: digest_key_mismatch; restore the original trail key');
+  }
   const intent = pendingIntent(id, options.trail, recorder);
   if (intent != null) {
     /** Examined: a later run reached this agent (read it, checked it or wrote it). */

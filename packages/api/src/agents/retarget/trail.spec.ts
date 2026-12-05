@@ -136,6 +136,14 @@ describe('retarget local files', () => {
     expect(fs.statSync(`${trail}.key`).mode & 0o077).toBe(0);
   });
 
+  it('does not recreate a missing key for a nonempty trail', () => {
+    const trail = path.join(root, 'trail.jsonl');
+    fs.writeFileSync(trail, `${JSON.stringify(record)}\n`, { mode: 0o600 });
+
+    expect(() => openDigestKey(trail)).toThrow('digest_key_missing');
+    expect(fs.existsSync(`${trail}.key`)).toBe(false);
+  });
+
   it('refuses a digest key other users can read', () => {
     const trail = path.join(root, 'trail.jsonl');
     fs.writeFileSync(`${trail}.key`, Buffer.alloc(32, 1), { mode: 0o644 });

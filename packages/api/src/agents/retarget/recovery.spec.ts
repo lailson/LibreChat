@@ -1426,6 +1426,71 @@ describe('committee r3 on #393', () => {
     ]);
     const next = await apply();
     expect(next.counts).toEqual({ blocked: 1 });
+    expect(last(applies(trail, 'agent_a'))?.reasons).toContain('manual_review_pending');
+  });
+
+  it('keeps review after a 429 observes a different revision and the final read fails', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    const read = api.readAgent.bind(api);
+    let failFinal = false;
+    api.updateAgent = async () => {
+      api.edit('agent_a', { description: 'owner edit' });
+      api.readAgent = async (id) => {
+        if (failFinal) throw new RetargetGatewayError('rejected', 'http_503');
+        failFinal = true;
+        return read(id);
+      };
+      throw new RetargetGatewayError('transient', 'http_429');
+    };
+    await apply();
+    api.readAgent = read;
+    expect(last(applies(trail, 'agent_a'))?.reasons).toContain(MANUAL_REVIEW);
+    await apply();
+    expect(last(applies(trail, 'agent_a'))?.reasons).toContain('manual_review_pending');
+  });
+
+  it('refuses apply and verify with a changed key while an older intent is pending', async () => {
+    const { api, trail, list, options } = await pendingIntentRun();
+    api.edit('agent_a', { ...TARGET, tools: [] });
+    const rotated = { ...options, digestKey: Buffer.alloc(32, 18) };
+    await planRetarget(list, api, rotated);
+    const count = api.writes.length;
+    const result = await applyRetarget(list, api, { ...rotated, trail: trail.slice() });
+    expect(result.ok).toBe(false);
+    expect(api.writes).toHaveLength(count);
+    const verification = await verifyRetarget(list, trail.slice(), api, rotated);
+    expect(verification.ok).toBe(false);
+    await expect(
+      resolveRetarget(list, 'agent_a', api, { ...rotated, trail: trail.slice() }),
+    ).rejects.toThrow('digest_key_mismatch');
+  });
+
+  it('does not let a prior skip under another key hide the old pending write', async () => {
+    const { api, trail, list, options } = await pendingIntentRun();
+    api.edit('agent_a', { ...TARGET, tools: [] });
+    const rotated = { ...options, digestKey: Buffer.alloc(32, 18) };
+    await planRetarget(list, api, rotated);
+    const plan = last(trail) as TrailRecord;
+    trail.push({ ...plan, mode: 'apply', outcome: 'skipped' });
+    const verification = await verifyRetarget(list, trail.slice(), api, rotated);
+    expect(verification.ok).toBe(false);
+    expect(last(trail)?.reasons).toContain('digest_key_mismatch');
+    const source = rollbackSourceRecord(list, trail.slice(), 'agent_a', rotated);
+    expect(source?.digestKeyId).not.toBe(plan.digestKeyId);
+    const rollback = await rollbackRetarget(list, source as TrailRecord, api, rotated);
+    expect(rollback.outcome).toBe('blocked');
+    expect(rollback.reasons).toContain('digest_key_mismatch');
+  });
+
+  it('allows a new key when the earlier intent was settled under its own key', async () => {
+    const { api, trail, list, options, apply } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    await apply();
+    const rotated = { ...options, digestKey: Buffer.alloc(32, 18) };
+    await planRetarget(list, api, rotated);
+    const result = await applyRetarget(list, api, { ...rotated, trail: trail.slice() });
+    expect(result.counts).toEqual({ skipped: 1 });
   });
 
   it('does not mark a rollback from a migration as leaving an earlier write pending (3, P3)', async () => {
