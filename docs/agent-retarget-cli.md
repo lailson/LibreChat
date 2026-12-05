@@ -28,7 +28,10 @@ still has that revision (docs/agent-update-precondition.md), and answers
   handler saw it, and only once: a second `429` is `write_rejected:http_429` (nothing
   written, not `write_unconfirmed`), and so is the retry refused on a server without the
   precondition (`retry_refused:precondition_unsupported`, which also stops the run). The
-  automatic restore follows the same rule (a second `429` ends `rollback_rejected:http_429`).
+  automatic restore and an explicit `rollback` follow the same rule: one retry after a `429`,
+  only when the re-read shows the agent at the same revision and announces the precondition
+  (a second `429`, a changed or unreadable agent ends `rollback_rejected:http_429`; a re-read
+  without the precondition ends `rollback_refused:precondition_unsupported` and stops the run).
   After any other lost answer it does not retry: an unchanged re-read does not
   prove the PATCH will not land, since it may still be in flight towards a handler without the
   precondition, where a retry would be a second unprotected write.
@@ -77,7 +80,9 @@ still has that revision (docs/agent-update-precondition.md), and answers
   reported: the one between a read and the PATCH that follows it, or the one whose response
   was lost.
 - **Between runs, wait out the PATCH that may still be in flight.** A later `apply` that reads
-  the agent unchanged writes it again, and that write is marked `rewrote_over_unconfirmed`:
+  the agent unchanged writes it again, and the record of that write (landed or unconfirmed) is
+  marked `rewrote_over_unconfirmed`; a run whose own write was refused writes nothing and keeps
+  the earlier write pending (`earlier_write_unconfirmed`):
   on a server with the precondition the late PATCH is then refused, but on a handler without
   it the late PATCH can still land afterwards and undo the new write (or an owner's edit made
   since). After a run stopped on `write_unconfirmed`, wait past the proxy's request timeout,
@@ -230,8 +235,8 @@ parameter model is unchanged, and every preserved facet matches. Anything else i
 If a run is interrupted after a write was sent (crash, lost response, failed re-read), the
 trail keeps the `writing` intent or a record marked `write_unconfirmed`. The next `apply`
 settles it first: `migrated` with `reconciled_intent` when the postconditions hold against the
-intent's observation, a new write when the agent reads unchanged, warned
-`rewrote_over_unconfirmed` (reading unchanged does not prove the earlier PATCH never lands: on
+intent's observation, a new write when the agent reads unchanged, whose record is warned
+`rewrote_over_unconfirmed` when it landed or may have (reading unchanged does not prove the earlier PATCH never lands: on
 a server with the precondition a late attempt is refused by its stale revision; on one
 without, it can still land, which is why the earlier run stopped, why `apply` should not be
 repeated while it may be in flight, and why the stack must run the precondition before the
@@ -260,7 +265,10 @@ write `write_unconfirmed`, could not read the agent, or found the stack without 
 precondition); the refusal names which. Run `apply` first,
 which reconciles it without writing (`reconciled_intent`, or `unresolved_intent` for the review
 the `resolve` then records). An intent is never settled just because the agent reads unchanged:
-the PATCH it stands for may still be in flight.
+the PATCH it stands for may still be in flight. Nor is it settled by a later run that wrote
+nothing: a read or capability check that failed, or a write of its own that was refused
+(`write_rejected`, `retry_refused`, `revision_unknown`), which then records
+`earlier_write_unconfirmed` so the next `apply` still reconciles the earlier write.
 
 When that `apply` cannot reconcile, nothing is written and the refusal stays:
 
@@ -321,13 +329,16 @@ Blocks: `not_found`, `source_mismatch`, `target_not_in_catalog`, `legacy_ocr_res
 Warnings: `sampling_support_unknown` (the capability table lists the target's support for a
 set sampling parameter as unknown; the runtime keeps it), `provider_changes`,
 `has_subagents_or_edges`, `has_mcp_tools`, `has_actions`, `edited_since_migration`,
-`no_baseline`, `rewrote_over_unconfirmed` (this run wrote an agent whose earlier write was never
-confirmed and could still land).
+`no_baseline`, `rewrote_over_unconfirmed` (this run's write landed, or may have, on an agent
+whose earlier write was never confirmed and could still land; only on the record of that
+write).
 
 Failures: `read_failed:<code>`, `probe_failed:precondition_unsupported`,
 `retry_refused:precondition_unsupported`, `write_rejected:<code>`,
 `uncertain_write:<code>`, `unconfirmed_write:<code>`, `rollback_unconfirmed:<code>`,
-`unverified_write:<code>`, `write_unconfirmed`, `state_changed_after_failed_write`,
+`unverified_write:<code>`, `write_unconfirmed`, `earlier_write_unconfirmed` (this run's write
+was refused, nothing of it landed, and an earlier write is still unconfirmed),
+`state_changed_after_failed_write`,
 `write_rejected:precondition_failed`, `precondition_not_applied`, `revision_unknown`,
 `trail_write_failed` (the run stops),
 `intent_target_mismatch`, `target_mismatch`,

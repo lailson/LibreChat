@@ -17,6 +17,7 @@ import type { TrailScope } from './intent';
 import {
   trailScope,
   PROBE_FAILED,
+  EARLIER_WRITE_UNCONFIRMED,
   MANUAL_REVIEW,
   reviewPending,
   pendingIntent,
@@ -295,9 +296,7 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
     return;
   }
   const plan = planAgent(entry, agent, list.target, catalog, options.digestKey);
-  /** The earlier write read as not landed, but it may still: this run writes over it. */
-  const warnings = pending != null ? [...plan.warnings, REWROTE_OVER_UNCONFIRMED] : plan.warnings;
-  const planned = { ...base, warnings, before: plan.before };
+  const planned = { ...base, warnings: plan.warnings, before: plan.before };
   if (plan.action !== 'migrate' || plan.before == null || plan.update == null) {
     const outcome = plan.action === 'skip' ? 'skipped' : 'blocked';
     await recorder.record({ ...planned, outcome, reasons: plan.reasons });
@@ -324,6 +323,15 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
   await recorder.intent({ ...planned, outcome: 'writing' });
   const write = await writeOnce(entry, plan.update, plan.before, list.target, gateway, options);
   /**
+   * The earlier write read as not landed, but it may still: a write of this run that landed, or
+   * may have, went over it. A write refused before anything landed did not.
+   */
+  const sent = write.landed || write.unconfirmed === true;
+  const written =
+    pending != null && sent
+      ? { ...planned, warnings: [...plan.warnings, REWROTE_OVER_UNCONFIRMED] }
+      : planned;
+  /**
    * An unprotected or unconfirmed write, or a server that lost the precondition, stops the
    * run: at most one write per run goes without a response confirming the precondition.
    */
@@ -340,7 +348,7 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
     ));
   } catch (error) {
     await recorder.record({
-      ...planned,
+      ...written,
       outcome: 'failed',
       reasons: [
         write.landed ? 'unverified_write' : write.reason,
@@ -353,7 +361,7 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
   }
   if (!write.landed && write.unprotected) {
     await recorder.record({
-      ...planned,
+      ...written,
       outcome: 'failed',
       reasons: [write.reason, WRITE_UNCONFIRMED, MANUAL_REVIEW],
       after,
@@ -363,15 +371,19 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
   if (!write.landed) {
     const reasons = [write.reason];
     if (write.unconfirmed) reasons.push(WRITE_UNCONFIRMED);
+    /** Nothing of this run landed, so the earlier write it went over is still unconfirmed. */ else if (
+      pending != null
+    )
+      reasons.push(EARLIER_WRITE_UNCONFIRMED);
     if (after == null || !sameRevision(plan.before, after)) {
       reasons.push('state_changed_after_failed_write', MANUAL_REVIEW);
     }
-    await recorder.record({ ...planned, outcome: 'failed', reasons, after });
+    await recorder.record({ ...written, outcome: 'failed', reasons, after });
     return;
   }
   if (after == null) {
     await recorder.record({
-      ...planned,
+      ...written,
       outcome: 'failed',
       reasons: ['agent_missing_after_write', MANUAL_REVIEW],
     });
@@ -380,7 +392,7 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
 
   const problems = migrationProblems(plan.before, after, list.target);
   if (problems.length === 0) {
-    await recorder.record({ ...planned, outcome: 'migrated', after });
+    await recorder.record({ ...written, outcome: 'migrated', after });
     return;
   }
   /**
@@ -390,7 +402,7 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
    */
   if (!onlyOurWrite(plan.before, after) || !sameModel(after, list.target)) {
     await recorder.record({
-      ...planned,
+      ...written,
       outcome: 'failed',
       reasons: [...problems, MANUAL_REVIEW],
       after,
@@ -407,7 +419,7 @@ async function migrateOne(entry: RetargetEntry, ctx: MigrationContext): Promise<
   );
   if (rollback.abort) recorder.aborted = true;
   await recorder.record({
-    ...planned,
+    ...written,
     outcome: rollback.outcome,
     reasons: [...problems, ...rollback.reasons],
     after: rollback.after,

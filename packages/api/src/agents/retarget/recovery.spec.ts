@@ -965,3 +965,200 @@ describe('committee r8 follow-up', () => {
     expect(api.agents.agent_a.model).toBe(SOURCE.model);
   });
 });
+
+/**
+ * Committee on #393: a run that wrote nothing must not settle an earlier unconfirmed write, the
+ * rewrite warning belongs to the record that wrote, and the restore retry keeps its guards.
+ */
+describe('committee on #393', () => {
+  type Second = '429x2' | 'refused' | '403' | 'probe';
+  /**
+   * Run 1 loses the answer of a PATCH still in flight; run 2 reads the agent unchanged and
+   * writes nothing (`second`); the late PATCH then lands, before run 3.
+   */
+  async function lateAfterSilentRun(second: Second, late: 'old' | 'new') {
+    const { api, trail, apply, list, options } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    const real = api.updateAgent.bind(api);
+    let landLate: (() => Promise<void>) | null = null;
+    api.updateAgent = async (id, update, expected) => {
+      /** The old handler drops the MCP-like tool; the new one checks `expected`. */
+      landLate =
+        late === 'old'
+          ? async () => api.edit(id, { ...update, tools: [] })
+          : () => real(id, update, expected);
+      throw new RetargetGatewayError('uncertain', 'timeout');
+    };
+    const first = await apply();
+
+    const realRead = api.readAgent.bind(api);
+    let reads = 0;
+    if (second === 'probe') api.legacy = true;
+    if (second === 'refused') {
+      api.readAgent = async (id) => {
+        reads += 1;
+        const read = await realRead(id);
+        return reads === 2 ? { ...read, preconditionSupported: false } : read;
+      };
+    }
+    api.updateAgent = async () => {
+      if (second === '403') throw new RetargetGatewayError('rejected', 'http_403');
+      throw new RetargetGatewayError('transient', 'http_429');
+    };
+    const middle = await apply();
+    api.legacy = false;
+    api.readAgent = realRead;
+    api.updateAgent = real;
+    return { api, trail, apply, list, options, first, middle, landLate: () => landLate?.() };
+  }
+
+  it.each(['429x2', 'refused', '403', 'probe'] as const)(
+    'keeps the earlier write pending after a run that wrote nothing (%s): resolve refuses and the late dirty write is caught (B1)',
+    async (second) => {
+      const { api, trail, apply, list, options, landLate } = await lateAfterSilentRun(
+        second,
+        'old',
+      );
+      await expect(
+        resolveRetarget(list, 'agent_a', api, { ...options, trail: trail.slice() }),
+      ).rejects.toThrow('refused: the last write to the agent is still unconfirmed');
+
+      await landLate();
+      const third = await apply();
+
+      const record = last(applies(trail, 'agent_a')) as TrailRecord;
+      expect(third.ok).toBe(false);
+      expect(record.outcome).toBe('failed');
+      expect(record.reasons).toContain('unresolved_intent');
+    },
+  );
+
+  it('reconciles a late clean write after a run refused twice with 429, and it rolls back (B1)', async () => {
+    const { api, trail, apply, list, options, landLate } = await lateAfterSilentRun('429x2', 'new');
+    await landLate();
+    await apply();
+
+    const record = last(applies(trail, 'agent_a')) as TrailRecord;
+    expect(record.outcome).toBe('migrated');
+    expect(record.reasons).toEqual(['reconciled_intent']);
+    const source = rollbackSourceRecord(list, trail.slice(), 'agent_a', options) as TrailRecord;
+    const rollback = await rollbackRetarget(list, source, api, options);
+    expect(rollback.outcome).toBe('rolled_back');
+  });
+
+  it.each(['429x2', 'refused', 'probe'] as const)(
+    'warns only on the record that wrote over the pending intent, not on one that wrote nothing (%s) (R1)',
+    async (second) => {
+      const { trail, apply } = await lateAfterSilentRun(second, 'old');
+      const silent = last(applies(trail, 'agent_a')) as TrailRecord;
+      expect(silent.warnings).not.toContain('rewrote_over_unconfirmed');
+
+      /** The late write never lands: run 3 rewrites the agent. */
+      await apply();
+
+      const rewrite = last(applies(trail, 'agent_a')) as TrailRecord;
+      expect(rewrite.outcome).toBe('migrated');
+      expect(rewrite.warnings).toContain('rewrote_over_unconfirmed');
+    },
+  );
+
+  it('warns on a rewrite whose own answer is lost too: it may have landed over the earlier one (R1)', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    api.updateAgent = async () => {
+      throw new RetargetGatewayError('uncertain', 'timeout');
+    };
+    await apply();
+    await apply();
+
+    const second = last(applies(trail, 'agent_a')) as TrailRecord;
+    expect(second.reasons).toContain(WRITE_UNCONFIRMED);
+    expect(second.warnings).toContain('rewrote_over_unconfirmed');
+  });
+
+  /** A write that alters another facet, so the run restores; the restore is refused with 429. */
+  function restoreRefused(onRetryRead: (api: Fleet) => void) {
+    const { api, trail, apply, list, options } = setup(['agent_a', 'agent_b']);
+    api.sideEffect = { tools: [] };
+    const real = api.updateAgent.bind(api);
+    let patches = 0;
+    api.updateAgent = async (id, update, expected) => {
+      if (id === 'agent_a') patches += 1;
+      if (id === 'agent_a' && patches === 2) {
+        api.sideEffect = null;
+        onRetryRead(api);
+        throw new RetargetGatewayError('transient', 'http_429');
+      }
+      return real(id, update, expected);
+    };
+    return { api, trail, apply, list, options, patches: () => patches };
+  }
+
+  it('does not retry the restore when the re-read after the 429 shows another write (R2)', async () => {
+    const { api, trail, apply, list, options, patches } = restoreRefused((fleet) => {
+      const realRead = fleet.readAgent.bind(fleet);
+      fleet.readAgent = async (id) => {
+        fleet.readAgent = realRead;
+        fleet.edit(id, { tools: ['file_search', 'owner_tool'] });
+        return realRead(id);
+      };
+    });
+    await planRetarget(list, api, options);
+    await apply({ maxFailures: 5 });
+
+    const record = applies(trail, 'agent_a').pop() as TrailRecord;
+    expect(patches()).toBe(2);
+    expect(record.reasons).toContain('rollback_rejected:http_429');
+    expect(api.agents.agent_a.tools).toEqual(['file_search', 'owner_tool']);
+  });
+
+  it('refuses the restore retry and stops when the re-read lacks the precondition (R2)', async () => {
+    const { api, trail, apply, list, options, patches } = restoreRefused((fleet) => {
+      fleet.legacy = true;
+    });
+    await planRetarget(list, api, options);
+    const result = await apply({ maxFailures: 5 });
+
+    const record = applies(trail, 'agent_a').pop() as TrailRecord;
+    expect(patches()).toBe(2);
+    expect(record.reasons).toContain('rollback_refused:precondition_unsupported');
+    expect(result.halted).toBe(true);
+    expect(last(applies(trail, 'agent_b'))?.outcome).toBe('not_attempted');
+  });
+
+  it('does not retry the restore when the re-read after the 429 fails (R2)', async () => {
+    const { api, trail, apply, list, options, patches } = restoreRefused((fleet) => {
+      const realRead = fleet.readAgent.bind(fleet);
+      fleet.readAgent = async () => {
+        fleet.readAgent = realRead;
+        throw new RetargetGatewayError('rejected', 'http_403');
+      };
+    });
+    await planRetarget(list, api, options);
+    await apply({ maxFailures: 5 });
+
+    const record = applies(trail, 'agent_a').pop() as TrailRecord;
+    expect(patches()).toBe(2);
+    expect(record.reasons).toContain('rollback_rejected:http_429');
+  });
+
+  it('does not retry the migration after a 429 when the re-read shows another write (R2)', async () => {
+    const { api, trail, apply, list, options } = setup(['agent_a']);
+    await planRetarget(list, api, options);
+    const real = api.updateAgent.bind(api);
+    let patches = 0;
+    api.updateAgent = async (id, update, expected) => {
+      patches += 1;
+      if (patches === 1) {
+        api.edit(id, { tools: ['file_search', 'owner_tool'] });
+        throw new RetargetGatewayError('transient', 'http_429');
+      }
+      return real(id, update, expected);
+    };
+    await apply();
+
+    expect(patches).toBe(1);
+    expect(last(applies(trail, 'agent_a'))?.reasons).toContain('write_rejected:http_429');
+    expect(api.agents.agent_a.model).toBe(SOURCE.model);
+  });
+});
