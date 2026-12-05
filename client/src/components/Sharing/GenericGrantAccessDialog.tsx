@@ -107,7 +107,11 @@ export default function GenericGrantAccessDialog({
   const peopleOnlyFilter = rolesAdminOnly ? withoutRoles(peoplePickerTypeFilter) : null;
   let searchTypeFilter: typeof peoplePickerTypeFilter = peopleOnlyFilter ?? peoplePickerTypeFilter;
   if (offerMode) {
-    searchTypeFilter = [PrincipalType.USER, PrincipalType.GROUP].filter(
+    const offerTypes: Array<PrincipalType.USER | PrincipalType.GROUP> = [
+      PrincipalType.USER,
+      PrincipalType.GROUP,
+    ];
+    searchTypeFilter = offerTypes.filter(
       (type) => peoplePickerTypeFilter == null || peoplePickerTypeFilter.includes(type),
     );
   }
