@@ -636,7 +636,10 @@ describe('GenericGrantAccessDialog - share offers', () => {
       peoplePickerTypeFilter: ['user'],
     });
     mockUseResourcePermissionState.mockReturnValue(
-      baseState({ permissionsData: { principals: [owner], public: false }, currentShares: [owner] }),
+      baseState({
+        permissionsData: { principals: [owner], public: false },
+        currentShares: [owner],
+      }),
     );
     renderDialog();
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
