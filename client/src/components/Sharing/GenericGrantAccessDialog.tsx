@@ -107,7 +107,9 @@ export default function GenericGrantAccessDialog({
   const peopleOnlyFilter = rolesAdminOnly ? withoutRoles(peoplePickerTypeFilter) : null;
   let searchTypeFilter: typeof peoplePickerTypeFilter = peopleOnlyFilter ?? peoplePickerTypeFilter;
   if (offerMode) {
-    searchTypeFilter = [PrincipalType.USER, PrincipalType.GROUP];
+    searchTypeFilter = [PrincipalType.USER, PrincipalType.GROUP].filter(
+      (type) => peoplePickerTypeFilter == null || peoplePickerTypeFilter.includes(type),
+    );
   }
   /** Roles were the only type this person could search: nothing is left to offer. */
   const onlyRolesLeft = peopleOnlyFilter != null && peopleOnlyFilter.length === 0;
