@@ -113,6 +113,13 @@ const getSafeModelParameters = (modelParameters) => {
   const { useResponsesApi } = modelParameters ?? {};
   return typeof useResponsesApi === 'boolean' ? { useResponsesApi } : {};
 };
+/**
+ * Tools the chat input keys on (file upload targets); the VIEW card names only these,
+ * never MCP, action or other tool IDs, which reveal how the agent is configured.
+ */
+const VIEW_CARD_TOOLS = new Set([Tools.file_search, Tools.execute_code]);
+const getViewCardTools = (tools) =>
+  Array.isArray(tools) ? tools.filter((tool) => VIEW_CARD_TOOLS.has(tool)) : [];
 const hasEditBit = (permission) => (permission & PermissionBits.EDIT) === PermissionBits.EDIT;
 
 const blockFilteredActionContent = (req, res, actions) => {
@@ -959,17 +966,21 @@ const createAgentHandler = async (req, res) => {
 };
 
 /**
- * Retrieves an Agent by ID.
- * @route GET /Agents/:id
+ * Retrieves an Agent by ID. Not a route handler itself: Express passes `next`
+ * as every handler's third argument, which would arrive here as a truthy
+ * `expandProperties` and serve the full agent to a VIEW-only user. The routes
+ * use `getAgent` and `getExpandedAgent`, which fix the flag (labschat#662).
  * @param {object} req - Express Request
  * @param {object} req.params - Request params
  * @param {string} req.params.id - Agent identifier.
  * @param {object} req.user - Authenticated user information
  * @param {string} req.user.id - User ID
+ * @param {object} res - Express Response
+ * @param {boolean} expandProperties - Serve the full agent (EDIT) instead of the basic card (VIEW).
  * @returns {Promise<Agent>} 200 - success response - application/json
  * @returns {Error} 404 - Agent not found
  */
-const getAgentHandler = async (req, res, expandProperties = false) => {
+const readAgent = async (req, res, expandProperties) => {
   try {
     const id = req.params.id;
     const author = req.user.id;
@@ -1023,6 +1034,7 @@ const getAgentHandler = async (req, res, expandProperties = false) => {
         provider: agent.provider,
         model: agent.model,
         model_parameters: getSafeModelParameters(agent.model_parameters),
+        tools: getViewCardTools(agent.tools),
         isPublic: agent.isPublic,
         version: agent.version,
         // Safe metadata
@@ -1052,6 +1064,18 @@ const getAgentHandler = async (req, res, expandProperties = false) => {
     res.status(500).json({ error: error.message });
   }
 };
+
+/**
+ * Basic agent card for VIEW permission.
+ * @route GET /agents/:id
+ */
+const getAgentHandler = (req, res) => readAgent(req, res, false);
+
+/**
+ * Full agent details for EDIT permission.
+ * @route GET /agents/:id/expanded
+ */
+const getExpandedAgentHandler = (req, res) => readAgent(req, res, true);
 
 /**
  * Retrieves an agent's version history.
@@ -2292,6 +2316,7 @@ const getAgentCategories = async (_req, res) => {
 module.exports = {
   createAgent: createAgentHandler,
   getAgent: getAgentHandler,
+  getExpandedAgent: getExpandedAgentHandler,
   getAgentVersions: getAgentVersionsHandler,
   updateAgent: updateAgentHandler,
   duplicateAgent: duplicateAgentHandler,
