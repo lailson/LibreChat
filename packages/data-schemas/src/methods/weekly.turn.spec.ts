@@ -180,6 +180,24 @@ describe('admission at the turn of the day', () => {
     expect(record.weekly?.reserved.general).toBeLessThanOrEqual(LIMIT);
   });
 
+  test('a hold read before midnight and written after a peer opened the day is dated today', async () => {
+    clock(WED_NOON);
+    await consume(1, PREMIUM);
+    clock(WED_LAST);
+    const fired = interleave(pushes('A'), async () => {
+      clock(THU_00);
+      await reserve('peer', 1, PREMIUM);
+    });
+    const admitted = await reserve('A', 100_000);
+    expect(fired()).toBe(true);
+    expect(admitted?.windowStart).toEqual(new Date(THU_00));
+    const record = await read();
+    expect(record.reservations?.find((held) => held.id === 'A')?.weekly?.windowStart).toEqual(
+      new Date(THU_00),
+    );
+    expect(record.weekly?.reserved.general).toBe(100_000);
+  });
+
   test('C3: a peer whose clock is behind still admits the weekly Premium bar (ahead per bar)', async () => {
     clock(WED_NOON);
     await consume(100_000, PREMIUM);
@@ -363,6 +381,22 @@ describe('settlement with the context production builds (weeklyChargeContext)', 
     expect(spent).toBeGreaterThan(0);
     expect((await read()).weekly?.used.general).toBe(spent);
   });
+});
+
+test('C7g: a Premium model without its own hold in a General turn is charged to the Premium week', async () => {
+  clock(WED_NOON);
+  const primary = await reserve('primary', 10_000, GENERAL);
+  await methods.createTransaction({
+    user,
+    balance: { enabled: true, weekly: policy },
+    model: PREMIUM,
+    tokenType: 'completion',
+    rawAmount: -100_000,
+    weekly: { policy, reservationId: 'primary', windowStart: primary?.windowStart },
+  } as never);
+  const spent = await ledger();
+  expect(spent).toBeGreaterThan(0);
+  expect((await read()).weekly?.used.premium).toBe(spent);
 });
 
 describe('release in the current day', () => {
