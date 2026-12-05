@@ -53,6 +53,7 @@ const {
   AGENT_PRECONDITION_HEADER,
   AGENT_PRECONDITION_APPLIED,
   AGENT_PRECONDITION_SUPPORTED,
+  projectAgentCardTools,
 } = require('@librechat/api');
 const {
   Time,
@@ -113,13 +114,6 @@ const getSafeModelParameters = (modelParameters) => {
   const { useResponsesApi } = modelParameters ?? {};
   return typeof useResponsesApi === 'boolean' ? { useResponsesApi } : {};
 };
-/**
- * Tools the chat input keys on (file upload targets); the VIEW card names only these,
- * never MCP, action or other tool IDs, which reveal how the agent is configured.
- */
-const VIEW_CARD_TOOLS = new Set([Tools.file_search, Tools.execute_code]);
-const getViewCardTools = (tools) =>
-  Array.isArray(tools) ? tools.filter((tool) => VIEW_CARD_TOOLS.has(tool)) : [];
 const hasEditBit = (permission) => (permission & PermissionBits.EDIT) === PermissionBits.EDIT;
 
 const blockFilteredActionContent = (req, res, actions) => {
@@ -1034,7 +1028,7 @@ const readAgent = async (req, res, expandProperties) => {
         provider: agent.provider,
         model: agent.model,
         model_parameters: getSafeModelParameters(agent.model_parameters),
-        tools: getViewCardTools(agent.tools),
+        tools: projectAgentCardTools(agent.tools),
         isPublic: agent.isPublic,
         version: agent.version,
         // Safe metadata
