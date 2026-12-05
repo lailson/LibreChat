@@ -28,15 +28,21 @@ function AgentSelect({
   setCurrentAgentId,
   createMutation,
   defaultStatefulCodeEnvironment,
+  onFormFilled,
 }: {
   selectedAgentId: string | null;
   agentQuery: QueryObserverResult<Agent>;
   setCurrentAgentId: React.Dispatch<React.SetStateAction<string | undefined>>;
   createMutation: UseMutationResult<Agent, Error, AgentCreateParams>;
   defaultStatefulCodeEnvironment: StatefulCodeEnvironment;
+  /** Called with each agent the form is filled from; must keep its identity across renders. */
+  onFormFilled?: (agent: Agent) => void;
 }) {
   const localize = useLocalize();
   const lastSelectedAgent = useRef<string | null>(null);
+  /** The agent the form was last filled from: a refresh of the same agent keeps the user's
+   *  edits, while another agent starts from its own values. */
+  const filledAgentId = useRef<string | null>(null);
   const {
     control,
     getValues,
@@ -208,8 +214,10 @@ function AgentSelect({
       if (mergedDirtyTools != null) {
         setValue('tools', mergedDirtyTools, { shouldDirty: true });
       }
+      filledAgentId.current = fullAgent.id;
+      onFormFilled?.(fullAgent);
     },
-    [getValues, reset, setValue],
+    [getValues, reset, setValue, onFormFilled],
   );
 
   const onSelect = useCallback(
@@ -246,7 +254,7 @@ function AgentSelect({
 
   useEffect(() => {
     if (agentQuery.data && agentQuery.isSuccess) {
-      resetAgentForm(agentQuery.data, true);
+      resetAgentForm(agentQuery.data, agentQuery.data.id === filledAgentId.current);
     }
   }, [agentQuery.data, agentQuery.isSuccess, resetAgentForm]);
 
@@ -319,6 +327,7 @@ const MemoizedAgentSelect = memo(
     prevProps.selectedAgentId === nextProps.selectedAgentId &&
     prevProps.agentQuery.data === nextProps.agentQuery.data &&
     prevProps.agentQuery.isSuccess === nextProps.agentQuery.isSuccess &&
+    prevProps.onFormFilled === nextProps.onFormFilled &&
     prevProps.createMutation.data?.id === nextProps.createMutation.data?.id &&
     prevProps.createMutation.isLoading === nextProps.createMutation.isLoading,
 );

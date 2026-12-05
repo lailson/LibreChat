@@ -346,8 +346,15 @@ export default function AgentPanel() {
   const { onSelect: onSelectAgent } = useSelectAgent();
 
   const modelsQuery = useGetModelsQuery({ refetchOnMount: 'always' });
-  const { agentQuery, expandedFailed, isPanelLoading, canEditAgent, retryExpanded } =
-    useEditableAgent(current_agent_id, user?.role);
+  const {
+    agentQuery,
+    expandedFailed,
+    isPanelLoading,
+    isFillingForm,
+    canEditAgent,
+    retryExpanded,
+    onFormFilled,
+  } = useEditableAgent(current_agent_id, user?.role);
 
   const modelsReady = modelsQuery.isFetchedAfterMount && !modelsQuery.isFetching;
   const modelsError = modelsQuery.isFetchedAfterMount && !modelsQuery.isSuccess;
@@ -675,18 +682,22 @@ export default function AgentPanel() {
     ],
   );
 
+  /** The agent the panel shows: the form can still hold the previous one while the next loads. */
   const handleSelectAgent = useCallback(() => {
-    if (agent_id) {
-      onSelectAgent(agent_id);
+    if (current_agent_id) {
+      onSelectAgent(current_agent_id);
     }
-  }, [agent_id, onSelectAgent]);
+  }, [current_agent_id, onSelectAgent]);
 
   const showEditor = canEditAgent && !isPanelLoading;
+  const showSkeleton = isPanelLoading || isFillingForm;
+  /** With the editor closed, nothing may submit the form it no longer shows. */
+  const preventSubmit = (event: React.FormEvent<HTMLFormElement>) => event.preventDefault();
 
   return (
     <FormProvider {...methods}>
       <form
-        onSubmit={handleSubmit(onSubmit)}
+        onSubmit={showEditor ? handleSubmit(onSubmit) : preventSubmit}
         className="scrollbar-gutter-stable flex flex-1 flex-col px-3 pb-3 pt-2"
         aria-label={localize('com_a11y_agent_config_form')}
       >
@@ -699,9 +710,10 @@ export default function AgentPanel() {
                 setCurrentAgentId={setCurrentAgentId}
                 selectedAgentId={isPanelLoading ? null : (current_agent_id ?? null)}
                 defaultStatefulCodeEnvironment={defaultStatefulCodeEnvironment}
+                onFormFilled={onFormFilled}
               />
             </div>
-            {agent_id && (
+            {current_agent_id && (
               <div className="flex w-full gap-2">
                 <Button
                   type="button"
@@ -719,7 +731,7 @@ export default function AgentPanel() {
                 </Button>
                 <Button
                   variant="submit"
-                  disabled={isEphemeralAgent(agent_id) || isPanelLoading}
+                  disabled={isEphemeralAgent(current_agent_id) || isPanelLoading}
                   onClick={(e) => {
                     e.preventDefault();
                     handleSelectAgent();
@@ -731,9 +743,9 @@ export default function AgentPanel() {
               </div>
             )}
           </div>
-          {isPanelLoading && <AgentPanelSkeleton />}
+          {showSkeleton && <AgentPanelSkeleton />}
           {expandedFailed && !isPanelLoading && <AgentLoadError onRetry={retryExpanded} />}
-          {!canEditAgent && !expandedFailed && !isPanelLoading && (
+          {!canEditAgent && !expandedFailed && !showSkeleton && (
             <div className="flex h-[30vh] w-full items-center justify-center">
               <div className="text-center">
                 <h2 className="text-token-text-primary m-2 text-xl font-semibold">

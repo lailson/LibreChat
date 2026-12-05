@@ -164,7 +164,22 @@ jest.mock('./AgentConfig', () => ({
 
 jest.mock('./AgentSelect', () => ({
   __esModule: true,
-  default: () => <div>{`Agent Select`}</div>,
+  /** Reports the loaded agent as filled into the form, the way the real AgentSelect does. */
+  default: function MockAgentSelect({
+    agentQuery,
+    onFormFilled,
+  }: {
+    agentQuery: { data?: Agent };
+    onFormFilled?: (agent: Agent) => void;
+  }) {
+    const { useEffect } = jest.requireActual('react');
+    useEffect(() => {
+      if (agentQuery.data) {
+        onFormFilled?.(agentQuery.data);
+      }
+    }, [agentQuery.data, onFormFilled]);
+    return <div>{`Agent Select`}</div>;
+  },
 }));
 
 jest.mock('./ModelPanel', () => ({
