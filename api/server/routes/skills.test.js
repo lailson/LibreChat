@@ -76,6 +76,25 @@ jest.mock('~/server/services/Skills/sync', () => ({
   maybeRunGitHubSkillSyncForRequest: mockMaybeRunGitHubSkillSyncForRequest,
 }));
 
+/** Argument counts the routes pass to the handlers whose third parameter is `options`. */
+const mockOptionsHandlerCalls = [];
+jest.mock('~/server/services/Skills/handlers', () => {
+  const actual = jest.requireActual('~/server/services/Skills/handlers');
+  return {
+    ...actual,
+    getSkillsHandlers: () => {
+      const handlers = actual.getSkillsHandlers();
+      const record =
+        (name) =>
+        (...args) => {
+          mockOptionsHandlerCalls.push({ name, arity: args.length });
+          return handlers[name](...args);
+        };
+      return { ...handlers, list: record('list'), get: record('get'), patch: record('patch') };
+    },
+  };
+});
+
 jest.mock('~/models', () => {
   const mongoose = require('mongoose');
   const { createMethods } = require('@librechat/data-schemas');
@@ -664,6 +683,24 @@ describe('Skill routes', () => {
       expect(res.body.skills.length).toBe(1);
       expect(res.body.skills[0].name).toBe('mine-skill');
     });
+  });
+
+  it('never hands Express `next` to a handler as its options (labschat#396)', async () => {
+    const created = await createSkillAsOwner();
+    expect(created.status).toBe(201);
+    mockOptionsHandlerCalls.length = 0;
+
+    await request(app).get('/api/skills');
+    await request(app).get(`/api/skills/${created.body._id}`);
+    await request(app)
+      .patch(`/api/skills/${created.body._id}`)
+      .send({ expectedVersion: created.body.version, description: 'patched' });
+
+    expect(mockOptionsHandlerCalls).toEqual([
+      { name: 'list', arity: 2 },
+      { name: 'get', arity: 2 },
+      { name: 'patch', arity: 2 },
+    ]);
   });
 
   describe('GET /api/skills/:id', () => {

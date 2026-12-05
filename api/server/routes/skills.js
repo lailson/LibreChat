@@ -179,20 +179,24 @@ router.post(
   importHandler,
 );
 
-router.get('/', maybeStartRequestSkillSync, handlers.list);
+/**
+ * `list`, `get` and `patch` take `options` as a third parameter, where Express would pass
+ * `next`: the routes call them with `(req, res)` only (labschat#396).
+ */
+router.get('/', maybeStartRequestSkillSync, (req, res) => handlers.list(req, res));
 router.post('/', checkSkillCreate, handlers.create);
 
 router.get(
   '/:id',
   canAccessSkillResource({ requiredPermission: PermissionBits.VIEW }),
-  handlers.get,
+  (req, res) => handlers.get(req, res),
 );
 
 router.patch(
   '/:id',
   checkSkillCreate,
   canAccessSkillResource({ requiredPermission: PermissionBits.EDIT }),
-  handlers.patch,
+  (req, res) => handlers.patch(req, res),
 );
 
 router.delete(
