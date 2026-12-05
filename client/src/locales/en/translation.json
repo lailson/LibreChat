@@ -131,6 +131,8 @@
   "com_agents_instructions_placeholder": "The system instructions that the agent uses",
   "com_agents_link_copied": "Link copied",
   "com_agents_link_copy_failed": "Failed to copy link",
+  "com_agents_load_error": "Couldn't load this agent's configuration",
+  "com_agents_load_error_info": "Editing stays closed until it loads, so nothing is saved over the agent.",
   "com_agents_load_more_label": "Load more agents from {{category}} category",
   "com_agents_loading": "Loading...",
   "com_agents_marketplace": "Agent Marketplace",

@@ -6,11 +6,8 @@ import { useWatch, useForm, FormProvider } from 'react-hook-form';
 import { useGetModelsQuery } from 'librechat-data-provider/react-query';
 import {
   MemoryScope,
-  SystemRoles,
-  ResourceType,
   EModelEndpoint,
   LocalStorageKeys,
-  PermissionBits,
   removeCodeExecutionCaller,
   resolveModelCatalogKey,
   resolveStatefulCodeEnvironment,
@@ -24,8 +21,6 @@ import type { AgentForm, StringOption } from '~/common';
 import {
   useCreateAgentMutation,
   useUpdateAgentMutation,
-  useGetAgentByIdQuery,
-  useGetExpandedAgentByIdQuery,
   useUploadAgentAvatarMutation,
 } from '~/data-provider';
 import {
@@ -34,13 +29,14 @@ import {
   getDefaultAgentFormValues,
 } from '~/utils';
 import { pruneAgentModelParameters, resolveAgentParameterSettings } from './parameters';
-import { useResourcePermissions } from '~/hooks/useResourcePermissions';
 import { useSelectAgent, useLocalize, useAuthContext } from '~/hooks';
 import { useAgentPanelContext } from '~/Providers/AgentPanelContext';
 import { resolveCapabilityTools } from './Tools/items/capabilities';
 import AgentPanelSkeleton from './AgentPanelSkeleton';
 import AdvancedPanel from './Advanced/AdvancedPanel';
 import { Panel, isEphemeralAgent } from '~/common';
+import useEditableAgent from './useEditableAgent';
+import AgentLoadError from './AgentLoadError';
 import AgentConfig from './AgentConfig';
 import AgentSelect from './AgentSelect';
 import AgentFooter from './AgentFooter';
@@ -350,20 +346,8 @@ export default function AgentPanel() {
   const { onSelect: onSelectAgent } = useSelectAgent();
 
   const modelsQuery = useGetModelsQuery({ refetchOnMount: 'always' });
-  const basicAgentQuery = useGetAgentByIdQuery(current_agent_id);
-
-  const { hasPermission, isLoading: permissionsLoading } = useResourcePermissions(
-    ResourceType.AGENT,
-    basicAgentQuery.data?._id || '',
-  );
-
-  const canEdit = hasPermission(PermissionBits.EDIT);
-
-  const expandedAgentQuery = useGetExpandedAgentByIdQuery(current_agent_id ?? '', {
-    enabled: !isEphemeralAgent(current_agent_id) && canEdit && !permissionsLoading,
-  });
-
-  const agentQuery = canEdit && expandedAgentQuery.data ? expandedAgentQuery : basicAgentQuery;
+  const { agentQuery, expandedFailed, isPanelLoading, canEditAgent, retryExpanded } =
+    useEditableAgent(current_agent_id, user?.role);
 
   const modelsReady = modelsQuery.isFetchedAfterMount && !modelsQuery.isFetching;
   const modelsError = modelsQuery.isFetchedAfterMount && !modelsQuery.isSuccess;
@@ -513,7 +497,7 @@ export default function AgentPanel() {
        *  so it has to be captured here to stay comparable afterwards. */
       previousVersionRef.current = agentQuery.data?.version;
       submittedDirtyRef.current = hasPersistedDirtyFields(dirtyFields, getValues('avatar_action'));
-      submittedRef.current = { payload: variables.data, previous: expandedAgentQuery.data };
+      submittedRef.current = { payload: variables.data, previous: agentQuery.data };
     },
     onSuccess: async (data) => {
       const avatarActionState = getValues('avatar_action');
@@ -697,17 +681,7 @@ export default function AgentPanel() {
     }
   }, [agent_id, onSelectAgent]);
 
-  const canEditAgent = useMemo(() => {
-    if (!agentQuery.data?.id) {
-      return true;
-    }
-
-    if (user?.role === SystemRoles.ADMIN) {
-      return true;
-    }
-
-    return canEdit;
-  }, [agentQuery.data?.id, user?.role, canEdit]);
+  const showEditor = canEditAgent && !isPanelLoading;
 
   return (
     <FormProvider {...methods}>
@@ -723,7 +697,7 @@ export default function AgentPanel() {
                 createMutation={create}
                 agentQuery={agentQuery}
                 setCurrentAgentId={setCurrentAgentId}
-                selectedAgentId={agentQuery.isInitialLoading ? null : (current_agent_id ?? null)}
+                selectedAgentId={isPanelLoading ? null : (current_agent_id ?? null)}
                 defaultStatefulCodeEnvironment={defaultStatefulCodeEnvironment}
               />
             </div>
@@ -737,7 +711,7 @@ export default function AgentPanel() {
                     reset(getDefaultAgentFormValues(defaultStatefulCodeEnvironment));
                     setCurrentAgentId(undefined);
                   }}
-                  disabled={agentQuery.isInitialLoading}
+                  disabled={isPanelLoading}
                   aria-label={localize('com_ui_create_new_agent')}
                 >
                   <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
@@ -745,7 +719,7 @@ export default function AgentPanel() {
                 </Button>
                 <Button
                   variant="submit"
-                  disabled={isEphemeralAgent(agent_id) || agentQuery.isInitialLoading}
+                  disabled={isEphemeralAgent(agent_id) || isPanelLoading}
                   onClick={(e) => {
                     e.preventDefault();
                     handleSelectAgent();
@@ -757,8 +731,9 @@ export default function AgentPanel() {
               </div>
             )}
           </div>
-          {agentQuery.isInitialLoading && <AgentPanelSkeleton />}
-          {!canEditAgent && !agentQuery.isInitialLoading && (
+          {isPanelLoading && <AgentPanelSkeleton />}
+          {expandedFailed && !isPanelLoading && <AgentLoadError onRetry={retryExpanded} />}
+          {!canEditAgent && !expandedFailed && !isPanelLoading && (
             <div className="flex h-[30vh] w-full items-center justify-center">
               <div className="text-center">
                 <h2 className="text-token-text-primary m-2 text-xl font-semibold">
@@ -768,7 +743,7 @@ export default function AgentPanel() {
               </div>
             </div>
           )}
-          {canEditAgent && !agentQuery.isInitialLoading && activePanel === Panel.model && (
+          {showEditor && activePanel === Panel.model && (
             <ModelPanel
               models={models}
               providers={providers}
@@ -777,14 +752,10 @@ export default function AgentPanel() {
               setActivePanel={setActivePanel}
             />
           )}
-          {canEditAgent && !agentQuery.isInitialLoading && activePanel === Panel.builder && (
-            <AgentConfig />
-          )}
-          {canEditAgent && !agentQuery.isInitialLoading && activePanel === Panel.advanced && (
-            <AdvancedPanel />
-          )}
+          {showEditor && activePanel === Panel.builder && <AgentConfig />}
+          {showEditor && activePanel === Panel.advanced && <AdvancedPanel />}
         </div>
-        {canEditAgent && !agentQuery.isInitialLoading && (
+        {showEditor && (
           <AgentFooter
             createMutation={create}
             updateMutation={update}
