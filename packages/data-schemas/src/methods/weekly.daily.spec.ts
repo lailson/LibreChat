@@ -199,7 +199,7 @@ describe('daily General bar', () => {
     });
   });
 
-  test('a General hold settled before anything opens the new day lands in its own day', async () => {
+  test('a General hold settled before anything opens the new day is charged to the new day', async () => {
     clock('2026-12-10T02:59:00Z');
     await reserve('late', 500_000);
     clock('2026-12-10T03:00:30Z');
@@ -212,9 +212,13 @@ describe('daily General bar', () => {
       reservationId: 'late',
     });
     const record = await read();
-    expect(record.weekly?.barStarts?.general).toEqual(new Date('2026-12-09T03:00:00Z'));
+    /** Owner's rule (#400 round 3): the settlement itself opens the day it lands in. */
+    expect(record.weekly?.barStarts?.general).toEqual(new Date(THU_MIDNIGHT));
     expect(record.weekly?.used.general).toBeGreaterThan(0);
-    expect((await view()).general).toMatchObject({ used: 0, reserved: 0 });
+    expect((await view()).general).toMatchObject({
+      used: record.weekly?.used.general,
+      reserved: 0,
+    });
   });
 
   test('switching a weekly General to daily starts today at zero and keeps the Premium week', async () => {

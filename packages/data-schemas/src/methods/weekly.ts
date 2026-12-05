@@ -434,10 +434,25 @@ export function createWeeklyMethods(
         };
       });
       const latest = charges.reduce((a, b) => (b.windowStart > a.windowStart ? b : a));
-      /** The windows holding the latest admission: a charge never moves a record backwards. */
+      /**
+       * The windows holding the latest admission: a charge never moves a record backwards. A
+       * debit of a bar already daily in the record is charged to the day it settles in, so the
+       * record is first brought to now: without that, a turn in flight at midnight with no
+       * admission after it would land in the closed day and the new one would start at zero.
+       * A weekly-only lot keeps the admission's windows (as before #665).
+       */
+      const turnsDay = charges.some(
+        ({ weekly, bar }) =>
+          weeklyBarUnit(weekly.policy, bar) === 'day' &&
+          (!record.weekly || record.weekly.barStarts?.[bar] != null),
+      );
+      const now = new Date();
       const { position } = await advance(
         record,
-        weeklyWindows(latest.weekly.policy, latest.windowStart),
+        weeklyWindows(
+          latest.weekly.policy,
+          turnsDay && now > latest.windowStart ? now : latest.windowStart,
+        ),
         latest.weekly.policy,
         'settle',
       );
@@ -486,25 +501,31 @@ export function createWeeklyMethods(
           inWindow && candidate?.weekly?.windowStart.getTime() === windowStart.getTime()
             ? candidate
             : undefined;
+        /**
+         * The extra credits a hold set aside stay the turn's after its day closed: a debit moved
+         * into today still pays its overflow from them, so a release cannot hand back credits the
+         * turn spent. Only the hold's bar share is tied to its window.
+         */
+        const own = held ?? (weeklyBarUnit(weekly.policy, bar) === 'day' ? candidate : undefined);
         const limit = record.weeklyLimit?.[bar] ?? weekly.policy[bar] ?? 0;
         const overflow = Math.max(0, amount - Math.max(0, limit - used[bar]));
         const available = Math.min(
           Math.max(0, credits),
-          Math.max(0, credits - reserved + (held?.amount ?? 0)),
+          Math.max(0, credits - reserved + (own?.amount ?? 0)),
         );
         splitGuard ||= bar === 'general' && available > 0;
         const extra = bar === 'general' ? Math.min(overflow, available) : 0;
         const weeklyAmount = amount - extra;
         const releasedWeekly =
           held?.weekly?.bar === bar ? Math.min(held.weekly.amount, weeklyAmount) : 0;
-        const releasedExtra = held ? Math.min(held.amount, extra) : 0;
+        const releasedExtra = own ? Math.min(own.amount, extra) : 0;
         used[bar] += weeklyAmount;
         credits -= extra;
         reserved -= releasedExtra;
-        if (held?.weekly && (releasedWeekly > 0 || releasedExtra > 0)) {
-          held.amount -= releasedExtra;
-          held.weekly.amount -= releasedWeekly;
-          changed.add(held.id);
+        if (own?.weekly && (releasedWeekly > 0 || releasedExtra > 0)) {
+          own.amount -= releasedExtra;
+          own.weekly.amount -= releasedWeekly;
+          changed.add(own.id);
         }
       }
       const filter: FilterQuery<IBalance> = {
@@ -870,7 +891,8 @@ function dailyStarts(
 /**
  * The window a debit was admitted in. With a daily bar the turn's bars live in different windows,
  * so each bar takes the window of its own hold; without one (a title or tool on another bar's
- * model), the turn's admission instant placed in this bar's window. A weekly-only policy keeps the
+ * model), the bar's window around the start of the primary hold's window (the turn's charge
+ * context), or around now when the context has none. A weekly-only policy keeps the
  * order it had before #665: the turn's window, then the hold's, then now.
  */
 function chargeWindow(

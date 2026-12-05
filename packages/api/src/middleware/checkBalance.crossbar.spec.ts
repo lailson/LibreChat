@@ -45,6 +45,7 @@ async function turn(
   at: string,
   primaryModel: string,
   usedModel: string,
+  settleAt?: string,
 ) {
   jest.useFakeTimers({
     now: new Date(at),
@@ -92,6 +93,9 @@ async function turn(
     reservations,
   );
   const weekly = weeklyChargeContext(balanceConfig, primary, connected);
+  if (settleAt) {
+    jest.setSystemTime(new Date(settleAt));
+  }
   for (let i = 0; i < 4; i++) {
     await methods.createTransaction({
       user,
@@ -112,6 +116,7 @@ async function turn(
   }
   const rows = await mongoose.models.Transaction.find({ user }).lean<{ tokenValue: number }[]>();
   return {
+    barStarts: record.weekly?.barStarts,
     used: record.weekly?.used,
     spent: rows.reduce((sum, row) => sum + Math.abs(row.tokenValue), 0),
     windows: [primary?.windowStart, ...connected.map((held) => held.windowStart)],
@@ -138,4 +143,17 @@ test('S3c/S3d: Saturday and a weekly-only policy charge the Premium bar as befor
   expect(saturday.used).toEqual({ general: 0, premium: saturday.spent });
   const weekly = await turn(undefined, WEDNESDAY, GENERAL, PREMIUM);
   expect(weekly.used).toEqual({ general: 0, premium: weekly.spent });
+});
+
+test('V1: a turn admitted at 23:59 and settled at 00:00:30, with no admission between, charges the new day', async () => {
+  const { used, spent, barStarts } = await turn(
+    { general: 'day' },
+    '2026-12-09T02:59:00Z',
+    GENERAL,
+    GENERAL,
+    '2026-12-09T03:00:30Z',
+  );
+  expect(spent).toBeGreaterThan(0);
+  expect(barStarts?.general).toEqual(new Date('2026-12-09T03:00:00Z'));
+  expect(used).toEqual({ general: spent, premium: 0 });
 });
