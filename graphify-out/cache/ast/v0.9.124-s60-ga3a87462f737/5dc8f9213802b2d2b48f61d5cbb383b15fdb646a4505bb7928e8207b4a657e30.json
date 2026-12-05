@@ -1,0 +1,301 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_rag_yml",
+      "label": "rag.yml",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_rag_version",
+      "label": "version",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_rag_services",
+      "label": "services",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L3"
+    },
+    {
+      "id": "$graphify-root$_rag_services_vectordb",
+      "label": "vectordb",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L4"
+    },
+    {
+      "id": "$graphify-root$_rag_vectordb_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L5"
+    },
+    {
+      "id": "$graphify-root$_rag_vectordb_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L6"
+    },
+    {
+      "id": "$graphify-root$_rag_environment_postgres_db",
+      "label": "POSTGRES_DB",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L7"
+    },
+    {
+      "id": "$graphify-root$_rag_environment_postgres_user",
+      "label": "POSTGRES_USER",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L8"
+    },
+    {
+      "id": "$graphify-root$_rag_environment_postgres_password",
+      "label": "POSTGRES_PASSWORD",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L9"
+    },
+    {
+      "id": "$graphify-root$_rag_vectordb_volumes",
+      "label": "volumes",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L10"
+    },
+    {
+      "id": "$graphify-root$_rag_vectordb_ports",
+      "label": "ports",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L12"
+    },
+    {
+      "id": "$graphify-root$_rag_services_rag_api",
+      "label": "rag_api",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L15"
+    },
+    {
+      "id": "$graphify-root$_rag_rag_api_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L16"
+    },
+    {
+      "id": "$graphify-root$_rag_rag_api_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L17"
+    },
+    {
+      "id": "$graphify-root$_rag_rag_api_ports",
+      "label": "ports",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L23"
+    },
+    {
+      "id": "$graphify-root$_rag_rag_api_depends_on",
+      "label": "depends_on",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L25"
+    },
+    {
+      "id": "$graphify-root$_rag_rag_api_env_file",
+      "label": "env_file",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L27"
+    },
+    {
+      "id": "$graphify-root$_rag_volumes",
+      "label": "volumes",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L30"
+    },
+    {
+      "id": "$graphify-root$_rag_volumes_pgdata2",
+      "label": "pgdata2",
+      "file_type": "code",
+      "source_file": "rag.yml",
+      "source_location": "L31"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_rag_yml",
+      "target": "$graphify-root$_rag_version",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_yml",
+      "target": "$graphify-root$_rag_services",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L3",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_services",
+      "target": "$graphify-root$_rag_services_vectordb",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L4",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_services_vectordb",
+      "target": "$graphify-root$_rag_vectordb_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L5",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_services_vectordb",
+      "target": "$graphify-root$_rag_vectordb_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L6",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_vectordb_environment",
+      "target": "$graphify-root$_rag_environment_postgres_db",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L7",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_vectordb_environment",
+      "target": "$graphify-root$_rag_environment_postgres_user",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L8",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_vectordb_environment",
+      "target": "$graphify-root$_rag_environment_postgres_password",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L9",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_services_vectordb",
+      "target": "$graphify-root$_rag_vectordb_volumes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L10",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_services_vectordb",
+      "target": "$graphify-root$_rag_vectordb_ports",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L12",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_services",
+      "target": "$graphify-root$_rag_services_rag_api",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L15",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_services_rag_api",
+      "target": "$graphify-root$_rag_rag_api_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L16",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_services_rag_api",
+      "target": "$graphify-root$_rag_rag_api_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L17",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_services_rag_api",
+      "target": "$graphify-root$_rag_rag_api_ports",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L23",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_services_rag_api",
+      "target": "$graphify-root$_rag_rag_api_depends_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L25",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_services_rag_api",
+      "target": "$graphify-root$_rag_rag_api_env_file",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L27",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_yml",
+      "target": "$graphify-root$_rag_volumes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L30",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_rag_volumes",
+      "target": "$graphify-root$_rag_volumes_pgdata2",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "rag.yml",
+      "source_location": "L31",
+      "weight": 1.0
+    }
+  ]
+}

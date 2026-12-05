@@ -1,0 +1,53 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_tenant_agent_permission_migration_md",
+      "label": "tenant-agent-permission-migration.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/tenant-agent-permission-migration.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_agent_permission_migration_tenant_selection_for_agent_permission_migration",
+      "label": "Tenant selection for agent permission migration",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-agent-permission-migration.md",
+      "source_location": "L1"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_tenant_agent_permission_migration_md",
+      "target": "$graphify-root$_docs_tenant_agent_permission_migration_tenant_selection_for_agent_permission_migration",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-agent-permission-migration.md",
+      "source_location": "L1",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_agent_permission_migration_tenant_selection_for_agent_permission_migration",
+      "callee": "LIBRECHAT_CLI_TENANT_ID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LIBRECHAT_CLI_TENANT_ID",
+      "source_file": "docs/tenant-agent-permission-migration.md",
+      "source_location": "L3"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_agent_permission_migration_tenant_selection_for_agent_permission_migration",
+      "callee": "instance",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "instance",
+      "source_file": "docs/tenant-agent-permission-migration.md",
+      "source_location": "L5"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

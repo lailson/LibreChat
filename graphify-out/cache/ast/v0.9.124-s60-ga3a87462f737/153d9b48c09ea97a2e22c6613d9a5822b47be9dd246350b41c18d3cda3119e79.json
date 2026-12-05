@@ -1,0 +1,173 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_github_pull_request_template_md",
+      "label": "pull_request_template.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_github_pull_request_template_pull_request",
+      "label": "Pull Request",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_github_pull_request_template_summary",
+      "label": "Summary",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L7"
+    },
+    {
+      "id": "$graphify-root$_github_pull_request_template_how_it_works",
+      "label": "How it works",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L32"
+    },
+    {
+      "id": "$graphify-root$_github_pull_request_template_type_of_change",
+      "label": "Type of change",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L88"
+    },
+    {
+      "id": "$graphify-root$_github_pull_request_template_testing",
+      "label": "Testing",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L104"
+    },
+    {
+      "id": "$graphify-root$_github_pull_request_template_screenshots_recordings",
+      "label": "Screenshots / recordings",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L142"
+    },
+    {
+      "id": "$graphify-root$_github_pull_request_template_risk_compatibility",
+      "label": "Risk / compatibility",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L190"
+    },
+    {
+      "id": "$graphify-root$_github_pull_request_template_checklist",
+      "label": "Checklist",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L206"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_github_pull_request_template_md",
+      "target": "$graphify-root$_github_pull_request_template_pull_request",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_pull_request_template_pull_request",
+      "target": "$graphify-root$_github_pull_request_template_summary",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L7",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_pull_request_template_pull_request",
+      "target": "$graphify-root$_github_pull_request_template_how_it_works",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L32",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_pull_request_template_pull_request",
+      "target": "$graphify-root$_github_pull_request_template_type_of_change",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L88",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_pull_request_template_pull_request",
+      "target": "$graphify-root$_github_pull_request_template_testing",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L104",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_pull_request_template_pull_request",
+      "target": "$graphify-root$_github_pull_request_template_screenshots_recordings",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L142",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_pull_request_template_pull_request",
+      "target": "$graphify-root$_github_pull_request_template_risk_compatibility",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L190",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_pull_request_template_pull_request",
+      "target": "$graphify-root$_github_pull_request_template_checklist",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L206",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_github_pull_request_template_testing",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "foo.spec.ts",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L137",
+      "path": "foo.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_pull_request_template_screenshots_recordings",
+      "callee": "gh",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "gh",
+      "source_file": ".github/pull_request_template.md",
+      "source_location": "L160"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

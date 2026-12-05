@@ -1,0 +1,3325 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "label": "test_main_promotion.py",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_fixtures",
+      "label": "fixtures()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L43",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "label": "PolicyTests",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L92",
+      "metadata": { "python_opaque_bases": true, "type_path": "PolicyTests" },
+      "_callable": true,
+      "_callable_class": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "label": ".setUp()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L93",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_api",
+      "label": ".api()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L106",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_git",
+      "label": ".git()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L112",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "label": ".refuse()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L118",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_ci_run",
+      "label": ".ci_run()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L123",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_ci_jobs",
+      "label": ".ci_jobs()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L127",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_verified_full_ci_fetches_objects_but_never_pushes",
+      "label": ".test_verified_full_ci_fetches_objects_but_never_pushes()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L130",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_rejects_shell_injection_and_nonexact_hashes",
+      "label": ".test_rejects_shell_injection_and_nonexact_hashes()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L136",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_main_dispatch_and_fixed_repository_and_hosts",
+      "label": ".test_requires_main_dispatch_and_fixed_repository_and_hosts()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L143",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_original_and_rerun_actor_authorization",
+      "label": ".test_requires_original_and_rerun_actor_authorization()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L153",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_maintain_role_is_allowed_but_custom_writer_role_is_not",
+      "label": ".test_maintain_role_is_allowed_but_custom_writer_role_is_not()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L161",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_actor_cannot_inject_an_api_path",
+      "label": ".test_actor_cannot_inject_an_api_path()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L168",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_missing_or_unprotected_environment_refuses",
+      "label": ".test_missing_or_unprotected_environment_refuses()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L172",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_nonself_approval_and_reviewers",
+      "label": ".test_requires_nonself_approval_and_reviewers()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L187",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_environment_rejects_wildcards_tags_and_extra_branches",
+      "label": ".test_environment_rejects_wildcards_tags_and_extra_branches()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L195",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_drifted_main_or_dev_refuses",
+      "label": ".test_drifted_main_or_dev_refuses()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L203",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_incomplete_or_oversized_responses_refuse",
+      "label": ".test_incomplete_or_oversized_responses_refuse()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L211",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_real_workflow_ids_paths_and_active_state",
+      "label": ".test_requires_real_workflow_ids_paths_and_active_state()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L217",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_only_exact_dev_full_runs_count_not_prs_forks_or_old_commits",
+      "label": ".test_only_exact_dev_full_runs_count_not_prs_forks_or_old_commits()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L227",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_no_workflow_run_means_not_tested",
+      "label": ".test_no_workflow_run_means_not_tested()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L240",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_newer_failed_or_pending_run_cannot_hide_behind_old_success",
+      "label": ".test_newer_failed_or_pending_run_cannot_hide_behind_old_success()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L244",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_ci_rerun_during_job_verification_refuses",
+      "label": ".test_ci_rerun_during_job_verification_refuses()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L253",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_every_required_shard_must_exist_and_succeed",
+      "label": ".test_every_required_shard_must_exist_and_succeed()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L260",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "label": ".test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L275",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_control_plane_changes_refuse_automated_promotion",
+      "label": ".test_control_plane_changes_refuse_automated_promotion()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L293",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_control_plane_changes_refuse_automated_promotion_changed",
+      "label": "changed()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L295",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_main_or_dev_can_change_during_fetch_without_any_push",
+      "label": ".test_main_or_dev_can_change_during_fetch_without_any_push()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L300",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_main_or_dev_can_change_during_fetch_without_any_push_move",
+      "label": "move()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L303",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_revalidation_refuses_before_using_write_token",
+      "label": ".test_revalidation_refuses_before_using_write_token()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L311",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force",
+      "label": ".test_success_pushes_only_pinned_sha_to_main_without_force()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L317",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force_push",
+      "label": "push()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L319",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_api_failures_and_malformed_data_fail_closed",
+      "label": ".test_api_failures_and_malformed_data_fail_closed()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L331",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "label": ".test_already_current_does_not_push()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L335",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_failed_post_push_read_does_not_repeat_the_push",
+      "label": ".test_failed_post_push_read_does_not_repeat_the_push()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L343",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_failed_post_push_read_does_not_repeat_the_push_push",
+      "label": "push()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L345",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_adaptertests",
+      "label": "AdapterTests",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L356",
+      "metadata": { "python_opaque_bases": true, "type_path": "AdapterTests" },
+      "_callable": true,
+      "_callable_class": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_api_uses_fixed_host_and_never_prints_raw_errors",
+      "label": ".test_api_uses_fixed_host_and_never_prints_raw_errors()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L357",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_git_credentials_are_not_arguments_or_persisted_config",
+      "label": ".test_git_credentials_are_not_arguments_or_persisted_config()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L370",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests",
+      "label": "GitIntegrationTests",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L385",
+      "metadata": { "python_opaque_bases": true, "type_path": "GitIntegrationTests" },
+      "_callable": true,
+      "_callable_class": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence",
+      "label": ".test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L386",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence_git",
+      "label": "git()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L393",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests",
+      "label": "WorkflowBoundaryTests",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L416",
+      "metadata": { "python_opaque_bases": true, "type_path": "WorkflowBoundaryTests" },
+      "_callable": true,
+      "_callable_class": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "label": ".test_write_job_has_no_untrusted_execution_sources()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L417",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_inputs_and_credentials_are_not_interpolated_into_shell_source",
+      "label": ".test_inputs_and_credentials_are_not_interpolated_into_shell_source()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L430",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_selected_pr_tests_cannot_masquerade_as_full_ci",
+      "label": ".test_selected_pr_tests_cannot_masquerade_as_full_ci()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L437",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_control_plane_is_code_owned",
+      "label": ".test_control_plane_is_code_owned()",
+      "file_type": "code",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L443",
+      "_callable": true
+    },
+    {
+      "id": "$graphify-root$_github_scripts_test_main_promotion_rationale_1",
+      "label": "Exercise the policy embedded in the trusted workflow, using only the stdlib.",
+      "file_type": "rationale",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L1"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "copy",
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L2",
+      "weight": 1.0,
+      "_python_import_module": "copy",
+      "_python_import_bindings": [["copy", "copy"]],
+      "_python_import_module_binding": true
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "json",
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L3",
+      "weight": 1.0,
+      "_python_import_module": "json",
+      "_python_import_bindings": [["json", "json"]],
+      "_python_import_module_binding": true
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "os",
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L4",
+      "weight": 1.0,
+      "_python_import_module": "os",
+      "_python_import_bindings": [["os", "os"]],
+      "_python_import_module_binding": true
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "re",
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L5",
+      "weight": 1.0,
+      "_python_import_module": "re",
+      "_python_import_bindings": [["re", "re"]],
+      "_python_import_module_binding": true
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "subprocess",
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L6",
+      "weight": 1.0,
+      "_python_import_module": "subprocess",
+      "_python_import_bindings": [["subprocess", "subprocess"]],
+      "_python_import_module_binding": true
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "sys",
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L7",
+      "weight": 1.0,
+      "_python_import_module": "sys",
+      "_python_import_bindings": [["sys", "sys"]],
+      "_python_import_module_binding": true
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "tempfile",
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L8",
+      "weight": 1.0,
+      "_python_import_module": "tempfile",
+      "_python_import_bindings": [["tempfile", "tempfile"]],
+      "_python_import_module_binding": true
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "types",
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L9",
+      "weight": 1.0,
+      "_python_import_module": "types",
+      "_python_import_bindings": [["types", "types"]],
+      "_python_import_module_binding": true
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "unittest",
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L10",
+      "weight": 1.0,
+      "_python_import_module": "unittest",
+      "_python_import_bindings": [["unittest", "unittest"]],
+      "_python_import_module_binding": true
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "pathlib",
+      "relation": "imports_from",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L11",
+      "weight": 1.0,
+      "_python_import_module": "pathlib",
+      "_python_import_bindings": [["Path", "Path"]]
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "unittest_mock",
+      "relation": "imports_from",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L12",
+      "weight": 1.0,
+      "_python_import_module": "unittest.mock",
+      "_python_import_bindings": [["patch", "patch"]]
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_fixtures",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L43",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L92",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L93",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_api",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L106",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_git",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L112",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L118",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_ci_run",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L123",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_ci_jobs",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L127",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_verified_full_ci_fetches_objects_but_never_pushes",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L130",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_rejects_shell_injection_and_nonexact_hashes",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L136",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_main_dispatch_and_fixed_repository_and_hosts",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L143",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_original_and_rerun_actor_authorization",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L153",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_maintain_role_is_allowed_but_custom_writer_role_is_not",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L161",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_actor_cannot_inject_an_api_path",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L168",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_missing_or_unprotected_environment_refuses",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L172",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_nonself_approval_and_reviewers",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L187",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_environment_rejects_wildcards_tags_and_extra_branches",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L195",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_drifted_main_or_dev_refuses",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L203",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_incomplete_or_oversized_responses_refuse",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L211",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_real_workflow_ids_paths_and_active_state",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L217",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_only_exact_dev_full_runs_count_not_prs_forks_or_old_commits",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L227",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_no_workflow_run_means_not_tested",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L240",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_newer_failed_or_pending_run_cannot_hide_behind_old_success",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L244",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_ci_rerun_during_job_verification_refuses",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L253",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_every_required_shard_must_exist_and_succeed",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L260",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L275",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_control_plane_changes_refuse_automated_promotion",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L293",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_control_plane_changes_refuse_automated_promotion",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_control_plane_changes_refuse_automated_promotion_changed",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L295",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_main_or_dev_can_change_during_fetch_without_any_push",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L300",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_main_or_dev_can_change_during_fetch_without_any_push",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_main_or_dev_can_change_during_fetch_without_any_push_move",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L303",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_revalidation_refuses_before_using_write_token",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L311",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L317",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force_push",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L319",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_api_failures_and_malformed_data_fail_closed",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L331",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L335",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_failed_post_push_read_does_not_repeat_the_push",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L343",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_failed_post_push_read_does_not_repeat_the_push",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_failed_post_push_read_does_not_repeat_the_push_push",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L345",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_adaptertests",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L356",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_adaptertests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_api_uses_fixed_host_and_never_prints_raw_errors",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L357",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_adaptertests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_git_credentials_are_not_arguments_or_persisted_config",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L370",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L385",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L386",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence_git",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L393",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L416",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L417",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_inputs_and_credentials_are_not_interpolated_into_shell_source",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L430",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_selected_pr_tests_cannot_masquerade_as_full_ci",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L437",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_control_plane_is_code_owned",
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L443",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_fixtures",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L94",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_rejects_shell_injection_and_nonexact_hashes",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L140",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_main_dispatch_and_fixed_repository_and_hosts",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L151",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_original_and_rerun_actor_authorization",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L158",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_maintain_role_is_allowed_but_custom_writer_role_is_not",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L166",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_actor_cannot_inject_an_api_path",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L170",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_missing_or_unprotected_environment_refuses",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L182",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_nonself_approval_and_reviewers",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L192",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_environment_rejects_wildcards_tags_and_extra_branches",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L201",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_drifted_main_or_dev_refuses",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L208",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_incomplete_or_oversized_responses_refuse",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L215",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_real_workflow_ids_paths_and_active_state",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L224",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_only_exact_dev_full_runs_count_not_prs_forks_or_old_commits",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_ci_run",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L228",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_only_exact_dev_full_runs_count_not_prs_forks_or_old_commits",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L234",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_no_workflow_run_means_not_tested",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_ci_run",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L241",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_no_workflow_run_means_not_tested",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L242",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_newer_failed_or_pending_run_cannot_hide_behind_old_success",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_ci_run",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L245",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_newer_failed_or_pending_run_cannot_hide_behind_old_success",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L251",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_ci_rerun_during_job_verification_refuses",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L257",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_every_required_shard_must_exist_and_succeed",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_ci_jobs",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L262",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_every_required_shard_must_exist_and_succeed",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L268",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_ci_jobs",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L276",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L280",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_control_plane_changes_refuse_automated_promotion",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_control_plane_changes_refuse_automated_promotion_changed",
+      "relation": "indirect_call",
+      "context": "argument",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L297",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_control_plane_changes_refuse_automated_promotion",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L298",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_main_or_dev_can_change_during_fetch_without_any_push",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_fixtures",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L307",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_main_or_dev_can_change_during_fetch_without_any_push",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_main_or_dev_can_change_during_fetch_without_any_push_move",
+      "relation": "indirect_call",
+      "context": "argument",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L308",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_main_or_dev_can_change_during_fetch_without_any_push",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L309",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_revalidation_refuses_before_using_write_token",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L314",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force_push",
+      "relation": "indirect_call",
+      "context": "argument",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L323",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_api_failures_and_malformed_data_fail_closed",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L333",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_failed_post_push_read_does_not_repeat_the_push",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force_push",
+      "relation": "indirect_call",
+      "context": "argument",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L350",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence_git",
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L396",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_scripts_test_main_promotion_rationale_1",
+      "target": "$graphify-root$_github_scripts_test_main_promotion_py",
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L1",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_fixtures",
+      "callee": "MAIN",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L63"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_fixtures",
+      "callee": "DEV",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L63"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_fixtures",
+      "callee": "items",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L67",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [2382, 2399]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_fixtures",
+      "callee": "DEV",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L74"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_fixtures",
+      "callee": "REPO",
+      "is_member_call": true,
+      "receiver": "POLICY",
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L75"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_fixtures",
+      "callee": "deepcopy",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L81",
+      "receiver": "copy",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [3084, 3102]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_fixtures",
+      "callee": "DEV",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L82"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_fixtures",
+      "callee": "append",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L84",
+      "receiver": "jobs",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [3253, 3380]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_fixtures",
+      "callee": "DEV",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L84"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "TemporaryDirectory",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L97",
+      "receiver": "tempfile",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [3701, 3738]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "ROOT",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L97"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "addCleanup",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L98",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [3747, 3784]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "addCleanup",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L99",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [3793, 3823]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "ENV",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L100"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "Path",
+      "is_member_call": false,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L101",
+      "receiver": null,
+      "_python_call_site": [3932, 3955]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "start",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L102",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [3978, 4030]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "dict",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L102",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [3978, 4022]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "start",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L103",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [4039, 4084]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L103",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [4039, 4076]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "POLICY",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L103"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "start",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L104",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [4093, 4138]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L104",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [4093, 4130]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "POLICY",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L104"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_api",
+      "callee": "append",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L107",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [4173, 4196]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_api",
+      "callee": "Refused",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L109",
+      "receiver": "POLICY",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [4249, 4282]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_api",
+      "callee": "deepcopy",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L110",
+      "receiver": "copy",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [4298, 4328]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_git",
+      "callee": "append",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L113",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [4370, 4406]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "callee": "assertRaises",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L119",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [4584, 4617]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_refuse",
+      "callee": "assertFalse",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L121",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [4651, 4718]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_ci_run",
+      "callee": "values",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L124",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [4778, 4796]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_verified_full_ci_fetches_objects_but_never_pushes",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L131",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [5097, 5147]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_verified_full_ci_fetches_objects_but_never_pushes",
+      "callee": "verify",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L131",
+      "receiver": "POLICY",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [5114, 5129]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_verified_full_ci_fetches_objects_but_never_pushes",
+      "callee": "DEV",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L131"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_verified_full_ci_fetches_objects_but_never_pushes",
+      "callee": "MAIN",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L131"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_verified_full_ci_fetches_objects_but_never_pushes",
+      "callee": "assertTrue",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L132",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [5156, 5228]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_verified_full_ci_fetches_objects_but_never_pushes",
+      "callee": "assertFalse",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L133",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [5237, 5326]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_verified_full_ci_fetches_objects_but_never_pushes",
+      "callee": "assertTrue",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L134",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [5335, 5412]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_rejects_shell_injection_and_nonexact_hashes",
+      "callee": "upper",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L137",
+      "receiver": "DEV",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [5520, 5531]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_rejects_shell_injection_and_nonexact_hashes",
+      "callee": "subTest",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L139",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [5644, 5677]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_rejects_shell_injection_and_nonexact_hashes",
+      "callee": "dict",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L139",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [5679, 5720]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_rejects_shell_injection_and_nonexact_hashes",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L141",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [5760, 5796]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_main_dispatch_and_fixed_repository_and_hosts",
+      "callee": "items",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L144",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [5898, 6254]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_main_dispatch_and_fixed_repository_and_hosts",
+      "callee": "DEV",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L148"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_main_dispatch_and_fixed_repository_and_hosts",
+      "callee": "DEV",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L148"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_main_dispatch_and_fixed_repository_and_hosts",
+      "callee": "subTest",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L150",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [6273, 6294]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_main_dispatch_and_fixed_repository_and_hosts",
+      "callee": "dict",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L150",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [6296, 6332]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_maintain_role_is_allowed_but_custom_writer_role_is_not",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L164",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [6948, 6995]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_maintain_role_is_allowed_but_custom_writer_role_is_not",
+      "callee": "context",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L164",
+      "receiver": "POLICY",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [6965, 6981]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_maintain_role_is_allowed_but_custom_writer_role_is_not",
+      "callee": "DEV",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L164"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_maintain_role_is_allowed_but_custom_writer_role_is_not",
+      "callee": "MAIN",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L164"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_actor_cannot_inject_an_api_path",
+      "callee": "dict",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L169",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [7160, 7210]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_missing_or_unprotected_environment_refuses",
+      "callee": "subTest",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L179",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [7670, 7716]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_environment_rejects_wildcards_tags_and_extra_branches",
+      "callee": "subTest",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L199",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [8659, 8682]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_incomplete_or_oversized_responses_refuse",
+      "callee": "subTest",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L214",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [9298, 9342]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_incomplete_or_oversized_responses_refuse",
+      "callee": "get",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L214",
+      "receiver": "value",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [9317, 9341]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_incomplete_or_oversized_responses_refuse",
+      "callee": "complete_list",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L215",
+      "receiver": "POLICY",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [9380, 9415]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_requires_real_workflow_ids_paths_and_active_state",
+      "callee": "items",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L218",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [9530, 9547]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_only_exact_dev_full_runs_count_not_prs_forks_or_old_commits",
+      "callee": "MAIN",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L230"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_only_exact_dev_full_runs_count_not_prs_forks_or_old_commits",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L238",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [10548, 10598]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_only_exact_dev_full_runs_count_not_prs_forks_or_old_commits",
+      "callee": "verify",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L238",
+      "receiver": "POLICY",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [10565, 10580]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_only_exact_dev_full_runs_count_not_prs_forks_or_old_commits",
+      "callee": "DEV",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L238"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_only_exact_dev_full_runs_count_not_prs_forks_or_old_commits",
+      "callee": "MAIN",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L238"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_no_workflow_run_means_not_tested",
+      "callee": "update",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L241",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [10661, 10714]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_newer_failed_or_pending_run_cannot_hide_behind_old_success",
+      "callee": "deepcopy",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L246",
+      "receiver": "copy",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [10861, 10901]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_every_required_shard_must_exist_and_succeed",
+      "callee": "deepcopy",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L263",
+      "receiver": "copy",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [11740, 11759]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_every_required_shard_must_exist_and_succeed",
+      "callee": "subTest",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L265",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [11847, 11869]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_every_required_shard_must_exist_and_succeed",
+      "callee": "update",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L269",
+      "receiver": "jobs",
+      "_python_receiver_shadowed": true,
+      "_python_receiver_factory": [11697, 11716],
+      "_python_call_site": [12069, 12090]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_every_required_shard_must_exist_and_succeed",
+      "callee": "update",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L273",
+      "receiver": "jobs",
+      "_python_receiver_shadowed": true,
+      "_python_receiver_factory": [11697, 11716],
+      "_python_call_site": [12276, 12297]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "callee": "deepcopy",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L277",
+      "receiver": "copy",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [12423, 12442]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "callee": "append",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L278",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [12451, 12502]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "callee": "deepcopy",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L278",
+      "receiver": "copy",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [12471, 12501]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "callee": "update",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L281",
+      "receiver": "jobs",
+      "_python_receiver_shadowed": true,
+      "_python_receiver_factory": [12394, 12408],
+      "_python_call_site": [12566, 12597]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "callee": "deepcopy",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L281",
+      "receiver": "copy",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [12578, 12596]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "callee": "MAIN",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "assignment",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L282"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "callee": "update",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L284",
+      "receiver": "jobs",
+      "_python_receiver_shadowed": true,
+      "_python_receiver_factory": [12394, 12408],
+      "_python_call_site": [12671, 12702]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "callee": "deepcopy",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L284",
+      "receiver": "copy",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [12683, 12701]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "callee": "update",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L287",
+      "receiver": "jobs",
+      "_python_receiver_shadowed": true,
+      "_python_receiver_factory": [12394, 12408],
+      "_python_call_site": [12783, 12814]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "callee": "deepcopy",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L287",
+      "receiver": "copy",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [12795, 12813]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "callee": "append",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L288",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [12823, 12974]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_duplicate_incomplete_wrong_sha_and_failed_extra_jobs_refuse",
+      "callee": "DEV",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L288"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_control_plane_changes_refuse_automated_promotion",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L297",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [13271, 13307]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_control_plane_changes_refuse_automated_promotion",
+      "callee": "POLICY",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L297"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_control_plane_changes_refuse_automated_promotion_changed",
+      "callee": "original",
+      "is_member_call": false,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L296",
+      "receiver": null,
+      "_python_call_site": [13236, 13257]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_main_or_dev_can_change_during_fetch_without_any_push",
+      "callee": "update",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L307",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [13689, 13717]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_main_or_dev_can_change_during_fetch_without_any_push",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L308",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [13735, 13768]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_main_or_dev_can_change_during_fetch_without_any_push",
+      "callee": "POLICY",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L308"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_main_or_dev_can_change_during_fetch_without_any_push_move",
+      "callee": "original",
+      "is_member_call": false,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L306",
+      "receiver": null,
+      "_python_call_site": [13655, 13676]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_revalidation_refuses_before_using_write_token",
+      "callee": "MAIN",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "assignment",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L312"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_revalidation_refuses_before_using_write_token",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L313",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [13943, 13991]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_revalidation_refuses_before_using_write_token",
+      "callee": "sys",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L313"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_revalidation_refuses_before_using_write_token",
+      "callee": "assertFalse",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L315",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [14037, 14122]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L323",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [14412, 14445]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force",
+      "callee": "POLICY",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L323"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L323",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [14447, 14495]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force",
+      "callee": "sys",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L323"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force",
+      "callee": "run",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L324",
+      "receiver": "POLICY",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [14509, 14521]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L326",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [14615, 14647]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L327",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [14656, 14734]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force",
+      "callee": "REMOTE",
+      "is_member_call": true,
+      "receiver": "POLICY",
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L327"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L328",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [14743, 14797]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force",
+      "callee": "assertFalse",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L329",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [14806, 14867]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force_push",
+      "callee": "DEV",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "assignment",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L321"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force_push",
+      "callee": "original",
+      "is_member_call": false,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L322",
+      "receiver": null,
+      "_python_call_site": [14377, 14398]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_api_failures_and_malformed_data_fail_closed",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L332",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [14946, 15020]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_api_failures_and_malformed_data_fail_closed",
+      "callee": "POLICY",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L332"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_api_failures_and_malformed_data_fail_closed",
+      "callee": "Refused",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L332",
+      "receiver": "POLICY",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [14986, 15019]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L336",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [15112, 15171]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "callee": "POLICY",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L336"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "callee": "DEV",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L336"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "callee": "DEV",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L336"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L337",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [15188, 15233]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "callee": "POLICY",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L337"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "callee": "DEV",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L337"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L338",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [15250, 15298]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "callee": "sys",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L338"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "callee": "run",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L339",
+      "receiver": "POLICY",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [15312, 15324]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L340",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [15333, 15369]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "callee": "assertIn",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L341",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [15378, 15461]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "callee": "read_text",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L341",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [15411, 15460]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_already_current_does_not_push",
+      "callee": "Path",
+      "is_member_call": false,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L341",
+      "receiver": null,
+      "_python_call_site": [15411, 15448]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_failed_post_push_read_does_not_repeat_the_push",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L350",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [15754, 15787]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_failed_post_push_read_does_not_repeat_the_push",
+      "callee": "POLICY",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L350"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_failed_post_push_read_does_not_repeat_the_push",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L350",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [15789, 15837]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_failed_post_push_read_does_not_repeat_the_push",
+      "callee": "sys",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L350"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_failed_post_push_read_does_not_repeat_the_push",
+      "callee": "assertRaises",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L351",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [15856, 15889]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_failed_post_push_read_does_not_repeat_the_push",
+      "callee": "run",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L352",
+      "receiver": "POLICY",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [15907, 15919]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_failed_post_push_read_does_not_repeat_the_push",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L353",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [15928, 15998]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_failed_post_push_read_does_not_repeat_the_push_push",
+      "callee": "original",
+      "is_member_call": false,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L346",
+      "receiver": null,
+      "_python_call_site": [15610, 15631]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_api_uses_fixed_host_and_never_prints_raw_errors",
+      "callee": "CompletedProcess",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L358",
+      "receiver": "subprocess",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [16125, 16274]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_api_uses_fixed_host_and_never_prints_raw_errors",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L360",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [16288, 16340]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_api_uses_fixed_host_and_never_prints_raw_errors",
+      "callee": "subprocess",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L360"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_api_uses_fixed_host_and_never_prints_raw_errors",
+      "callee": "assertRaisesRegex",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L361",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [16366, 16434]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_api_uses_fixed_host_and_never_prints_raw_errors",
+      "callee": "api",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L362",
+      "receiver": "POLICY",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [16452, 16484]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_api_uses_fixed_host_and_never_prints_raw_errors",
+      "callee": "assertIn",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L363",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [16493, 16543]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_api_uses_fixed_host_and_never_prints_raw_errors",
+      "callee": "assertNotIn",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L364",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [16552, 16599]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_api_uses_fixed_host_and_never_prints_raw_errors",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L366",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [16657, 16745]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_api_uses_fixed_host_and_never_prints_raw_errors",
+      "callee": "subprocess",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L366"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_api_uses_fixed_host_and_never_prints_raw_errors",
+      "callee": "CompletedProcess",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L366",
+      "receiver": "subprocess",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [16702, 16744]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_api_uses_fixed_host_and_never_prints_raw_errors",
+      "callee": "assertRaisesRegex",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L367",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [16768, 16833]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_api_uses_fixed_host_and_never_prints_raw_errors",
+      "callee": "api",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L368",
+      "receiver": "POLICY",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [16855, 16887]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_git_credentials_are_not_arguments_or_persisted_config",
+      "callee": "CompletedProcess",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L371",
+      "receiver": "subprocess",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [16980, 17038]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_git_credentials_are_not_arguments_or_persisted_config",
+      "callee": "object",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L373",
+      "receiver": "patch",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [17086, 17138]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_git_credentials_are_not_arguments_or_persisted_config",
+      "callee": "subprocess",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L373"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_git_credentials_are_not_arguments_or_persisted_config",
+      "callee": "patch",
+      "is_member_call": false,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L373",
+      "receiver": null,
+      "_python_call_site": [17147, 17170]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_git_credentials_are_not_arguments_or_persisted_config",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L374",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [17184, 17276]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_git_credentials_are_not_arguments_or_persisted_config",
+      "callee": "git",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L374",
+      "receiver": "POLICY",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [17201, 17269]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_git_credentials_are_not_arguments_or_persisted_config",
+      "callee": "REMOTE",
+      "is_member_call": true,
+      "receiver": "POLICY",
+      "indirect": true,
+      "context": "collection",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L374"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_git_credentials_are_not_arguments_or_persisted_config",
+      "callee": "assertFalse",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L376",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [17322, 17373]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_git_credentials_are_not_arguments_or_persisted_config",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L377",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [17382, 17451]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_git_credentials_are_not_arguments_or_persisted_config",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L379",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [17502, 17557]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_git_credentials_are_not_arguments_or_persisted_config",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L380",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [17566, 17615]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_git_credentials_are_not_arguments_or_persisted_config",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L381",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [17624, 17705]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_adaptertests_test_git_credentials_are_not_arguments_or_persisted_config",
+      "callee": "assertNotIn",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L382",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [17714, 17761]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence",
+      "callee": "TemporaryDirectory",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L387",
+      "receiver": "tempfile",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [17905, 17942]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence",
+      "callee": "ROOT",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L387"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence",
+      "callee": "Path",
+      "is_member_call": false,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L391",
+      "receiver": null,
+      "_python_call_site": [18255, 18270]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence",
+      "callee": "directory",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L391"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence",
+      "callee": "Path",
+      "is_member_call": false,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L392",
+      "receiver": null,
+      "_python_call_site": [18311, 18326]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence",
+      "callee": "directory",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L392"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L408",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [19450, 19529]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence",
+      "callee": "run",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L410",
+      "receiver": "subprocess",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [19633, 19786]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence",
+      "callee": "assertNotEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L412",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [19799, 19841]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L413",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [19854, 19939]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence_git",
+      "callee": "strip",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L394",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [18417, 18567]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence_git",
+      "callee": "run",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L394",
+      "receiver": "subprocess",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [18417, 18552]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_gitintegrationtests_test_bare_git_fast_forward_preserves_hashes_and_refuses_divergence_git",
+      "callee": "env",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L394"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "assertNotRegex",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L418",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [20063, 20158]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "TEXT",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L418"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "assertNotRegex",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L419",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [20167, 20266]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "TEXT",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L419"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "assertNotRegex",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L420",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [20275, 20369]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "TEXT",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L420"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "assertIn",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L421",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [20378, 20416]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "TEXT",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L421"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "assertIn",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L422",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [20425, 20475]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "TEXT",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L422"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "assertIn",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L423",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [20484, 20532]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "TEXT",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L423"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "assertIn",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L424",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [20541, 20590]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "TEXT",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L424"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "assertNotIn",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L425",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [20599, 20646]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "TEXT",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L425"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "findall",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L426",
+      "receiver": "re",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [20665, 20700]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "TEXT",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L426"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "assertEqual",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L427",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [20709, 20812]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "assertNotRegex",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L428",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [20821, 20881]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_write_job_has_no_untrusted_execution_sources",
+      "callee": "SOURCE",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L428"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_inputs_and_credentials_are_not_interpolated_into_shell_source",
+      "callee": "findall",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L431",
+      "receiver": "re",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [20986, 21051]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_inputs_and_credentials_are_not_interpolated_into_shell_source",
+      "callee": "TEXT",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L431"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_inputs_and_credentials_are_not_interpolated_into_shell_source",
+      "callee": "assertNotIn",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L432",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [21065, 21095]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_inputs_and_credentials_are_not_interpolated_into_shell_source",
+      "callee": "assertLess",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L433",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [21104, 21263]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_inputs_and_credentials_are_not_interpolated_into_shell_source",
+      "callee": "index",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L433",
+      "receiver": "TEXT",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [21120, 21184]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_inputs_and_credentials_are_not_interpolated_into_shell_source",
+      "callee": "index",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L434",
+      "receiver": "TEXT",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [21210, 21262]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_inputs_and_credentials_are_not_interpolated_into_shell_source",
+      "callee": "assertNotIn",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L435",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [21272, 21321]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_inputs_and_credentials_are_not_interpolated_into_shell_source",
+      "callee": "TEXT",
+      "is_member_call": false,
+      "indirect": true,
+      "context": "argument",
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L435"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_selected_pr_tests_cannot_masquerade_as_full_ci",
+      "callee": "read_text",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L439",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [21444, 21495]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_selected_pr_tests_cannot_masquerade_as_full_ci",
+      "callee": "assertIn",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L440",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [21508, 21551]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_selected_pr_tests_cannot_masquerade_as_full_ci",
+      "callee": "assertIn",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L441",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [21564, 21622]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_control_plane_is_code_owned",
+      "callee": "read_text",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L444",
+      "receiver": null,
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [21689, 21730]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_workflowboundarytests_test_control_plane_is_code_owned",
+      "callee": "assertIn",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L446",
+      "receiver": "self",
+      "_python_receiver_shadowed": true,
+      "_python_call_site": [21832, 21877]
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "git",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L104",
+      "_python_attr_read": true,
+      "receiver": "self"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_setup",
+      "callee": "api",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L103",
+      "_python_attr_read": true,
+      "receiver": "self"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_control_plane_changes_refuse_automated_promotion",
+      "callee": "git",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L294",
+      "_python_attr_read": true,
+      "receiver": "self"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_main_or_dev_can_change_during_fetch_without_any_push",
+      "callee": "git",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L301",
+      "_python_attr_read": true,
+      "receiver": "self"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_success_pushes_only_pinned_sha_to_main_without_force",
+      "callee": "git",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L318",
+      "_python_attr_read": true,
+      "receiver": "self"
+    },
+    {
+      "caller_nid": "$graphify-root$_github_scripts_test_main_promotion_policytests_test_failed_post_push_read_does_not_repeat_the_push",
+      "callee": "git",
+      "is_member_call": true,
+      "source_file": ".github/scripts/test_main_promotion.py",
+      "source_location": "L344",
+      "_python_attr_read": true,
+      "receiver": "self"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_tenant_cache_flush_md",
+      "label": "tenant-cache-flush.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/tenant-cache-flush.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_cache_flush_cache_flush_scope",
+      "label": "Cache flush scope",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-cache-flush.md",
+      "source_location": "L1"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_tenant_cache_flush_md",
+      "target": "$graphify-root$_docs_tenant_cache_flush_cache_flush_scope",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-cache-flush.md",
+      "source_location": "L1",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_cache_flush_cache_flush_scope",
+      "callee": "REDIS_KEY_PREFIX",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "REDIS_KEY_PREFIX",
+      "source_file": "docs/tenant-cache-flush.md",
+      "source_location": "L3"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_cache_flush_cache_flush_scope",
+      "callee": "REDIS_KEY_PREFIX_VAR",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "REDIS_KEY_PREFIX_VAR",
+      "source_file": "docs/tenant-cache-flush.md",
+      "source_location": "L3"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_cache_flush_cache_flush_scope",
+      "callee": "FLUSHDB",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "FLUSHDB",
+      "source_file": "docs/tenant-cache-flush.md",
+      "source_location": "L3"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

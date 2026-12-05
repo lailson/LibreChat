@@ -1,0 +1,659 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_md",
+      "label": "bson-legibility.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "label": "Projecting FerretDB/DocumentDB BSON into readable PostgreSQL columns",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_verdict",
+      "label": "Verdict",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L22"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a1_accessor_surface_pass",
+      "label": "A1 \u2014 accessor surface (pass)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L46"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_accessor_semantics_the_quirks_that_decide_the_recipes",
+      "label": "Accessor semantics \u2014 the quirks that decide the recipes",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L64"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a2_a3_a5_projection_pass",
+      "label": "A2/A3/A5 \u2014 projection (pass)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L84"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a4_documentdb_still_works_pass_14_14",
+      "label": "A4 \u2014 DocumentDB still works (pass, 14/14)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L98"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_new_collections_event_trigger_works_exit_criterion_4",
+      "label": "New collections \u2014 event trigger works (exit criterion 4)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L107"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_write_amplification_exit_criterion_4",
+      "label": "Write amplification (exit criterion 4)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L116"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_cdc_evidence_gathered_locally",
+      "label": "CDC evidence gathered locally",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L130"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_what_remains_for_the_replication_probe",
+      "label": "What remains for the replication probe",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L143"
+    },
+    {
+      "id": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_recommendation",
+      "label": "Recommendation",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L152"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_md",
+      "target": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_md",
+      "target": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_inventory_txt",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L20",
+      "weight": 1.0,
+      "target_file": "$graphify-root$/packages/data-schemas/misc/ferretdb/bson-inventory.txt"
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "target": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_verdict",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L22",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "target": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a1_accessor_surface_pass",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L46",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a1_accessor_surface_pass",
+      "target": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_accessor_semantics_the_quirks_that_decide_the_recipes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L64",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "target": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a2_a3_a5_projection_pass",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L84",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "target": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a4_documentdb_still_works_pass_14_14",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L98",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "target": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_new_collections_event_trigger_works_exit_criterion_4",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L107",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "target": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_write_amplification_exit_criterion_4",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L116",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "target": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_cdc_evidence_gathered_locally",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L130",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "target": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_what_remains_for_the_replication_probe",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L143",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "target": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_recommendation",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L152",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "callee": "bson",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "documentdb_core.bson",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L3",
+      "qualifiers": ["documentdb_core"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "callee": "publish_generated_columns",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "publish_generated_columns",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L12"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "callee": "documentdb",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "documentdb",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L18"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "callee": "documentdb_core",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "documentdb_core",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L18"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "callee": "mongodb",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "mongodb",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L19"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_projecting_ferretdb_documentdb_bson_into_readable_postgresql_columns",
+      "callee": "pg_proc",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pg_proc",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L20"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_verdict",
+      "callee": "jsonb",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "jsonb",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L25"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_verdict",
+      "callee": "publish_generated_columns",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "publish_generated_columns",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L33"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_verdict",
+      "callee": "test_decoding",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "test_decoding",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L38"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_verdict",
+      "callee": "pgoutput",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pgoutput",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L38"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a1_accessor_surface_pass",
+      "callee": "bson",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "documentdb_core.bson",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L48",
+      "qualifiers": ["documentdb_core"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a1_accessor_surface_pass",
+      "callee": "bson_get_value_text",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "documentdb_core.bson_get_value_text",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L52",
+      "qualifiers": ["documentdb_core"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a1_accessor_surface_pass",
+      "callee": "bson_get_value",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "documentdb_core.bson_get_value",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L53",
+      "qualifiers": ["documentdb_core"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a1_accessor_surface_pass",
+      "callee": "bson_to_json_string",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "documentdb_core.bson_to_json_string",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L54",
+      "qualifiers": ["documentdb_core"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a1_accessor_surface_pass",
+      "callee": "bson_json_to_bson",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "documentdb_core.bson_json_to_bson",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L55",
+      "qualifiers": ["documentdb_core"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a1_accessor_surface_pass",
+      "callee": "documentdb_core",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "documentdb_core",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L61"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a1_accessor_surface_pass",
+      "callee": "documentdb_api_catalog",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "documentdb_api_catalog",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L61"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a1_accessor_surface_pass",
+      "callee": "search_path",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "search_path",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L62"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_accessor_semantics_the_quirks_that_decide_the_recipes",
+      "callee": "bson_get_value_text",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "bson_get_value_text",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L66"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_accessor_semantics_the_quirks_that_decide_the_recipes",
+      "callee": "bson_to_json_string",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "bson_to_json_string",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L70"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_accessor_semantics_the_quirks_that_decide_the_recipes",
+      "callee": "NULL",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "NULL",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L73"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_accessor_semantics_the_quirks_that_decide_the_recipes",
+      "callee": "null",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "null",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L73"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_accessor_semantics_the_quirks_that_decide_the_recipes",
+      "callee": "timestamptz",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "text::timestamptz",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L74",
+      "qualifiers": ["text"],
+      "ns_qualified": true
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_accessor_semantics_the_quirks_that_decide_the_recipes",
+      "callee": "timestamptz",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "timestamptz",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L74"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_accessor_semantics_the_quirks_that_decide_the_recipes",
+      "callee": "bigint",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "bigint",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L77"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a2_a3_a5_projection_pass",
+      "callee": "collections",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "documentdb_api_catalog.collections",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L88",
+      "qualifiers": ["documentdb_api_catalog"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a2_a3_a5_projection_pass",
+      "callee": "dbSentinel",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "system.dbSentinel",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L88",
+      "qualifiers": ["system"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a2_a3_a5_projection_pass",
+      "callee": "disallow_writes_check",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "disallow_writes_check",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L89"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a4_documentdb_still_works_pass_14_14",
+      "callee": "insertOne",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "insertOne",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L100"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a4_documentdb_still_works_pass_14_14",
+      "callee": "insertMany",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "insertMany",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L100"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a4_documentdb_still_works_pass_14_14",
+      "callee": "replaceOne",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "replaceOne",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L101"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a4_documentdb_still_works_pass_14_14",
+      "callee": "find",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "find",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L101"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a4_documentdb_still_works_pass_14_14",
+      "callee": "createIndex",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "createIndex",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L101"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a4_documentdb_still_works_pass_14_14",
+      "callee": "findOne",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "findOne",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L102"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a4_documentdb_still_works_pass_14_14",
+      "callee": "dropIndex",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "dropIndex",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L102"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a4_documentdb_still_works_pass_14_14",
+      "callee": "E11000",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "E11000",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L103"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a4_documentdb_still_works_pass_14_14",
+      "callee": "deleteOne",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "deleteOne",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L103"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_a4_documentdb_still_works_pass_14_14",
+      "callee": "drop",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "drop",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L103"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_new_collections_event_trigger_works_exit_criterion_4",
+      "callee": "ddl_command_end",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ddl_command_end",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L109"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_new_collections_event_trigger_works_exit_criterion_4",
+      "callee": "pg_cron",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pg_cron",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L112"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_write_amplification_exit_criterion_4",
+      "callee": "insertMany",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "insertMany",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L118"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_write_amplification_exit_criterion_4",
+      "callee": "jsonb",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "jsonb",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L124"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_cdc_evidence_gathered_locally",
+      "callee": "test_decoding",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "test_decoding",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_cdc_evidence_gathered_locally",
+      "callee": "jsonb",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "jsonb",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L133"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_cdc_evidence_gathered_locally",
+      "callee": "document",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "document",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L134"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_what_remains_for_the_replication_probe",
+      "callee": "cdc_gencol_probe",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "cdc_gencol_probe",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L145"
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_what_remains_for_the_replication_probe",
+      "callee": "bson",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "documentdb_core.bson",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L148",
+      "qualifiers": ["documentdb_core"]
+    },
+    {
+      "caller_nid": "$graphify-root$_packages_data_schemas_misc_ferretdb_bson_legibility_recommendation",
+      "callee": "bson",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "bson",
+      "source_file": "packages/data-schemas/misc/ferretdb/bson-legibility.md",
+      "source_location": "L157"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "_cached_target_files": ["$graphify-root$/packages/data-schemas/misc/ferretdb/bson-inventory.txt"]
+}

@@ -1,0 +1,228 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_run_files_md",
+      "label": "run_files.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/run_files.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_run_files_run_scoped_files_for_subagents",
+      "label": "Run-scoped files for subagents",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/run_files.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_run_files_reading_and_publishing",
+      "label": "Reading and publishing",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/run_files.md",
+      "source_location": "L31"
+    },
+    {
+      "id": "$graphify-root$_docs_run_files_execution_and_recovery",
+      "label": "Execution and recovery",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/run_files.md",
+      "source_location": "L79"
+    },
+    {
+      "id": "$graphify-root$_docs_run_files_sdk_dependency_and_current_support",
+      "label": "SDK dependency and current support",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/run_files.md",
+      "source_location": "L104"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_run_files_md",
+      "target": "$graphify-root$_docs_run_files_run_scoped_files_for_subagents",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/run_files.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_run_files_run_scoped_files_for_subagents",
+      "target": "$graphify-root$_docs_run_files_reading_and_publishing",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/run_files.md",
+      "source_location": "L31",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_run_files_run_scoped_files_for_subagents",
+      "target": "$graphify-root$_docs_run_files_execution_and_recovery",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/run_files.md",
+      "source_location": "L79",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_run_files_run_scoped_files_for_subagents",
+      "target": "$graphify-root$_docs_run_files_sdk_dependency_and_current_support",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/run_files.md",
+      "source_location": "L104",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_run_files_run_scoped_files_for_subagents",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "librechat.yaml",
+      "source_file": "docs/run_files.md",
+      "source_location": "L10",
+      "path": "librechat.yaml"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_run_files_run_scoped_files_for_subagents",
+      "callee": "shareFiles",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "subagents.shareFiles",
+      "source_file": "docs/run_files.md",
+      "source_location": "L24",
+      "qualifiers": ["subagents"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_run_files_run_scoped_files_for_subagents",
+      "callee": "maxPrivateBytes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "maxPrivateBytes",
+      "source_file": "docs/run_files.md",
+      "source_location": "L26"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_run_files_reading_and_publishing",
+      "callee": "list_run_files",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "list_run_files",
+      "source_file": "docs/run_files.md",
+      "source_location": "L33"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_run_files_reading_and_publishing",
+      "callee": "csv",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "analysis.csv",
+      "source_file": "docs/run_files.md",
+      "source_location": "L40",
+      "qualifiers": ["analysis"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_run_files_reading_and_publishing",
+      "callee": "publish_artifact",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "publish_artifact",
+      "source_file": "docs/run_files.md",
+      "source_location": "L46"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_run_files_reading_and_publishing",
+      "callee": "artifact_id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "artifact_id",
+      "source_file": "docs/run_files.md",
+      "source_location": "L46"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_run_files_reading_and_publishing",
+      "callee": "file_id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "file_id",
+      "source_file": "docs/run_files.md",
+      "source_location": "L46"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_run_files_reading_and_publishing",
+      "callee": "allowSiblingSharing",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "allowSiblingSharing",
+      "source_file": "docs/run_files.md",
+      "source_location": "L75"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_run_files_reading_and_publishing",
+      "callee": "recipient_agent_ids",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "recipient_agent_ids",
+      "source_file": "docs/run_files.md",
+      "source_location": "L76"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_run_files_sdk_dependency_and_current_support",
+      "callee": "subagentContext",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "RunConfig.subagentContext",
+      "source_file": "docs/run_files.md",
+      "source_location": "L109",
+      "qualifiers": ["RunConfig"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_run_files_sdk_dependency_and_current_support",
+      "callee": "auto",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "auto",
+      "source_file": "docs/run_files.md",
+      "source_location": "L116"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_run_files_sdk_dependency_and_current_support",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "e2e/specs/mock/run-files.spec.ts",
+      "source_file": "docs/run_files.md",
+      "source_location": "L125",
+      "path": "e2e/specs/mock/run-files.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_run_files_sdk_dependency_and_current_support",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "run-files-delivery.spec.ts",
+      "source_file": "docs/run_files.md",
+      "source_location": "L125",
+      "path": "run-files-delivery.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_run_files_sdk_dependency_and_current_support",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "run-files-lifecycle.spec.ts",
+      "source_file": "docs/run_files.md",
+      "source_location": "L126",
+      "path": "run-files-lifecycle.spec.ts"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

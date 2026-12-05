@@ -1,0 +1,113 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_scripts_vendor_js_yaml_readme_md",
+      "label": "README.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "scripts/vendor/js-yaml/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_scripts_vendor_js_yaml_readme_js_yaml_4_3_2_vendored",
+      "label": "js-yaml 4.3.2 (vendored)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "scripts/vendor/js-yaml/README.md",
+      "source_location": "L1"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_scripts_vendor_js_yaml_readme_md",
+      "target": "$graphify-root$_scripts_vendor_js_yaml_readme_js_yaml_4_3_2_vendored",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "scripts/vendor/js-yaml/README.md",
+      "source_location": "L1",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_scripts_vendor_js_yaml_readme_js_yaml_4_3_2_vendored",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "js-yaml.js",
+      "source_file": "scripts/vendor/js-yaml/README.md",
+      "source_location": "L3",
+      "path": "js-yaml.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_vendor_js_yaml_readme_js_yaml_4_3_2_vendored",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "package/dist/js-yaml.js",
+      "source_file": "scripts/vendor/js-yaml/README.md",
+      "source_location": "L3",
+      "path": "package/dist/js-yaml.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_vendor_js_yaml_readme_js_yaml_4_3_2_vendored",
+      "callee": "LICENSE",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LICENSE",
+      "source_file": "scripts/vendor/js-yaml/README.md",
+      "source_location": "L3"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_vendor_js_yaml_readme_js_yaml_4_3_2_vendored",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "package-lock.json",
+      "source_file": "scripts/vendor/js-yaml/README.md",
+      "source_location": "L6",
+      "path": "package-lock.json"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_vendor_js_yaml_readme_js_yaml_4_3_2_vendored",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "scripts/fx-quote-age.cjs",
+      "source_file": "scripts/vendor/js-yaml/README.md",
+      "source_location": "L8",
+      "path": "scripts/fx-quote-age.cjs"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_vendor_js_yaml_readme_js_yaml_4_3_2_vendored",
+      "callee": "changes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "changes",
+      "source_file": "scripts/vendor/js-yaml/README.md",
+      "source_location": "L9"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_vendor_js_yaml_readme_js_yaml_4_3_2_vendored",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "scripts/fx-quote-age.selftest.cjs",
+      "source_file": "scripts/vendor/js-yaml/README.md",
+      "source_location": "L9",
+      "path": "scripts/fx-quote-age.selftest.cjs"
+    },
+    {
+      "caller_nid": "$graphify-root$_scripts_vendor_js_yaml_readme_js_yaml_4_3_2_vendored",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tx.provider-cost.spec.ts",
+      "source_file": "scripts/vendor/js-yaml/README.md",
+      "source_location": "L10",
+      "path": "tx.provider-cost.spec.ts"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

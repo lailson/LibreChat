@@ -1,0 +1,712 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_yml",
+      "label": "data-provider.yml",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_on",
+      "label": "on",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L7"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_on_workflow_dispatch",
+      "label": "workflow_dispatch",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L8"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_workflow_dispatch_inputs",
+      "label": "inputs",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L9"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_inputs_reason",
+      "label": "reason",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L10"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_reason_description",
+      "label": "description",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L11"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_reason_required",
+      "label": "required",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L12"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_reason_default",
+      "label": "default",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L13"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_permissions",
+      "label": "permissions",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L15"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_permissions_contents",
+      "label": "contents",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L16"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_jobs",
+      "label": "jobs",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L18"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_jobs_pack",
+      "label": "pack",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L19"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_pack_runs_on",
+      "label": "runs-on",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L20"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_pack_steps",
+      "label": "steps",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L21"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_steps_uses",
+      "label": "uses",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L22"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_steps_with",
+      "label": "with",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L24"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_with_node_version",
+      "label": "node-version",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L25"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_steps_run",
+      "label": "run",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L26"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_steps_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L28"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_with_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L36"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_with_path",
+      "label": "path",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L37"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_with_if_no_files_found",
+      "label": "if-no-files-found",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L38"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_with_retention_days",
+      "label": "retention-days",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L39"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_jobs_publish_npm",
+      "label": "publish-npm",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L41"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_publish_npm_needs",
+      "label": "needs",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L42"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_publish_npm_if",
+      "label": "if",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L43"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_publish_npm_runs_on",
+      "label": "runs-on",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L44"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_publish_npm_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L45"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_publish_npm_permissions",
+      "label": "permissions",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L46"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_permissions_id_token",
+      "label": "id-token",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L48"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_publish_npm_steps",
+      "label": "steps",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L49"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_with_registry_url",
+      "label": "registry-url",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L53"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_data_provider_steps_working_directory",
+      "label": "working-directory",
+      "file_type": "code",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L65"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_yml",
+      "target": "$graphify-root$_github_workflows_data_provider_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_yml",
+      "target": "$graphify-root$_github_workflows_data_provider_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L7",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_on",
+      "target": "$graphify-root$_github_workflows_data_provider_on_workflow_dispatch",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L8",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_on_workflow_dispatch",
+      "target": "$graphify-root$_github_workflows_data_provider_workflow_dispatch_inputs",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L9",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_workflow_dispatch_inputs",
+      "target": "$graphify-root$_github_workflows_data_provider_inputs_reason",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L10",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_inputs_reason",
+      "target": "$graphify-root$_github_workflows_data_provider_reason_description",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L11",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_inputs_reason",
+      "target": "$graphify-root$_github_workflows_data_provider_reason_required",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L12",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_inputs_reason",
+      "target": "$graphify-root$_github_workflows_data_provider_reason_default",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L13",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_yml",
+      "target": "$graphify-root$_github_workflows_data_provider_permissions",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L15",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_permissions",
+      "target": "$graphify-root$_github_workflows_data_provider_permissions_contents",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L16",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_yml",
+      "target": "$graphify-root$_github_workflows_data_provider_jobs",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L18",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_jobs",
+      "target": "$graphify-root$_github_workflows_data_provider_jobs_pack",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L19",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_jobs_pack",
+      "target": "$graphify-root$_github_workflows_data_provider_pack_runs_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L20",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_jobs_pack",
+      "target": "$graphify-root$_github_workflows_data_provider_pack_steps",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L21",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_pack_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_uses",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L22",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_pack_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_uses",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L23",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_pack_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_with",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L24",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_steps_with",
+      "target": "$graphify-root$_github_workflows_data_provider_with_node_version",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L25",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_pack_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L26",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_pack_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L27",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_pack_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L28",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_pack_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L29",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_pack_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L33",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_pack_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_uses",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L34",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_pack_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_with",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L35",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_steps_with",
+      "target": "$graphify-root$_github_workflows_data_provider_with_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L36",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_steps_with",
+      "target": "$graphify-root$_github_workflows_data_provider_with_path",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L37",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_steps_with",
+      "target": "$graphify-root$_github_workflows_data_provider_with_if_no_files_found",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L38",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_steps_with",
+      "target": "$graphify-root$_github_workflows_data_provider_with_retention_days",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L39",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_jobs",
+      "target": "$graphify-root$_github_workflows_data_provider_jobs_publish_npm",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L41",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_jobs_publish_npm",
+      "target": "$graphify-root$_github_workflows_data_provider_publish_npm_needs",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L42",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_jobs_publish_npm",
+      "target": "$graphify-root$_github_workflows_data_provider_publish_npm_if",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L43",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_jobs_publish_npm",
+      "target": "$graphify-root$_github_workflows_data_provider_publish_npm_runs_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L44",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_jobs_publish_npm",
+      "target": "$graphify-root$_github_workflows_data_provider_publish_npm_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L45",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_jobs_publish_npm",
+      "target": "$graphify-root$_github_workflows_data_provider_publish_npm_permissions",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L46",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_publish_npm_permissions",
+      "target": "$graphify-root$_github_workflows_data_provider_permissions_contents",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L47",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_publish_npm_permissions",
+      "target": "$graphify-root$_github_workflows_data_provider_permissions_id_token",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L48",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_jobs_publish_npm",
+      "target": "$graphify-root$_github_workflows_data_provider_publish_npm_steps",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L49",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_publish_npm_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_uses",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L50",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_publish_npm_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_with",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L51",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_steps_with",
+      "target": "$graphify-root$_github_workflows_data_provider_with_node_version",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L52",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_steps_with",
+      "target": "$graphify-root$_github_workflows_data_provider_with_registry_url",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L53",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_publish_npm_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L55",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_publish_npm_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L56",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_publish_npm_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L58",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_publish_npm_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_uses",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L59",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_publish_npm_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_with",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L60",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_steps_with",
+      "target": "$graphify-root$_github_workflows_data_provider_with_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L61",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_steps_with",
+      "target": "$graphify-root$_github_workflows_data_provider_with_path",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L62",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_publish_npm_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L64",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_publish_npm_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_working_directory",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L65",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_data_provider_publish_npm_steps",
+      "target": "$graphify-root$_github_workflows_data_provider_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/data-provider.yml",
+      "source_location": "L66",
+      "weight": 1.0
+    }
+  ]
+}

@@ -1,0 +1,525 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_yml",
+      "label": "deploy-compose.langfuse-fanout.yml",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_services",
+      "label": "services",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_services_api",
+      "label": "api",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L2"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_api_depends_on",
+      "label": "depends_on",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L3"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_api_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L5"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_api_networks",
+      "label": "networks",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L10"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_collector",
+      "label": "langfuse-fanout-collector",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L14"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_build",
+      "label": "build",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L15"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_build_context",
+      "label": "context",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L16"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_build_dockerfile",
+      "label": "dockerfile",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L17"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L18"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_restart",
+      "label": "restart",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L19"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_depends_on",
+      "label": "depends_on",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L20"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_env_file",
+      "label": "env_file",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L23"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L25"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_expose",
+      "label": "expose",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L38"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_networks",
+      "label": "networks",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L40"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_redis",
+      "label": "langfuse-fanout-redis",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L43"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_redis_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L44"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_redis_restart",
+      "label": "restart",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L45"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_redis_expose",
+      "label": "expose",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L46"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_redis_networks",
+      "label": "networks",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L48"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_otel",
+      "label": "langfuse-fanout-otel",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L51"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L52"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_restart",
+      "label": "restart",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L53"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_command",
+      "label": "command",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L54"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_env_file",
+      "label": "env_file",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L55"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L57"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_volumes",
+      "label": "volumes",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L69"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_expose",
+      "label": "expose",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L71"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_networks",
+      "label": "networks",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L73"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_networks",
+      "label": "networks",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L76"
+    },
+    {
+      "id": "$graphify-root$_deploy_compose_langfuse_fanout_networks_langfuse_fanout",
+      "label": "langfuse-fanout",
+      "file_type": "code",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L77"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_yml",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_services",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_services_api",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L2",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_api",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_api_depends_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L3",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_api",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_api_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L5",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_api",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_api_networks",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L10",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_collector",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L14",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_collector",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_build",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L15",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_build",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_build_context",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L16",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_build",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_build_dockerfile",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L17",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_collector",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L18",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_collector",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_restart",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L19",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_collector",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_depends_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L20",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_collector",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_env_file",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L23",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_collector",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L25",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_collector",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_expose",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L38",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_collector",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_collector_networks",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L40",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_redis",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L43",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_redis",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_redis_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L44",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_redis",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_redis_restart",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L45",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_redis",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_redis_expose",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L46",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_redis",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_redis_networks",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L48",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_otel",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L51",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_otel",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L52",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_otel",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_restart",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L53",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_otel",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_command",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L54",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_otel",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_env_file",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L55",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_otel",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L57",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_otel",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_volumes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L69",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_otel",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_expose",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L71",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_services_langfuse_fanout_otel",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_langfuse_fanout_otel_networks",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L73",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_yml",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_networks",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L76",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_deploy_compose_langfuse_fanout_networks",
+      "target": "$graphify-root$_deploy_compose_langfuse_fanout_networks_langfuse_fanout",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "deploy-compose.langfuse-fanout.yml",
+      "source_location": "L77",
+      "weight": 1.0
+    }
+  ]
+}

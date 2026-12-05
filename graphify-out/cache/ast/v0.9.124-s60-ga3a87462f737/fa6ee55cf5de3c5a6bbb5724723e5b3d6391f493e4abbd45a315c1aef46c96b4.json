@@ -1,0 +1,384 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_tenant_role_provisioning_md",
+      "label": "tenant-role-provisioning.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_role_provisioning_provision_tenant_roles",
+      "label": "Provision tenant roles",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_role_provisioning_grant_code_execution_to_a_custom_role",
+      "label": "Grant code execution to a custom role",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L21"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_role_provisioning_operational_procedure",
+      "label": "Operational procedure",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L27"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_role_provisioning_api_commands_for_the_scheduled_operation",
+      "label": "API commands for the scheduled operation",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L48"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_role_provisioning_code_and_regression_references",
+      "label": "Code and regression references",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L151"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_tenant_role_provisioning_md",
+      "target": "$graphify-root$_docs_tenant_role_provisioning_provision_tenant_roles",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_role_provisioning_md",
+      "target": "$graphify-root$_docs_tenant_role_policy_md",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L3",
+      "weight": 1.0,
+      "target_file": "$graphify-root$/docs/tenant-role-policy.md"
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_role_provisioning_provision_tenant_roles",
+      "target": "$graphify-root$_docs_tenant_role_provisioning_grant_code_execution_to_a_custom_role",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L21",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_role_provisioning_grant_code_execution_to_a_custom_role",
+      "target": "$graphify-root$_docs_tenant_role_provisioning_operational_procedure",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L27",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_role_provisioning_grant_code_execution_to_a_custom_role",
+      "target": "$graphify-root$_docs_tenant_role_provisioning_api_commands_for_the_scheduled_operation",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L48",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_role_provisioning_grant_code_execution_to_a_custom_role",
+      "target": "$graphify-root$_docs_tenant_role_provisioning_code_and_regression_references",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L151",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_provision_tenant_roles",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "librechat.yaml",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L8",
+      "path": "librechat.yaml"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_provision_tenant_roles",
+      "callee": "ROLE_POLICY_NOT_LOADED",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ROLE_POLICY_NOT_LOADED",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L9"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_provision_tenant_roles",
+      "callee": "Coordenador",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "Coordenador",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L11"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_provision_tenant_roles",
+      "callee": "TENANT_ISOLATION_STRICT",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "TENANT_ISOLATION_STRICT",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L13"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_provision_tenant_roles",
+      "callee": "CONFIG_PATH",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "CONFIG_PATH",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L19"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_grant_code_execution_to_a_custom_role",
+      "callee": "USE",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "RUN_CODE.USE",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L23",
+      "qualifiers": ["RUN_CODE"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_grant_code_execution_to_a_custom_role",
+      "callee": "Coordenador",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "Coordenador",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L23"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_grant_code_execution_to_a_custom_role",
+      "callee": "runCode",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "interface.runCode",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L25",
+      "qualifiers": ["interface"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_grant_code_execution_to_a_custom_role",
+      "callee": "false",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "false",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L25"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_operational_procedure",
+      "callee": "ACCESS_ADMIN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ACCESS_ADMIN",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_operational_procedure",
+      "callee": "READ_ROLES",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "READ_ROLES",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_operational_procedure",
+      "callee": "MANAGE_ROLES",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MANAGE_ROLES",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_operational_procedure",
+      "callee": "TRUST_TENANT_HEADER",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "TRUST_TENANT_HEADER",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_operational_procedure",
+      "callee": "USE",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "role.permissions.RUN_CODE.USE",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L33",
+      "qualifiers": ["role", "permissions", "RUN_CODE"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_operational_procedure",
+      "callee": "false",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "false",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L33"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_operational_procedure",
+      "callee": "null",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "null",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L44"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_api_commands_for_the_scheduled_operation",
+      "callee": "LABSCHAT_BASE_URL",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LABSCHAT_BASE_URL",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L50"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_api_commands_for_the_scheduled_operation",
+      "callee": "LABSCHAT_ADMIN_HEADERS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LABSCHAT_ADMIN_HEADERS",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L50"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_api_commands_for_the_scheduled_operation",
+      "callee": "Authorization",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "Authorization",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L50"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_api_commands_for_the_scheduled_operation",
+      "callee": "LABSCHAT_TENANT_ID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LABSCHAT_TENANT_ID",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L62"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_api_commands_for_the_scheduled_operation",
+      "callee": "false",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "false",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L75"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_api_commands_for_the_scheduled_operation",
+      "callee": "true",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "true",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L120"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_code_and_regression_references",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/routes/admin/roles.js",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L153",
+      "path": "api/server/routes/admin/roles.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_code_and_regression_references",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/admin/roles.ts",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L154",
+      "path": "packages/api/src/admin/roles.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_code_and_regression_references",
+      "callee": "updateRolePermissionsHandler",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "updateRolePermissionsHandler",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L154"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_code_and_regression_references",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/data-schemas/src/methods/role.ts",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L155",
+      "path": "packages/data-schemas/src/methods/role.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_code_and_regression_references",
+      "callee": "updateAccessPermissions",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "updateAccessPermissions",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L155"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_code_and_regression_references",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/tools/rolePermissions.spec.ts",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L156",
+      "path": "packages/api/src/tools/rolePermissions.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_provisioning_code_and_regression_references",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/app/permissions.spec.ts",
+      "source_file": "docs/tenant-role-provisioning.md",
+      "source_location": "L157",
+      "path": "packages/api/src/app/permissions.spec.ts"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "_cached_target_files": ["$graphify-root$/docs/tenant-role-policy.md"]
+}

@@ -1,0 +1,407 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_tenant_role_policy_md",
+      "label": "tenant-role-policy.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_role_policy_tenant_interface_role_policy_task_498_g2",
+      "label": "Tenant interface role policy (task #498, G2)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_role_policy_existing_roles_and_explicit_choices",
+      "label": "Existing roles and explicit choices",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L11"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_role_policy_base_global_roles",
+      "label": "Base (global) roles",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L38"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_role_policy_boot_behaviour",
+      "label": "Boot behaviour",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L75"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_role_policy_offline_one_tenant_at_a_time",
+      "label": "Offline, one tenant at a time",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L95"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_tenant_role_policy_md",
+      "target": "$graphify-root$_docs_tenant_role_policy_tenant_interface_role_policy_task_498_g2",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_role_policy_tenant_interface_role_policy_task_498_g2",
+      "target": "$graphify-root$_docs_tenant_role_policy_existing_roles_and_explicit_choices",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L11",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_role_policy_tenant_interface_role_policy_task_498_g2",
+      "target": "$graphify-root$_docs_tenant_role_policy_base_global_roles",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L38",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_role_policy_tenant_interface_role_policy_task_498_g2",
+      "target": "$graphify-root$_docs_tenant_role_policy_boot_behaviour",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L75",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_role_policy_tenant_interface_role_policy_task_498_g2",
+      "target": "$graphify-root$_docs_tenant_role_policy_offline_one_tenant_at_a_time",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L95",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_tenant_interface_role_policy_task_498_g2",
+      "callee": "backfillTenantId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "backfillTenantId",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L8"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_tenant_interface_role_policy_task_498_g2",
+      "callee": "main",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "main",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L8"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_existing_roles_and_explicit_choices",
+      "callee": "roleDefaults",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "roleDefaults",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L16"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_existing_roles_and_explicit_choices",
+      "callee": "inheritedPermissions",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "inheritedPermissions",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L21"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_existing_roles_and_explicit_choices",
+      "callee": "explicitPermissions",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "explicitPermissions",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L25"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_existing_roles_and_explicit_choices",
+      "callee": "updateRoleByName",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "updateRoleByName",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L25"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_existing_roles_and_explicit_choices",
+      "callee": "updateAccessPermissions",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "updateAccessPermissions",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L26"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_existing_roles_and_explicit_choices",
+      "callee": "ROLE_POLICY_NOT_LOADED",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ROLE_POLICY_NOT_LOADED",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L32"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_base_global_roles",
+      "callee": "KEY",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "permissions.TYPE.KEY",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L40",
+      "qualifiers": ["permissions", "TYPE"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_base_global_roles",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "librechat.yaml",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L43",
+      "path": "librechat.yaml"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_base_global_roles",
+      "callee": "inheritedPermissions",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "inheritedPermissions",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L46"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_base_global_roles",
+      "callee": "interface",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "interface",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L47"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_base_global_roles",
+      "callee": "memory",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "memory",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L48"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_base_global_roles",
+      "callee": "runCode",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "interface.runCode",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L53",
+      "qualifiers": ["interface"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_base_global_roles",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/app/policy.g1.spec.ts",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L62",
+      "path": "packages/api/src/app/policy.g1.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_base_global_roles",
+      "callee": "backfillTenantId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "backfillTenantId",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L62"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_base_global_roles",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "role.policy.boot.spec.ts",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L64",
+      "path": "role.policy.boot.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_base_global_roles",
+      "callee": "getRoleByName",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "getRoleByName",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L68"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_base_global_roles",
+      "callee": "__SYSTEM__",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "__SYSTEM__",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L72"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_boot_behaviour",
+      "callee": "ROLE_POLICY_TENANT_FAILED",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ROLE_POLICY_TENANT_FAILED",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L82"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_offline_one_tenant_at_a_time",
+      "callee": "USE_REDIS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "USE_REDIS",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L98"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_offline_one_tenant_at_a_time",
+      "callee": "true",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "true",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L98"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_offline_one_tenant_at_a_time",
+      "callee": "__SYSTEM__",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "__SYSTEM__",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L106"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_offline_one_tenant_at_a_time",
+      "callee": "CONFIG_PATH",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "CONFIG_PATH",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L107"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_offline_one_tenant_at_a_time",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "librechat.yaml",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L107",
+      "path": "librechat.yaml"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_offline_one_tenant_at_a_time",
+      "callee": "USE",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "USER.RUN_CODES.USE",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L123",
+      "qualifiers": ["USER", "RUN_CODES"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_offline_one_tenant_at_a_time",
+      "callee": "differences",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "differences",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L124"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_offline_one_tenant_at_a_time",
+      "callee": "adoptions",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "adoptions",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L124"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_offline_one_tenant_at_a_time",
+      "callee": "applied",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "applied",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L125"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_offline_one_tenant_at_a_time",
+      "callee": "ambiguous",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ambiguous",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L125"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_offline_one_tenant_at_a_time",
+      "callee": "unmatchedApprovals",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "unmatchedApprovals",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L125"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_offline_one_tenant_at_a_time",
+      "callee": "createMethods",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "createMethods",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L143"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_role_policy_offline_one_tenant_at_a_time",
+      "callee": "ROLE_POLICY_NOT_LOADED",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ROLE_POLICY_NOT_LOADED",
+      "source_file": "docs/tenant-role-policy.md",
+      "source_location": "L144"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

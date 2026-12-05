@@ -1,0 +1,44 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_tenant_active_users_cli_md",
+      "label": "tenant-active-users-cli.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/tenant-active-users-cli.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_active_users_cli_listar_usu\u00e1rios_ativos_por_tenant",
+      "label": "Listar usu\u00e1rios ativos por tenant",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-active-users-cli.md",
+      "source_location": "L1"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_tenant_active_users_cli_md",
+      "target": "$graphify-root$_docs_tenant_active_users_cli_listar_usu\u00e1rios_ativos_por_tenant",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-active-users-cli.md",
+      "source_location": "L1",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_active_users_cli_listar_usu\u00e1rios_ativos_por_tenant",
+      "callee": "tenantId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tenantId",
+      "source_file": "docs/tenant-active-users-cli.md",
+      "source_location": "L5"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

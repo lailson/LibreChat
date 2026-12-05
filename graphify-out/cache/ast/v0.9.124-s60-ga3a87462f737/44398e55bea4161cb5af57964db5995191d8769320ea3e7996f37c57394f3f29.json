@@ -1,0 +1,810 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_yml",
+      "label": "promote-main.yml",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_run_name",
+      "label": "run-name",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L2"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_on",
+      "label": "on",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L8"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_on_workflow_dispatch",
+      "label": "workflow_dispatch",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L9"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_workflow_dispatch_inputs",
+      "label": "inputs",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L10"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_inputs_dev_sha",
+      "label": "dev_sha",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L11"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_dev_sha_description",
+      "label": "description",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L12"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_dev_sha_type",
+      "label": "type",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L13"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_dev_sha_required",
+      "label": "required",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L14"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_inputs_expected_main_sha",
+      "label": "expected_main_sha",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L15"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_expected_main_sha_description",
+      "label": "description",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L16"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_expected_main_sha_type",
+      "label": "type",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L17"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_expected_main_sha_required",
+      "label": "required",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L18"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_permissions",
+      "label": "permissions",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L20"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_concurrency",
+      "label": "concurrency",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L22"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_concurrency_group",
+      "label": "group",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L23"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_concurrency_cancel_in_progress",
+      "label": "cancel-in-progress",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L24"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_jobs",
+      "label": "jobs",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L26"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_jobs_promote",
+      "label": "promote",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L27"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_promote_if",
+      "label": "if",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L28"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_promote_runs_on",
+      "label": "runs-on",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L32"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_promote_timeout_minutes",
+      "label": "timeout-minutes",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L33"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_promote_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L34"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_promote_permissions",
+      "label": "permissions",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L35"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_permissions_contents",
+      "label": "contents",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L36"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_permissions_actions",
+      "label": "actions",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L37"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_promote_env",
+      "label": "env",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L38"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_env_gh_host",
+      "label": "GH_HOST",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L39"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_env_gh_prompt_disabled",
+      "label": "GH_PROMPT_DISABLED",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L40"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_env_dev_sha",
+      "label": "DEV_SHA",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L41"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_env_expected_main_sha",
+      "label": "EXPECTED_MAIN_SHA",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L42"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_env_workflow_ref",
+      "label": "WORKFLOW_REF",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L43"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_env_workflow_sha",
+      "label": "WORKFLOW_SHA",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L44"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_promote_steps",
+      "label": "steps",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L45"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_steps_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L48"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_steps_env",
+      "label": "env",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L49"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_env_gh_token",
+      "label": "GH_TOKEN",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L50"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_steps_run",
+      "label": "run",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L51"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_steps_id",
+      "label": "id",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L266"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_steps_uses",
+      "label": "uses",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L267"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_steps_with",
+      "label": "with",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L268"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_with_app_id",
+      "label": "app-id",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L269"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_with_private_key",
+      "label": "private-key",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L270"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_with_owner",
+      "label": "owner",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L271"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_with_repositories",
+      "label": "repositories",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L272"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_with_permission_contents",
+      "label": "permission-contents",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L273"
+    },
+    {
+      "id": "$graphify-root$_github_workflows_promote_main_env_promotion_token",
+      "label": "PROMOTION_TOKEN",
+      "file_type": "code",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L278"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_yml",
+      "target": "$graphify-root$_github_workflows_promote_main_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_yml",
+      "target": "$graphify-root$_github_workflows_promote_main_run_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L2",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_yml",
+      "target": "$graphify-root$_github_workflows_promote_main_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L8",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_on",
+      "target": "$graphify-root$_github_workflows_promote_main_on_workflow_dispatch",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L9",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_on_workflow_dispatch",
+      "target": "$graphify-root$_github_workflows_promote_main_workflow_dispatch_inputs",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L10",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_workflow_dispatch_inputs",
+      "target": "$graphify-root$_github_workflows_promote_main_inputs_dev_sha",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L11",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_inputs_dev_sha",
+      "target": "$graphify-root$_github_workflows_promote_main_dev_sha_description",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L12",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_inputs_dev_sha",
+      "target": "$graphify-root$_github_workflows_promote_main_dev_sha_type",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L13",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_inputs_dev_sha",
+      "target": "$graphify-root$_github_workflows_promote_main_dev_sha_required",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L14",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_workflow_dispatch_inputs",
+      "target": "$graphify-root$_github_workflows_promote_main_inputs_expected_main_sha",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L15",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_inputs_expected_main_sha",
+      "target": "$graphify-root$_github_workflows_promote_main_expected_main_sha_description",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L16",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_inputs_expected_main_sha",
+      "target": "$graphify-root$_github_workflows_promote_main_expected_main_sha_type",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L17",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_inputs_expected_main_sha",
+      "target": "$graphify-root$_github_workflows_promote_main_expected_main_sha_required",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L18",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_yml",
+      "target": "$graphify-root$_github_workflows_promote_main_permissions",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L20",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_yml",
+      "target": "$graphify-root$_github_workflows_promote_main_concurrency",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L22",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_concurrency",
+      "target": "$graphify-root$_github_workflows_promote_main_concurrency_group",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L23",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_concurrency",
+      "target": "$graphify-root$_github_workflows_promote_main_concurrency_cancel_in_progress",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L24",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_yml",
+      "target": "$graphify-root$_github_workflows_promote_main_jobs",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L26",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_jobs",
+      "target": "$graphify-root$_github_workflows_promote_main_jobs_promote",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L27",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_jobs_promote",
+      "target": "$graphify-root$_github_workflows_promote_main_promote_if",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L28",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_jobs_promote",
+      "target": "$graphify-root$_github_workflows_promote_main_promote_runs_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L32",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_jobs_promote",
+      "target": "$graphify-root$_github_workflows_promote_main_promote_timeout_minutes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L33",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_jobs_promote",
+      "target": "$graphify-root$_github_workflows_promote_main_promote_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L34",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_jobs_promote",
+      "target": "$graphify-root$_github_workflows_promote_main_promote_permissions",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L35",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_permissions",
+      "target": "$graphify-root$_github_workflows_promote_main_permissions_contents",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L36",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_permissions",
+      "target": "$graphify-root$_github_workflows_promote_main_permissions_actions",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L37",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_jobs_promote",
+      "target": "$graphify-root$_github_workflows_promote_main_promote_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L38",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_env",
+      "target": "$graphify-root$_github_workflows_promote_main_env_gh_host",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L39",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_env",
+      "target": "$graphify-root$_github_workflows_promote_main_env_gh_prompt_disabled",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L40",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_env",
+      "target": "$graphify-root$_github_workflows_promote_main_env_dev_sha",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L41",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_env",
+      "target": "$graphify-root$_github_workflows_promote_main_env_expected_main_sha",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L42",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_env",
+      "target": "$graphify-root$_github_workflows_promote_main_env_workflow_ref",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L43",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_env",
+      "target": "$graphify-root$_github_workflows_promote_main_env_workflow_sha",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L44",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_jobs_promote",
+      "target": "$graphify-root$_github_workflows_promote_main_promote_steps",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L45",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_steps",
+      "target": "$graphify-root$_github_workflows_promote_main_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L48",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_steps",
+      "target": "$graphify-root$_github_workflows_promote_main_steps_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L49",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_steps_env",
+      "target": "$graphify-root$_github_workflows_promote_main_env_gh_token",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L50",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_steps",
+      "target": "$graphify-root$_github_workflows_promote_main_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L51",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_steps",
+      "target": "$graphify-root$_github_workflows_promote_main_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L265",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_steps",
+      "target": "$graphify-root$_github_workflows_promote_main_steps_id",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L266",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_steps",
+      "target": "$graphify-root$_github_workflows_promote_main_steps_uses",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L267",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_steps",
+      "target": "$graphify-root$_github_workflows_promote_main_steps_with",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L268",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_steps_with",
+      "target": "$graphify-root$_github_workflows_promote_main_with_app_id",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L269",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_steps_with",
+      "target": "$graphify-root$_github_workflows_promote_main_with_private_key",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L270",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_steps_with",
+      "target": "$graphify-root$_github_workflows_promote_main_with_owner",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L271",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_steps_with",
+      "target": "$graphify-root$_github_workflows_promote_main_with_repositories",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L272",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_steps_with",
+      "target": "$graphify-root$_github_workflows_promote_main_with_permission_contents",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L273",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_steps",
+      "target": "$graphify-root$_github_workflows_promote_main_steps_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L275",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_steps",
+      "target": "$graphify-root$_github_workflows_promote_main_steps_env",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L276",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_steps_env",
+      "target": "$graphify-root$_github_workflows_promote_main_env_gh_token",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L277",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_steps_env",
+      "target": "$graphify-root$_github_workflows_promote_main_env_promotion_token",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L278",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_github_workflows_promote_main_promote_steps",
+      "target": "$graphify-root$_github_workflows_promote_main_steps_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".github/workflows/promote-main.yml",
+      "source_location": "L279",
+      "weight": 1.0
+    }
+  ]
+}

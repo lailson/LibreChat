@@ -1,0 +1,53 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_tenant_pricing_errors_cli_md",
+      "label": "tenant-pricing-errors-cli.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/tenant-pricing-errors-cli.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_pricing_errors_cli_relat\u00f3rio_de_erros_de_pre\u00e7o_por_tenant",
+      "label": "Relat\u00f3rio de erros de pre\u00e7o por tenant",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-pricing-errors-cli.md",
+      "source_location": "L1"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_tenant_pricing_errors_cli_md",
+      "target": "$graphify-root$_docs_tenant_pricing_errors_cli_relat\u00f3rio_de_erros_de_pre\u00e7o_por_tenant",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-pricing-errors-cli.md",
+      "source_location": "L1",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_pricing_errors_cli_relat\u00f3rio_de_erros_de_pre\u00e7o_por_tenant",
+      "callee": "LIBRECHAT_CLI_TENANT_ID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LIBRECHAT_CLI_TENANT_ID",
+      "source_file": "docs/tenant-pricing-errors-cli.md",
+      "source_location": "L3"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_pricing_errors_cli_relat\u00f3rio_de_erros_de_pre\u00e7o_por_tenant",
+      "callee": "tenantId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tenantId",
+      "source_file": "docs/tenant-pricing-errors-cli.md",
+      "source_location": "L5"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

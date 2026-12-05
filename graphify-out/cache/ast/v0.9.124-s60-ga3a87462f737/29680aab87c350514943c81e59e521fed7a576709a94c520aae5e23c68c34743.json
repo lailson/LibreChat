@@ -1,0 +1,253 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_yaml",
+      "label": "librechat.real.yaml",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_version",
+      "label": "version",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L5"
+    },
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_cache",
+      "label": "cache",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L6"
+    },
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_interface",
+      "label": "interface",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L8"
+    },
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_interface_contextcost",
+      "label": "contextCost",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L10"
+    },
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_mcpservers",
+      "label": "mcpServers",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L15"
+    },
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_mcpservers_e2e_memory",
+      "label": "e2e-memory",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L16"
+    },
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_e2e_memory_type",
+      "label": "type",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L17"
+    },
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_e2e_memory_command",
+      "label": "command",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L18"
+    },
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_e2e_memory_args",
+      "label": "args",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L19"
+    },
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_e2e_memory_title",
+      "label": "title",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L21"
+    },
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_e2e_memory_description",
+      "label": "description",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L22"
+    },
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_e2e_memory_timeout",
+      "label": "timeout",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L23"
+    },
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_endpoints",
+      "label": "endpoints",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L25"
+    },
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_endpoints_agents",
+      "label": "agents",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L26"
+    },
+    {
+      "id": "$graphify-root$_e2e_config_librechat_real_agents_capabilities",
+      "label": "capabilities",
+      "file_type": "code",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L29"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_e2e_config_librechat_real_yaml",
+      "target": "$graphify-root$_e2e_config_librechat_real_version",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L5",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_config_librechat_real_yaml",
+      "target": "$graphify-root$_e2e_config_librechat_real_cache",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L6",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_config_librechat_real_yaml",
+      "target": "$graphify-root$_e2e_config_librechat_real_interface",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L8",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_config_librechat_real_interface",
+      "target": "$graphify-root$_e2e_config_librechat_real_interface_contextcost",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L10",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_config_librechat_real_yaml",
+      "target": "$graphify-root$_e2e_config_librechat_real_mcpservers",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L15",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_config_librechat_real_mcpservers",
+      "target": "$graphify-root$_e2e_config_librechat_real_mcpservers_e2e_memory",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L16",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_config_librechat_real_mcpservers_e2e_memory",
+      "target": "$graphify-root$_e2e_config_librechat_real_e2e_memory_type",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L17",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_config_librechat_real_mcpservers_e2e_memory",
+      "target": "$graphify-root$_e2e_config_librechat_real_e2e_memory_command",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L18",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_config_librechat_real_mcpservers_e2e_memory",
+      "target": "$graphify-root$_e2e_config_librechat_real_e2e_memory_args",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L19",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_config_librechat_real_mcpservers_e2e_memory",
+      "target": "$graphify-root$_e2e_config_librechat_real_e2e_memory_title",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L21",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_config_librechat_real_mcpservers_e2e_memory",
+      "target": "$graphify-root$_e2e_config_librechat_real_e2e_memory_description",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L22",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_config_librechat_real_mcpservers_e2e_memory",
+      "target": "$graphify-root$_e2e_config_librechat_real_e2e_memory_timeout",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L23",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_config_librechat_real_yaml",
+      "target": "$graphify-root$_e2e_config_librechat_real_endpoints",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L25",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_config_librechat_real_endpoints",
+      "target": "$graphify-root$_e2e_config_librechat_real_endpoints_agents",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L26",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_config_librechat_real_endpoints_agents",
+      "target": "$graphify-root$_e2e_config_librechat_real_agents_capabilities",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/config/librechat.real.yaml",
+      "source_location": "L29",
+      "weight": 1.0
+    }
+  ]
+}

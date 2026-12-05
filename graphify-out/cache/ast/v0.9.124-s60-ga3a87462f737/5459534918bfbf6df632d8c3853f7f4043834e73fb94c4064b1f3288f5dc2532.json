@@ -1,0 +1,2870 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_tenant_audit_2026_11_md",
+      "label": "tenant-audit-2026-11.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_audit_2026_11_auditoria_por_tenant_do_c\u00f3digo_pr\u00f3prio_do_fork_task_358",
+      "label": "Auditoria por tenant do c\u00f3digo pr\u00f3prio do fork (task #358)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_audit_2026_11_vereditos",
+      "label": "Vereditos",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L14"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "label": "1. Jobs de fundo, crons e filas iniciados no boot",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L33"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "label": "2. Caches e filas em mem\u00f3ria do fork",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L109"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "label": "3. Fluxos de requisi\u00e7\u00e3o e tarefas destacadas do fork",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L122"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "label": "4. Scripts de `config/` (60 arquivos)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L147"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_audit_2026_11_5_armazenamento_f\u00edsico_antes_n\u00e3o_sei",
+      "label": "5. Armazenamento f\u00edsico (antes \"n\u00e3o sei\")",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L193"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_audit_2026_11_6_itens_que_o_rascunho_deixava_em_aberto",
+      "label": "6. Itens que o rascunho deixava em aberto",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L199"
+    },
+    {
+      "id": "$graphify-root$_docs_tenant_audit_2026_11_7_como_reproduzir",
+      "label": "7. Como reproduzir",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L219"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_tenant_audit_2026_11_md",
+      "target": "$graphify-root$_docs_tenant_audit_2026_11_auditoria_por_tenant_do_c\u00f3digo_pr\u00f3prio_do_fork_task_358",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_audit_2026_11_auditoria_por_tenant_do_c\u00f3digo_pr\u00f3prio_do_fork_task_358",
+      "target": "$graphify-root$_docs_tenant_audit_2026_11_vereditos",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L14",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_audit_2026_11_auditoria_por_tenant_do_c\u00f3digo_pr\u00f3prio_do_fork_task_358",
+      "target": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L33",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_audit_2026_11_auditoria_por_tenant_do_c\u00f3digo_pr\u00f3prio_do_fork_task_358",
+      "target": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L109",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_audit_2026_11_auditoria_por_tenant_do_c\u00f3digo_pr\u00f3prio_do_fork_task_358",
+      "target": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L122",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_audit_2026_11_auditoria_por_tenant_do_c\u00f3digo_pr\u00f3prio_do_fork_task_358",
+      "target": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L147",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_audit_2026_11_auditoria_por_tenant_do_c\u00f3digo_pr\u00f3prio_do_fork_task_358",
+      "target": "$graphify-root$_docs_tenant_audit_2026_11_5_armazenamento_f\u00edsico_antes_n\u00e3o_sei",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L193",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_audit_2026_11_auditoria_por_tenant_do_c\u00f3digo_pr\u00f3prio_do_fork_task_358",
+      "target": "$graphify-root$_docs_tenant_audit_2026_11_6_itens_que_o_rascunho_deixava_em_aberto",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L199",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_tenant_audit_2026_11_auditoria_por_tenant_do_c\u00f3digo_pr\u00f3prio_do_fork_task_358",
+      "target": "$graphify-root$_docs_tenant_audit_2026_11_7_como_reproduzir",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L219",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_auditoria_por_tenant_do_c\u00f3digo_pr\u00f3prio_do_fork_task_358",
+      "callee": "e8c1f0ded6",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "e8c1f0ded6",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L3"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_auditoria_por_tenant_do_c\u00f3digo_pr\u00f3prio_do_fork_task_358",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "fork-audit/travessia.json",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L5",
+      "path": "fork-audit/travessia.json"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_auditoria_por_tenant_do_c\u00f3digo_pr\u00f3prio_do_fork_task_358",
+      "callee": "TenantIsolationError",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "TenantIsolationError",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L9"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_auditoria_por_tenant_do_c\u00f3digo_pr\u00f3prio_do_fork_task_358",
+      "callee": "runAsSystem",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "runAsSystem",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L10"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_vereditos",
+      "callee": "LIBRECHAT_CLI_TENANT_ID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LIBRECHAT_CLI_TENANT_ID",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L19"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_vereditos",
+      "callee": "indexSync",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "indexSync",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L24"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_vereditos",
+      "callee": "runAsSystem",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "runAsSystem",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L25"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_vereditos",
+      "callee": "instance",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "instance",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L29"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_vereditos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "audit-agent-responses.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L30",
+      "path": "audit-agent-responses.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_vereditos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reset-meili-sync.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L30",
+      "path": "reset-meili-sync.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/index.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L35",
+      "path": "api/server/index.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "setInterval",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "setInterval",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L39"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "runAsSystem",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "runAsSystem",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L39"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "adminBalanceOperation.tenant-audit.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L39",
+      "path": "adminBalanceOperation.tenant-audit.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "tenantId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tenantId",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L39"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "adminbalanceoperations",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "adminbalanceoperations",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L39"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/admin/weeklyResetRepair.db.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L40",
+      "path": "packages/api/src/admin/weeklyResetRepair.db.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "task",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "task()",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L40"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "inTenantOf",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "inTenantOf",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L40"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "balances",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balances",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L40"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "Cron",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "Cron",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L41"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balanceAuditSchedule.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L41",
+      "path": "balanceAuditSchedule.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "shareOffer.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L42",
+      "path": "shareOffer.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "updateMany",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "updateMany",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L43"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "file.preview-tenant-audit.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L43",
+      "path": "file.preview-tenant-audit.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "sweep.tenant.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L44",
+      "path": "sweep.tenant.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "sweep.config-tenant.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L44",
+      "path": "sweep.config-tenant.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "accessroles",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "accessroles",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L45"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "systemgrants",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "systemgrants",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L45"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "role.boot-tenant.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L45",
+      "path": "role.boot-tenant.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "accessRole.tenant.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L45",
+      "path": "accessRole.tenant.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "systemGrant.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L45",
+      "path": "systemGrant.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agentCategory.boot-tenant.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L45",
+      "path": "agentCategory.boot-tenant.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "run",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tenantStorage.run",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L46",
+      "qualifiers": ["tenantStorage"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "lifecycle.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L48",
+      "path": "lifecycle.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "ensureGlobalProjectIntegrity",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ensureGlobalProjectIntegrity",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L50"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "checkMigrations",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "checkMigrations()",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L50"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "projects",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "projects",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L50"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "updateOne",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "updateOne",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L50"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "deleteMany",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "deleteMany",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L50"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "name",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "name",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L50"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "checkAgentPermissionsMigration",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "checkAgentPermissionsMigration",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L51"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "checkPromptPermissionsMigration",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "checkPromptPermissionsMigration",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L51"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/services/start/migration.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L51",
+      "path": "api/server/services/start/migration.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/services/start/migration.strict.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L51",
+      "path": "api/server/services/start/migration.strict.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "ensureRequiredCollectionsExist",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ensureRequiredCollectionsExist",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L51"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "findRoleByIdentifier",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "findRoleByIdentifier",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L51"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "findOne",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "AccessRole.findOne",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L51",
+      "qualifiers": ["AccessRole"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "distinct",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "AclEntry.distinct",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L51",
+      "qualifiers": ["AclEntry"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "find",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "AgentModel.find",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L51",
+      "qualifiers": ["AgentModel"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "find",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "PromptGroupModel.find",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L51",
+      "qualifiers": ["PromptGroupModel"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "catch",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "catch",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L51"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "schedules/engine.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L52",
+      "path": "schedules/engine.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "schedules/erasure.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L52",
+      "path": "schedules/erasure.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agents/triggers/engine.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L53",
+      "path": "agents/triggers/engine.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "indexSync",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "indexSync",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/db/indexSync.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54",
+      "path": "api/db/indexSync.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "FlowStateManager",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "FlowStateManager",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "setTimeout",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "setTimeout",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "AsyncLocalStorage",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "AsyncLocalStorage",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/db/indexSync.strict.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54",
+      "path": "api/db/indexSync.strict.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "performSync",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "performSync",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "ensureFilterableAttributes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ensureFilterableAttributes",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "filterableAttributes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "filterableAttributes",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "messages",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "messages",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "convos",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "convos",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "user",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "user",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "batchResetMeiliFlags",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "batchResetMeiliFlags",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "_meiliIndex",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "_meiliIndex",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "getSyncProgress",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "getSyncProgress()",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "countDocuments",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "countDocuments",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/data-schemas/src/models/plugins/mongoMeili.strict.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L54",
+      "path": "packages/data-schemas/src/models/plugins/mongoMeili.strict.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "cleanupMeiliIndex",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "cleanupMeiliIndex",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L58"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "noneIndexed",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "noneIndexed",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L67"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "MEILI_SYNC_THRESHOLD",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MEILI_SYNC_THRESHOLD",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L68"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "true",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "true",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L69"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "config/reset-meili-sync.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L70",
+      "path": "config/reset-meili-sync.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "messageId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "messageId",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L72"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "settingsUpdated",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "settingsUpdated",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L81"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "indexSync.strict.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L92",
+      "path": "indexSync.strict.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "cleanupExcludedMeiliIndex",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "cleanupExcludedMeiliIndex",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L94"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "syncWithMeili",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "syncWithMeili",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L95"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "conversationId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "conversationId",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L101"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_1_jobs_de_fundo_crons_e_filas_iniciados_no_boot",
+      "callee": "convoMap",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "convoMap",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L103"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "code_environment_pairing_user_limiter",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "code_environment_pairing_user_limiter",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L113"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "juris_docs_limiter",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "juris_docs_limiter",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L113"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "agent_api_user_limiter",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agent_api_user_limiter",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L113"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "title_ip_limiter",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "title_ip_limiter",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L113"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "title_user_limiter",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "title_user_limiter",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L113"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "user.id",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L113",
+      "qualifiers": ["user"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/middleware/limiters/code.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L113",
+      "path": "api/server/middleware/limiters/code.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "jurisDocsLimiter.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L113",
+      "path": "jurisDocsLimiter.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "messageLimiters.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L113",
+      "path": "messageLimiters.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "titleLimiters.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L113",
+      "path": "titleLimiters.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "ROLES",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "CacheKeys.ROLES",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L115",
+      "qualifiers": ["CacheKeys"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/data-schemas/src/methods/role.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L115",
+      "path": "packages/data-schemas/src/methods/role.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "policy.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L115",
+      "path": "policy.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "req",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "req",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L116"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "Map",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "Map",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L117"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "tenantId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "file.tenantId",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L118",
+      "qualifiers": ["file"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/juris/proxy.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L119",
+      "path": "packages/api/src/juris/proxy.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "inFlightByIp",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "inFlightByIp",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L119"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/mcp/outputFilter.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L119",
+      "path": "packages/api/src/mcp/outputFilter.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "matcherCache",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "matcherCache",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L119"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "setTimeout",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "setTimeout",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L120"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/data-schemas/src/methods/reservations.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L120",
+      "path": "packages/data-schemas/src/methods/reservations.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "adminBalanceOperation.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L120",
+      "path": "adminBalanceOperation.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "AsyncLocalStorage",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "AsyncLocalStorage",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L120"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_2_caches_e_filas_em_mem\u00f3ria_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reservations.tenant-audit.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L120",
+      "path": "reservations.tenant-audit.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/agents/usage.tenant-audit.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L126",
+      "path": "packages/api/src/agents/usage.tenant-audit.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/data-schemas/src/methods/transaction.tenant-audit.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L127",
+      "path": "packages/data-schemas/src/methods/transaction.tenant-audit.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/agents/subagentThreads.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L128",
+      "path": "packages/api/src/agents/subagentThreads.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reservations.tenant-audit.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L129",
+      "path": "reservations.tenant-audit.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/schedules/service.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L130",
+      "path": "packages/api/src/schedules/service.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "createAgentRunBilling",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "createAgentRunBilling",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L131"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "tenantContextMiddleware",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tenantContextMiddleware",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L131"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/cache/banViolation.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L132",
+      "path": "api/cache/banViolation.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "user_id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "user_id",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "logins",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "logins",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "registrations",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "registrations",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "BAN_IP_VIOLATION_TYPES",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BAN_IP_VIOLATION_TYPES",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "keyvMongo",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "keyvMongo",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "logs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "logs",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "BANS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BANS",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "ban",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ban",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "USE_REDIS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "USE_REDIS",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L132"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "clear-ban.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L132",
+      "path": "clear-ban.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/services/Files/process.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L133",
+      "path": "api/server/services/Files/process.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "file_id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "file_id",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L133"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/services/Files/Code/process.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L134",
+      "path": "api/server/services/Files/Code/process.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "adminBalanceOperation.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L135",
+      "path": "adminBalanceOperation.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/routes/admin/weeklyResets.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L136",
+      "path": "api/server/routes/admin/weeklyResets.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/admin/weeklyResets.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L136",
+      "path": "packages/api/src/admin/weeklyResets.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "requireJwtAuth",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "requireJwtAuth",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L136"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "resetWindow",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "resetWindow",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L136"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "getWeeklyReset",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "getWeeklyReset",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L136"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/data-schemas/src/methods/weekly.reset.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L136",
+      "path": "packages/data-schemas/src/methods/weekly.reset.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/routes/admin/balanceAudit.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L137",
+      "path": "api/server/routes/admin/balanceAudit.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "balanceAudit.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L137",
+      "path": "balanceAudit.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/routes/jurisDocs.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L138",
+      "path": "api/server/routes/jurisDocs.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "preAuthTenantMiddleware",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "preAuthTenantMiddleware",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L138"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "proxyJurisDocument",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "proxyJurisDocument",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L138"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "JURIS_DOCS_PROXY_UPSTREAM",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "JURIS_DOCS_PROXY_UPSTREAM",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L138"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "undici",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "undici",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L138"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/routes/__tests__/jurisDocs.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L138",
+      "path": "api/server/routes/__tests__/jurisDocs.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/data-schemas/src/methods/auditLog.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L139",
+      "path": "packages/data-schemas/src/methods/auditLog.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/routes/admin/__tests__/invites.tenant-audit.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L140",
+      "path": "api/server/routes/admin/__tests__/invites.tenant-audit.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/models/inviteUser.tenant-audit.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L140",
+      "path": "api/models/inviteUser.tenant-audit.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/data-schemas/src/methods/token.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L140",
+      "path": "packages/data-schemas/src/methods/token.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "expiresAt",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "expiresAt",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L141"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "token.ttl-tenant-audit.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L141",
+      "path": "token.ttl-tenant-audit.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "shareOffer.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L142",
+      "path": "shareOffer.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "shareOfferIndexes.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L142",
+      "path": "shareOfferIndexes.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "config/__tests__/retention-file-delete-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L143",
+      "path": "config/__tests__/retention-file-delete-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/files/references.retention-tenant.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L143",
+      "path": "packages/api/src/files/references.retention-tenant.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/controllers/agents/regenerateTitle.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L144",
+      "path": "api/server/controllers/agents/regenerateTitle.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/juris/proxy.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L144",
+      "path": "packages/api/src/juris/proxy.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/routes/mcp.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L145",
+      "path": "api/server/routes/mcp.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "routes/admin/auth.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L145",
+      "path": "routes/admin/auth.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "app/service.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L145",
+      "path": "app/service.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "methods/accessRole.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L145",
+      "path": "methods/accessRole.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "methods/systemGrant.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L145",
+      "path": "methods/systemGrant.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "getTenantId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "getTenantId()",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L145"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "systemGrant.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L145",
+      "path": "systemGrant.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "accessRole.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L145",
+      "path": "accessRole.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "accessRole.tenant.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L145",
+      "path": "accessRole.tenant.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_3_fluxos_de_requisi\u00e7\u00e3o_e_tarefas_destacadas_do_fork",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "systemGrant.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L145",
+      "path": "systemGrant.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "runWithTenantCli",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "runWithTenantCli",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L149"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "SYSTEM_TENANT_ID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "SYSTEM_TENANT_ID",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L150"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "audit-agent-responses.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L151",
+      "path": "audit-agent-responses.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reset-meili-sync.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L151",
+      "path": "reset-meili-sync.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "active-users.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L157",
+      "path": "active-users.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "active-users-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L157",
+      "path": "active-users-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "add-balance.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L158",
+      "path": "add-balance.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "add-balance-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L158",
+      "path": "add-balance-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ban-user.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L159",
+      "path": "ban-user.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ban-user-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L159",
+      "path": "ban-user-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "check-pricing-corrections.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L160",
+      "path": "check-pricing-corrections.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pricing-corrections-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L160",
+      "path": "pricing-corrections-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "check-pricing-errors.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L161",
+      "path": "check-pricing-errors.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pricing-errors-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L161",
+      "path": "pricing-errors-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "cleanup-orphan-files.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L162",
+      "path": "cleanup-orphan-files.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "cleanup-orphan-files-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L162",
+      "path": "cleanup-orphan-files-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "clear-ban.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L163",
+      "path": "clear-ban.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "clear-ban-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L163",
+      "path": "clear-ban-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "create-error-convo.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L164",
+      "path": "create-error-convo.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "create-error-convo-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L164",
+      "path": "create-error-convo-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "create-user.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L165",
+      "path": "create-user.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "create-users.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L165",
+      "path": "create-users.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "create-user-execution-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L165",
+      "path": "create-user-execution-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "create-users-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L165",
+      "path": "create-users-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "delete-banner.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L166",
+      "path": "delete-banner.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "update-banner.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L166",
+      "path": "update-banner.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "delete-banner-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L166",
+      "path": "delete-banner-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "update-banner-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L166",
+      "path": "update-banner-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "delete-files-by-context.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L167",
+      "path": "delete-files-by-context.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "delete-old-files.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L167",
+      "path": "delete-old-files.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "delete-user.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L168",
+      "path": "delete-user.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "delete-users.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L168",
+      "path": "delete-users.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "delete-user-execution-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L168",
+      "path": "delete-user-execution-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "delete-users-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L168",
+      "path": "delete-users-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "generate-cost-report.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L169",
+      "path": "generate-cost-report.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "generate-cost-report-by-user.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L169",
+      "path": "generate-cost-report-by-user.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "user-cost-report.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L169",
+      "path": "user-cost-report.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "invite-user.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L170",
+      "path": "invite-user.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "invite-user-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L170",
+      "path": "invite-user-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "list-balances.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L171",
+      "path": "list-balances.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "list-users.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L171",
+      "path": "list-users.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "user-stats.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L171",
+      "path": "user-stats.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "migrate-agent-permissions.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L172",
+      "path": "migrate-agent-permissions.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "migrate-prompt-permissions.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L172",
+      "path": "migrate-prompt-permissions.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "migrate-pricing-correction-context.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L173",
+      "path": "migrate-pricing-correction-context.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "refund-pricing-errors.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L173",
+      "path": "refund-pricing-errors.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pricing-context-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L173",
+      "path": "pricing-context-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "refund-pricing-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L173",
+      "path": "refund-pricing-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reset-password.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L174",
+      "path": "reset-password.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reset-passwords.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L174",
+      "path": "reset-passwords.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "reset-terms.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L174",
+      "path": "reset-terms.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "send-welcome-emails.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L175",
+      "path": "send-welcome-emails.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "send-welcome-emails-list.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L175",
+      "path": "send-welcome-emails-list.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "docs/tenant-audit-probes/welcome-combined.probe.cjs",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L175",
+      "path": "docs/tenant-audit-probes/welcome-combined.probe.cjs"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "set-balance.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L176",
+      "path": "set-balance.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "set-balance-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L176",
+      "path": "set-balance-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "verify-model-routing.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L177",
+      "path": "verify-model-routing.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "verify-model-routing-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L177",
+      "path": "verify-model-routing-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "backfill-tenant-id.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L178",
+      "path": "backfill-tenant-id.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "backfill-tenant-id.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L178",
+      "path": "backfill-tenant-id.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tenantBackfill.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L178",
+      "path": "tenantBackfill.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "backfill-role-policy.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L179",
+      "path": "backfill-role-policy.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "role-policy.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L179",
+      "path": "role-policy.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "LIBRECHAT_CLI_TENANT_ID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LIBRECHAT_CLI_TENANT_ID",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L179"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "backfill-role-policy.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L179",
+      "path": "backfill-role-policy.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ensure-tenant-roles.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L180",
+      "path": "ensure-tenant-roles.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ensure-tenant-roles.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L180",
+      "path": "ensure-tenant-roles.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "close-stuck-balance-operation.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L181",
+      "path": "close-stuck-balance-operation.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "adminBalanceOperation.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L181",
+      "path": "adminBalanceOperation.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "migrate-orphaned-agent-files.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L182",
+      "path": "migrate-orphaned-agent-files.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "migrate-orphaned-agent-files-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L182",
+      "path": "migrate-orphaned-agent-files-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "migrate-shared-link-permissions.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L183",
+      "path": "migrate-shared-link-permissions.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "tenantId",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tenantId",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L183"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "migrate-shared-link-permissions-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L183",
+      "path": "migrate-shared-link-permissions-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "migrate-code-file-duplicates.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L184",
+      "path": "migrate-code-file-duplicates.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "runAsSystem",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "runAsSystem",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L184"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "migrate-code-file-duplicates.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L184",
+      "path": "migrate-code-file-duplicates.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "migrate-terms-timestamp.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L185",
+      "path": "migrate-terms-timestamp.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "migrate-terms-timestamp-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L185",
+      "path": "migrate-terms-timestamp-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "migrate-tenant-indexes.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L186",
+      "path": "migrate-tenant-indexes.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "migrate-share-offer-indexes.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L186",
+      "path": "migrate-share-offer-indexes.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "shareOfferIndexes.spec.ts",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L186",
+      "path": "shareOfferIndexes.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "agents",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "agents",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L187"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "MongoClient",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MongoClient",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L187"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "audit-agent-responses.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L187",
+      "path": "audit-agent-responses.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "flush-cache.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L188",
+      "path": "flush-cache.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "flush-cache-tenant.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L188",
+      "path": "flush-cache-tenant.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "_meiliIndex",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "_meiliIndex",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L189"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "messages",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "messages",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L189"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "conversations",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "conversations",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L189"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "apply-app-title.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L190",
+      "path": "apply-app-title.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "check-sw-invariants.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L190",
+      "path": "check-sw-invariants.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pwa-bust-cache.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L190",
+      "path": "pwa-bust-cache.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "preview-emails.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L190",
+      "path": "preview-emails.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "apply-app-title.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L190",
+      "path": "apply-app-title.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "check-sw-invariants.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L190",
+      "path": "check-sw-invariants.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pwa-bust-cache.spec.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L190",
+      "path": "pwa-bust-cache.spec.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L191",
+      "path": "packages.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "smart-reinstall.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L191",
+      "path": "smart-reinstall.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "stop-backend.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L191",
+      "path": "stop-backend.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "update.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L191",
+      "path": "update.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "deployed-update.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L191",
+      "path": "deployed-update.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "connect.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L191",
+      "path": "connect.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "helpers.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L191",
+      "path": "helpers.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_4_scripts_de_config_60_arquivos",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "jest.config.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L191",
+      "path": "jest.config.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_5_armazenamento_f\u00edsico_antes_n\u00e3o_sei",
+      "callee": "id",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "user.id",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L197",
+      "qualifiers": ["user"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_6_itens_que_o_rascunho_deixava_em_aberto",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ensure-tenant-roles.js",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L201",
+      "path": "ensure-tenant-roles.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_6_itens_que_o_rascunho_deixava_em_aberto",
+      "callee": "LIBRECHAT_CLI_TENANT_ID",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LIBRECHAT_CLI_TENANT_ID",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L203"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_6_itens_que_o_rascunho_deixava_em_aberto",
+      "callee": "logs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "logs",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L207"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_6_itens_que_o_rascunho_deixava_em_aberto",
+      "callee": "ban",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ban",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L208"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_6_itens_que_o_rascunho_deixava_em_aberto",
+      "callee": "USE_REDIS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "USE_REDIS",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L209"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_6_itens_que_o_rascunho_deixava_em_aberto",
+      "callee": "keyvMongo",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "keyvMongo",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L213"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_tenant_audit_2026_11_7_como_reproduzir",
+      "callee": "mongod",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "mongod",
+      "source_file": "docs/tenant-audit-2026-11.md",
+      "source_location": "L229"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

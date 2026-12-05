@@ -1,0 +1,363 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_fx_quote_age_md",
+      "label": "fx-quote-age.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_fx_quote_age_sensor_de_c\u00e2mbio_scripts_fx_quote_age_cjs",
+      "label": "Sensor de c\u00e2mbio (`scripts/fx-quote-age.cjs`)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_fx_quote_age_issues_e_c\u00f3digos_de_sa\u00edda",
+      "label": "Issues e c\u00f3digos de sa\u00edda",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L13"
+    },
+    {
+      "id": "$graphify-root$_docs_fx_quote_age_esquema_estrito_de_meta_fx",
+      "label": "Esquema estrito de `meta.fx`",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L25"
+    },
+    {
+      "id": "$graphify-root$_docs_fx_quote_age_dom\u00ednio_dos_n\u00fameros_da_margem",
+      "label": "Dom\u00ednio dos n\u00fameros da margem",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L35"
+    },
+    {
+      "id": "$graphify-root$_docs_fx_quote_age_provas",
+      "label": "Provas",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L74"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_fx_quote_age_md",
+      "target": "$graphify-root$_docs_fx_quote_age_sensor_de_c\u00e2mbio_scripts_fx_quote_age_cjs",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_fx_quote_age_sensor_de_c\u00e2mbio_scripts_fx_quote_age_cjs",
+      "target": "$graphify-root$_docs_fx_quote_age_issues_e_c\u00f3digos_de_sa\u00edda",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L13",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_fx_quote_age_sensor_de_c\u00e2mbio_scripts_fx_quote_age_cjs",
+      "target": "$graphify-root$_docs_fx_quote_age_esquema_estrito_de_meta_fx",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L25",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_fx_quote_age_sensor_de_c\u00e2mbio_scripts_fx_quote_age_cjs",
+      "target": "$graphify-root$_docs_fx_quote_age_dom\u00ednio_dos_n\u00fameros_da_margem",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L35",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_fx_quote_age_sensor_de_c\u00e2mbio_scripts_fx_quote_age_cjs",
+      "target": "$graphify-root$_docs_fx_quote_age_provas",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L74",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_sensor_de_c\u00e2mbio_scripts_fx_quote_age_cjs",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "scripts/fx-quote-age.cjs",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L1",
+      "path": "scripts/fx-quote-age.cjs"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_sensor_de_c\u00e2mbio_scripts_fx_quote_age_cjs",
+      "callee": "fx",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "meta.fx",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L3",
+      "qualifiers": ["meta"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_sensor_de_c\u00e2mbio_scripts_fx_quote_age_cjs",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pricing/provider-costs.yaml",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L3",
+      "path": "pricing/provider-costs.yaml"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_sensor_de_c\u00e2mbio_scripts_fx_quote_age_cjs",
+      "callee": "checked_at",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "checked_at",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L5"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_sensor_de_c\u00e2mbio_scripts_fx_quote_age_cjs",
+      "callee": "staleness_days",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "staleness_days",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L5"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_sensor_de_c\u00e2mbio_scripts_fx_quote_age_cjs",
+      "callee": "margin_floor_pct",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "margin_floor_pct",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L7"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_sensor_de_c\u00e2mbio_scripts_fx_quote_age_cjs",
+      "callee": "main",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "main",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L9"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_sensor_de_c\u00e2mbio_scripts_fx_quote_age_cjs",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": ".github/workflows/labschat-fx-quote-age.yml",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L10",
+      "path": ".github/workflows/labschat-fx-quote-age.yml"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_issues_e_c\u00f3digos_de_sa\u00edda",
+      "callee": "checked_at",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "checked_at",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L17"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_esquema_estrito_de_meta_fx",
+      "callee": "fx",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "meta.fx",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L25",
+      "qualifiers": ["meta"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_esquema_estrito_de_meta_fx",
+      "callee": "XXX",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "XXX",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L27"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_esquema_estrito_de_meta_fx",
+      "callee": "BRL",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "BRL",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L28"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_esquema_estrito_de_meta_fx",
+      "callee": "image_divisor",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "image_divisor",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L28"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_esquema_estrito_de_meta_fx",
+      "callee": "margin_floor_pct",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "margin_floor_pct",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L28"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_esquema_estrito_de_meta_fx",
+      "callee": "per_usd",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "per_usd",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L29"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_esquema_estrito_de_meta_fx",
+      "callee": "checked_at",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "checked_at",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L29"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_esquema_estrito_de_meta_fx",
+      "callee": "staleness_days",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "staleness_days",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L30"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_esquema_estrito_de_meta_fx",
+      "callee": "source",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "source",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_esquema_estrito_de_meta_fx",
+      "callee": "note",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "note",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_dom\u00ednio_dos_n\u00fameros_da_margem",
+      "callee": "per_usd",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "per_usd",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L43"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_dom\u00ednio_dos_n\u00fameros_da_margem",
+      "callee": "image_divisor",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "image_divisor",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L44"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_dom\u00ednio_dos_n\u00fameros_da_margem",
+      "callee": "margin_floor_pct",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "margin_floor_pct",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L45"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_dom\u00ednio_dos_n\u00fameros_da_margem",
+      "callee": "_",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "_",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L47"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_dom\u00ednio_dos_n\u00fameros_da_margem",
+      "callee": "DOMINIO_FX",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "DOMINIO_FX",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L71"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_provas",
+      "callee": "changes",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "changes",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L76"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_provas",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "labschat-ci.yml",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L77",
+      "path": "labschat-ci.yml"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_provas",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/data-schemas/src/methods/tx.provider-cost.spec.ts",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L79",
+      "path": "packages/data-schemas/src/methods/tx.provider-cost.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_fx_quote_age_provas",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "scripts/fx-quote-age.fixture.yaml",
+      "source_file": "docs/fx-quote-age.md",
+      "source_location": "L82",
+      "path": "scripts/fx-quote-age.fixture.yaml"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

@@ -1,0 +1,206 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_e2e_lighthouse_readme_md",
+      "label": "README.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_e2e_lighthouse_readme_serial_database_latency_lighthouse_ci",
+      "label": "Serial database latency Lighthouse CI",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_e2e_lighthouse_readme_when_the_gate_fails",
+      "label": "When the gate fails",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L39"
+    },
+    {
+      "id": "$graphify-root$_e2e_lighthouse_readme_adding_another_scenario",
+      "label": "Adding another scenario",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L59"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_e2e_lighthouse_readme_md",
+      "target": "$graphify-root$_e2e_lighthouse_readme_serial_database_latency_lighthouse_ci",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_lighthouse_readme_serial_database_latency_lighthouse_ci",
+      "target": "$graphify-root$_e2e_lighthouse_readme_when_the_gate_fails",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L39",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_lighthouse_readme_serial_database_latency_lighthouse_ci",
+      "target": "$graphify-root$_e2e_lighthouse_readme_adding_another_scenario",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L59",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_e2e_lighthouse_readme_serial_database_latency_lighthouse_ci",
+      "callee": "CHROME_PATH",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "CHROME_PATH",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L14"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_lighthouse_readme_serial_database_latency_lighthouse_ci",
+      "callee": "LIGHTHOUSE_CHROME_FLAGS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "LIGHTHOUSE_CHROME_FLAGS",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L16"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_lighthouse_readme_serial_database_latency_lighthouse_ci",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "benchmarks/mongoose-latency-hook.cjs",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L22",
+      "path": "benchmarks/mongoose-latency-hook.cjs"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_lighthouse_readme_when_the_gate_fails",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/app/service.ts",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L50",
+      "path": "packages/api/src/app/service.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_lighthouse_readme_when_the_gate_fails",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/middleware/config/app.js",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L50",
+      "path": "api/server/middleware/config/app.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_lighthouse_readme_when_the_gate_fails",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/routes/messages.js",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L51",
+      "path": "api/server/routes/messages.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_lighthouse_readme_when_the_gate_fails",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/middleware/messageValidation.ts",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L51",
+      "path": "packages/api/src/middleware/messageValidation.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_lighthouse_readme_when_the_gate_fails",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "client/src/data-provider/Messages/queries.ts",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L52",
+      "path": "client/src/data-provider/Messages/queries.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_lighthouse_readme_when_the_gate_fails",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "client/src/components/Chat/ChatView.tsx",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L52",
+      "path": "client/src/components/Chat/ChatView.tsx"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_lighthouse_readme_when_the_gate_fails",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "api/server/controllers/AuthController.js",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L53",
+      "path": "api/server/controllers/AuthController.js"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_lighthouse_readme_when_the_gate_fails",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "packages/api/src/auth/userDocCache.ts",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L53",
+      "path": "packages/api/src/auth/userDocCache.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_lighthouse_readme_adding_another_scenario",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "audit.ts",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L61",
+      "path": "audit.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_lighthouse_readme_adding_another_scenario",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "load.spec.ts",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L65",
+      "path": "load.spec.ts"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_lighthouse_readme_adding_another_scenario",
+      "callee": "budgets",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "budgets",
+      "source_file": "e2e/lighthouse/README.md",
+      "source_location": "L70"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

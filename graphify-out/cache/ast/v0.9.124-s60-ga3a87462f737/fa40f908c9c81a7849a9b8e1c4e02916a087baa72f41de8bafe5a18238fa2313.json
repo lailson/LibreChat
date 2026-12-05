@@ -1,0 +1,1106 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_search_compose_yml",
+      "label": "compose.yml",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_search_compose_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L29"
+    },
+    {
+      "id": "$graphify-root$_search_compose_services",
+      "label": "services",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L31"
+    },
+    {
+      "id": "$graphify-root$_search_compose_services_ferretdb_postgres",
+      "label": "ferretdb-postgres",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L32"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ferretdb_postgres_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L33"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ferretdb_postgres_container_name",
+      "label": "container_name",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L34"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ferretdb_postgres_restart",
+      "label": "restart",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L35"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ferretdb_postgres_command",
+      "label": "command",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L39"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ferretdb_postgres_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L43"
+    },
+    {
+      "id": "$graphify-root$_search_compose_environment_postgres_user",
+      "label": "POSTGRES_USER",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L44"
+    },
+    {
+      "id": "$graphify-root$_search_compose_environment_postgres_password",
+      "label": "POSTGRES_PASSWORD",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L45"
+    },
+    {
+      "id": "$graphify-root$_search_compose_environment_postgres_db",
+      "label": "POSTGRES_DB",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L46"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ferretdb_postgres_ports",
+      "label": "ports",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L47"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ferretdb_postgres_volumes",
+      "label": "volumes",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L49"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ferretdb_postgres_healthcheck",
+      "label": "healthcheck",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L51"
+    },
+    {
+      "id": "$graphify-root$_search_compose_healthcheck_test",
+      "label": "test",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L52"
+    },
+    {
+      "id": "$graphify-root$_search_compose_healthcheck_interval",
+      "label": "interval",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L57"
+    },
+    {
+      "id": "$graphify-root$_search_compose_healthcheck_timeout",
+      "label": "timeout",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L58"
+    },
+    {
+      "id": "$graphify-root$_search_compose_healthcheck_retries",
+      "label": "retries",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L59"
+    },
+    {
+      "id": "$graphify-root$_search_compose_healthcheck_start_period",
+      "label": "start_period",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L60"
+    },
+    {
+      "id": "$graphify-root$_search_compose_services_ferretdb",
+      "label": "ferretdb",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L70"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ferretdb_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L71"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ferretdb_container_name",
+      "label": "container_name",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L72"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ferretdb_restart",
+      "label": "restart",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L73"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ferretdb_depends_on",
+      "label": "depends_on",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L74"
+    },
+    {
+      "id": "$graphify-root$_search_compose_depends_on_ferretdb_postgres",
+      "label": "ferretdb-postgres",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L75"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ferretdb_postgres_condition",
+      "label": "condition",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L76"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ferretdb_ports",
+      "label": "ports",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L77"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ferretdb_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L80"
+    },
+    {
+      "id": "$graphify-root$_search_compose_environment_ferretdb_postgresql_url",
+      "label": "FERRETDB_POSTGRESQL_URL",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L81"
+    },
+    {
+      "id": "$graphify-root$_search_compose_environment_ferretdb_auth",
+      "label": "FERRETDB_AUTH",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L82"
+    },
+    {
+      "id": "$graphify-root$_search_compose_services_chat_search_db",
+      "label": "chat_search_db",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L89"
+    },
+    {
+      "id": "$graphify-root$_search_compose_chat_search_db_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L90"
+    },
+    {
+      "id": "$graphify-root$_search_compose_chat_search_db_container_name",
+      "label": "container_name",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L91"
+    },
+    {
+      "id": "$graphify-root$_search_compose_chat_search_db_restart",
+      "label": "restart",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L92"
+    },
+    {
+      "id": "$graphify-root$_search_compose_chat_search_db_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L93"
+    },
+    {
+      "id": "$graphify-root$_search_compose_environment_chat_search_owner_password",
+      "label": "CHAT_SEARCH_OWNER_PASSWORD",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L97"
+    },
+    {
+      "id": "$graphify-root$_search_compose_environment_chat_search_writer_password",
+      "label": "CHAT_SEARCH_WRITER_PASSWORD",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L98"
+    },
+    {
+      "id": "$graphify-root$_search_compose_environment_chat_search_reader_password",
+      "label": "CHAT_SEARCH_READER_PASSWORD",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L99"
+    },
+    {
+      "id": "$graphify-root$_search_compose_chat_search_db_ports",
+      "label": "ports",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L100"
+    },
+    {
+      "id": "$graphify-root$_search_compose_chat_search_db_volumes",
+      "label": "volumes",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L102"
+    },
+    {
+      "id": "$graphify-root$_search_compose_chat_search_db_healthcheck",
+      "label": "healthcheck",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L105"
+    },
+    {
+      "id": "$graphify-root$_search_compose_services_clickhouse",
+      "label": "clickhouse",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L116"
+    },
+    {
+      "id": "$graphify-root$_search_compose_clickhouse_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L117"
+    },
+    {
+      "id": "$graphify-root$_search_compose_clickhouse_container_name",
+      "label": "container_name",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L118"
+    },
+    {
+      "id": "$graphify-root$_search_compose_clickhouse_restart",
+      "label": "restart",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L119"
+    },
+    {
+      "id": "$graphify-root$_search_compose_clickhouse_environment",
+      "label": "environment",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L120"
+    },
+    {
+      "id": "$graphify-root$_search_compose_environment_clickhouse_db",
+      "label": "CLICKHOUSE_DB",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L121"
+    },
+    {
+      "id": "$graphify-root$_search_compose_environment_clickhouse_user",
+      "label": "CLICKHOUSE_USER",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L122"
+    },
+    {
+      "id": "$graphify-root$_search_compose_environment_clickhouse_password",
+      "label": "CLICKHOUSE_PASSWORD",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L123"
+    },
+    {
+      "id": "$graphify-root$_search_compose_environment_clickhouse_default_access_management",
+      "label": "CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L127"
+    },
+    {
+      "id": "$graphify-root$_search_compose_clickhouse_ports",
+      "label": "ports",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L128"
+    },
+    {
+      "id": "$graphify-root$_search_compose_clickhouse_ulimits",
+      "label": "ulimits",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L131"
+    },
+    {
+      "id": "$graphify-root$_search_compose_ulimits_nofile",
+      "label": "nofile",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L132"
+    },
+    {
+      "id": "$graphify-root$_search_compose_nofile_soft",
+      "label": "soft",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L133"
+    },
+    {
+      "id": "$graphify-root$_search_compose_nofile_hard",
+      "label": "hard",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L134"
+    },
+    {
+      "id": "$graphify-root$_search_compose_clickhouse_volumes",
+      "label": "volumes",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L135"
+    },
+    {
+      "id": "$graphify-root$_search_compose_clickhouse_healthcheck",
+      "label": "healthcheck",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L137"
+    },
+    {
+      "id": "$graphify-root$_search_compose_volumes",
+      "label": "volumes",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L148"
+    },
+    {
+      "id": "$graphify-root$_search_compose_volumes_search_ferretdb_pgdata",
+      "label": "search_ferretdb_pgdata",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L149"
+    },
+    {
+      "id": "$graphify-root$_search_compose_volumes_search_chat_search_pgdata",
+      "label": "search_chat_search_pgdata",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L150"
+    },
+    {
+      "id": "$graphify-root$_search_compose_volumes_search_clickhouse_data",
+      "label": "search_clickhouse_data",
+      "file_type": "code",
+      "source_file": "search/compose.yml",
+      "source_location": "L151"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_search_compose_yml",
+      "target": "$graphify-root$_search_compose_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L29",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_yml",
+      "target": "$graphify-root$_search_compose_services",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L31",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services",
+      "target": "$graphify-root$_search_compose_services_ferretdb_postgres",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L32",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_ferretdb_postgres",
+      "target": "$graphify-root$_search_compose_ferretdb_postgres_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L33",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_ferretdb_postgres",
+      "target": "$graphify-root$_search_compose_ferretdb_postgres_container_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L34",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_ferretdb_postgres",
+      "target": "$graphify-root$_search_compose_ferretdb_postgres_restart",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L35",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_ferretdb_postgres",
+      "target": "$graphify-root$_search_compose_ferretdb_postgres_command",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L39",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_ferretdb_postgres",
+      "target": "$graphify-root$_search_compose_ferretdb_postgres_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L43",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_ferretdb_postgres_environment",
+      "target": "$graphify-root$_search_compose_environment_postgres_user",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L44",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_ferretdb_postgres_environment",
+      "target": "$graphify-root$_search_compose_environment_postgres_password",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L45",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_ferretdb_postgres_environment",
+      "target": "$graphify-root$_search_compose_environment_postgres_db",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L46",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_ferretdb_postgres",
+      "target": "$graphify-root$_search_compose_ferretdb_postgres_ports",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L47",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_ferretdb_postgres",
+      "target": "$graphify-root$_search_compose_ferretdb_postgres_volumes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L49",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_ferretdb_postgres",
+      "target": "$graphify-root$_search_compose_ferretdb_postgres_healthcheck",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L51",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_ferretdb_postgres_healthcheck",
+      "target": "$graphify-root$_search_compose_healthcheck_test",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L52",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_ferretdb_postgres_healthcheck",
+      "target": "$graphify-root$_search_compose_healthcheck_interval",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L57",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_ferretdb_postgres_healthcheck",
+      "target": "$graphify-root$_search_compose_healthcheck_timeout",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L58",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_ferretdb_postgres_healthcheck",
+      "target": "$graphify-root$_search_compose_healthcheck_retries",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L59",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_ferretdb_postgres_healthcheck",
+      "target": "$graphify-root$_search_compose_healthcheck_start_period",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L60",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services",
+      "target": "$graphify-root$_search_compose_services_ferretdb",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L70",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_ferretdb",
+      "target": "$graphify-root$_search_compose_ferretdb_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L71",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_ferretdb",
+      "target": "$graphify-root$_search_compose_ferretdb_container_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L72",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_ferretdb",
+      "target": "$graphify-root$_search_compose_ferretdb_restart",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L73",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_ferretdb",
+      "target": "$graphify-root$_search_compose_ferretdb_depends_on",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L74",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_ferretdb_depends_on",
+      "target": "$graphify-root$_search_compose_depends_on_ferretdb_postgres",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L75",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_depends_on_ferretdb_postgres",
+      "target": "$graphify-root$_search_compose_ferretdb_postgres_condition",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L76",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_ferretdb",
+      "target": "$graphify-root$_search_compose_ferretdb_ports",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L77",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_ferretdb",
+      "target": "$graphify-root$_search_compose_ferretdb_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L80",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_ferretdb_environment",
+      "target": "$graphify-root$_search_compose_environment_ferretdb_postgresql_url",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L81",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_ferretdb_environment",
+      "target": "$graphify-root$_search_compose_environment_ferretdb_auth",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L82",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services",
+      "target": "$graphify-root$_search_compose_services_chat_search_db",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L89",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_chat_search_db",
+      "target": "$graphify-root$_search_compose_chat_search_db_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L90",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_chat_search_db",
+      "target": "$graphify-root$_search_compose_chat_search_db_container_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L91",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_chat_search_db",
+      "target": "$graphify-root$_search_compose_chat_search_db_restart",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L92",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_chat_search_db",
+      "target": "$graphify-root$_search_compose_chat_search_db_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L93",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_chat_search_db_environment",
+      "target": "$graphify-root$_search_compose_environment_postgres_db",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L94",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_chat_search_db_environment",
+      "target": "$graphify-root$_search_compose_environment_postgres_user",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L95",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_chat_search_db_environment",
+      "target": "$graphify-root$_search_compose_environment_postgres_password",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L96",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_chat_search_db_environment",
+      "target": "$graphify-root$_search_compose_environment_chat_search_owner_password",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L97",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_chat_search_db_environment",
+      "target": "$graphify-root$_search_compose_environment_chat_search_writer_password",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L98",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_chat_search_db_environment",
+      "target": "$graphify-root$_search_compose_environment_chat_search_reader_password",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L99",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_chat_search_db",
+      "target": "$graphify-root$_search_compose_chat_search_db_ports",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L100",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_chat_search_db",
+      "target": "$graphify-root$_search_compose_chat_search_db_volumes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L102",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_chat_search_db",
+      "target": "$graphify-root$_search_compose_chat_search_db_healthcheck",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L105",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_chat_search_db_healthcheck",
+      "target": "$graphify-root$_search_compose_healthcheck_test",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L106",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_chat_search_db_healthcheck",
+      "target": "$graphify-root$_search_compose_healthcheck_interval",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L111",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_chat_search_db_healthcheck",
+      "target": "$graphify-root$_search_compose_healthcheck_timeout",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L112",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_chat_search_db_healthcheck",
+      "target": "$graphify-root$_search_compose_healthcheck_retries",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L113",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_chat_search_db_healthcheck",
+      "target": "$graphify-root$_search_compose_healthcheck_start_period",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L114",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services",
+      "target": "$graphify-root$_search_compose_services_clickhouse",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L116",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_clickhouse",
+      "target": "$graphify-root$_search_compose_clickhouse_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L117",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_clickhouse",
+      "target": "$graphify-root$_search_compose_clickhouse_container_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L118",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_clickhouse",
+      "target": "$graphify-root$_search_compose_clickhouse_restart",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L119",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_clickhouse",
+      "target": "$graphify-root$_search_compose_clickhouse_environment",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L120",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_clickhouse_environment",
+      "target": "$graphify-root$_search_compose_environment_clickhouse_db",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L121",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_clickhouse_environment",
+      "target": "$graphify-root$_search_compose_environment_clickhouse_user",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L122",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_clickhouse_environment",
+      "target": "$graphify-root$_search_compose_environment_clickhouse_password",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L123",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_clickhouse_environment",
+      "target": "$graphify-root$_search_compose_environment_clickhouse_default_access_management",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L127",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_clickhouse",
+      "target": "$graphify-root$_search_compose_clickhouse_ports",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L128",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_clickhouse",
+      "target": "$graphify-root$_search_compose_clickhouse_ulimits",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L131",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_clickhouse_ulimits",
+      "target": "$graphify-root$_search_compose_ulimits_nofile",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L132",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_ulimits_nofile",
+      "target": "$graphify-root$_search_compose_nofile_soft",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L133",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_ulimits_nofile",
+      "target": "$graphify-root$_search_compose_nofile_hard",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L134",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_clickhouse",
+      "target": "$graphify-root$_search_compose_clickhouse_volumes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L135",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_services_clickhouse",
+      "target": "$graphify-root$_search_compose_clickhouse_healthcheck",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L137",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_clickhouse_healthcheck",
+      "target": "$graphify-root$_search_compose_healthcheck_test",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L138",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_clickhouse_healthcheck",
+      "target": "$graphify-root$_search_compose_healthcheck_interval",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L143",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_clickhouse_healthcheck",
+      "target": "$graphify-root$_search_compose_healthcheck_timeout",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L144",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_clickhouse_healthcheck",
+      "target": "$graphify-root$_search_compose_healthcheck_retries",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L145",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_clickhouse_healthcheck",
+      "target": "$graphify-root$_search_compose_healthcheck_start_period",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L146",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_yml",
+      "target": "$graphify-root$_search_compose_volumes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L148",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_volumes",
+      "target": "$graphify-root$_search_compose_volumes_search_ferretdb_pgdata",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L149",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_volumes",
+      "target": "$graphify-root$_search_compose_volumes_search_chat_search_pgdata",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L150",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_search_compose_volumes",
+      "target": "$graphify-root$_search_compose_volumes_search_clickhouse_data",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "search/compose.yml",
+      "source_location": "L151",
+      "weight": 1.0
+    }
+  ]
+}

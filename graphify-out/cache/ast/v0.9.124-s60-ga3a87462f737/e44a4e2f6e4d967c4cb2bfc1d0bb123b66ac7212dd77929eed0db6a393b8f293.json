@@ -1,0 +1,715 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_docs_provenance_gate_md",
+      "label": "provenance-gate.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "label": "Provenance gate for the default branch",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_docs_provenance_gate_the_process",
+      "label": "The process",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L24"
+    },
+    {
+      "id": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "label": "What the gate requires",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L36"
+    },
+    {
+      "id": "$graphify-root$_docs_provenance_gate_when_it_rejects",
+      "label": "When it rejects",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L122"
+    },
+    {
+      "id": "$graphify-root$_docs_provenance_gate_owner_emergency_bypass",
+      "label": "Owner emergency bypass",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L171"
+    },
+    {
+      "id": "$graphify-root$_docs_provenance_gate_the_health_check_the_gate_did_not_run",
+      "label": "The health check: \"the gate did not run\"",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L211"
+    },
+    {
+      "id": "$graphify-root$_docs_provenance_gate_honest_limits",
+      "label": "Honest limits",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L266"
+    },
+    {
+      "id": "$graphify-root$_docs_provenance_gate_incident_of_2026_10_27_sparse_workspace_on_the_runner",
+      "label": "Incident of 2026-10-27: sparse workspace on the runner",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L333"
+    },
+    {
+      "id": "$graphify-root$_docs_provenance_gate_owner_acts",
+      "label": "Owner acts",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L356"
+    },
+    {
+      "id": "$graphify-root$_docs_provenance_gate_changing_the_gate",
+      "label": "Changing the gate",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L376"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_docs_provenance_gate_md",
+      "target": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "target": "$graphify-root$_docs_provenance_gate_the_process",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L24",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "target": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L36",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "target": "$graphify-root$_docs_provenance_gate_when_it_rejects",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L122",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "target": "$graphify-root$_docs_provenance_gate_owner_emergency_bypass",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L171",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "target": "$graphify-root$_docs_provenance_gate_the_health_check_the_gate_did_not_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L211",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "target": "$graphify-root$_docs_provenance_gate_honest_limits",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L266",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "target": "$graphify-root$_docs_provenance_gate_incident_of_2026_10_27_sparse_workspace_on_the_runner",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L333",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "target": "$graphify-root$_docs_provenance_gate_owner_acts",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L356",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "target": "$graphify-root$_docs_provenance_gate_changing_the_gate",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L376",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "callee": "labschat",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "labschat",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L9"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "callee": "dashboard",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "dashboard",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L10"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "scripts/provenance-gate.cjs",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L14",
+      "path": "scripts/provenance-gate.cjs"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "scripts/provenance-gate.selftest.cjs",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L15",
+      "path": "scripts/provenance-gate.selftest.cjs"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_provenance_gate_for_the_default_branch",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": ".github/provenance-gate.json",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L18",
+      "path": ".github/provenance-gate.json"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_the_process",
+      "callee": "requiredChecks",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "requiredChecks",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L30"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "after",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "after",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L38"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "before",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "before",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L39"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "merge_commit_sha",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "merge_commit_sha",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L41"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "success",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "success",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L50"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "neutral",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "neutral",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L50"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "skipped",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "skipped",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L50"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "started_at",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "started_at",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L52"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "pull_request",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pull_request",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L61"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "pull_request_target",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pull_request_target",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L61"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "push",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "push",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L61"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "IGNORED_EVENTS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "IGNORED_EVENTS",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L66"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "dynamic",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "dynamic",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L68"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "workflow_run",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "workflow_run",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L68"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "requiredChecks",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "requiredChecks",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L71"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "schedule",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "schedule",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L78"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "merge_group",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "merge_group",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L80"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "updated_at",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "updated_at",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L84"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "startup_failure",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "startup_failure",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L86"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "exemptPaths",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "exemptPaths",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L98"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_what_the_gate_requires",
+      "callee": "workflow_dispatch",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "workflow_dispatch",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L112"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_when_it_rejects",
+      "callee": "before",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "before",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L128"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_when_it_rejects",
+      "callee": "after",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "after",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L128"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_when_it_rejects",
+      "callee": "GITHUB_TOKEN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "GITHUB_TOKEN",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L138"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_when_it_rejects",
+      "callee": "pull_request",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "pull_request",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L152"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_when_it_rejects",
+      "callee": "workflows",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "workflows",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L167"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_owner_emergency_bypass",
+      "callee": "GITHUB_ACTOR",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "GITHUB_ACTOR",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L180"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_owner_emergency_bypass",
+      "callee": "owners",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "owners",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L180"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_owner_emergency_bypass",
+      "callee": "merged_by",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "merged_by",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L182"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_owner_emergency_bypass",
+      "callee": "workflow_dispatch",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "workflow_dispatch",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L194"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_the_health_check_the_gate_did_not_run",
+      "callee": "workflow_dispatch",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "workflow_dispatch",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L217"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_the_health_check_the_gate_did_not_run",
+      "callee": "gateWorkflow",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "gateWorkflow",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L237"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_the_health_check_the_gate_did_not_run",
+      "callee": "before",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "before",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L241"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_the_health_check_the_gate_did_not_run",
+      "callee": "after",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "after",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L243"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_the_health_check_the_gate_did_not_run",
+      "callee": "startup_failure",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "startup_failure",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L254"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_the_health_check_the_gate_did_not_run",
+      "callee": "HEALTH_LOOKBACK_DAYS",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "HEALTH_LOOKBACK_DAYS",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L263"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_the_health_check_the_gate_did_not_run",
+      "callee": "HEALTH_GRACE_MIN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "HEALTH_GRACE_MIN",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L263"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_the_health_check_the_gate_did_not_run",
+      "callee": "HEALTH_QUEUED_MAX_MIN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "HEALTH_QUEUED_MAX_MIN",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L264"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_honest_limits",
+      "callee": "GITHUB_TOKEN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "GITHUB_TOKEN",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L281"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_honest_limits",
+      "callee": "MAX_CHAIN",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "MAX_CHAIN",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L298"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_honest_limits",
+      "callee": "before",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "before",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L298"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_honest_limits",
+      "callee": "requiredChecks",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "requiredChecks",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L306"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_honest_limits",
+      "callee": "healthProblems",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "healthProblems",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L316"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_incident_of_2026_10_27_sparse_workspace_on_the_runner",
+      "callee": "sparseCheckout",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "core.sparseCheckout",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L337",
+      "qualifiers": ["core"]
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_incident_of_2026_10_27_sparse_workspace_on_the_runner",
+      "callee": "labschat",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "labschat",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L342"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_incident_of_2026_10_27_sparse_workspace_on_the_runner",
+      "callee": "dashboard",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "dashboard",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L342"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_incident_of_2026_10_27_sparse_workspace_on_the_runner",
+      "callee": "runner",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "runner",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L344"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_owner_acts",
+      "callee": "labschat",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "labschat",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L362"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_owner_acts",
+      "callee": "dashboard",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "dashboard",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L362"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_owner_acts",
+      "callee": "workflow_dispatch",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "workflow_dispatch",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L374"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_changing_the_gate",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": ".github/provenance-gate.json",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L380",
+      "path": ".github/provenance-gate.json"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_changing_the_gate",
+      "callee": "labschat",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "labschat",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L382"
+    },
+    {
+      "caller_nid": "$graphify-root$_docs_provenance_gate_changing_the_gate",
+      "callee": "sha1sum",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "sha1sum",
+      "source_file": "docs/provenance-gate.md",
+      "source_location": "L384"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

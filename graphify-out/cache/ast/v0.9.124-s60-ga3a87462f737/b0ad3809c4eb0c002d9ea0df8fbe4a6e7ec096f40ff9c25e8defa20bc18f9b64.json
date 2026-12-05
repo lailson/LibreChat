@@ -1,0 +1,232 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_e2e_benchmarks_navigation_readme_md",
+      "label": "README.md",
+      "file_type": "document",
+      "node_kind": "page",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_e2e_benchmarks_navigation_readme_conversation_navigation_perf_benchmark_react_scan",
+      "label": "Conversation-Navigation Perf Benchmark (react-scan)",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_e2e_benchmarks_navigation_readme_what_it_measures",
+      "label": "What it measures",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L12"
+    },
+    {
+      "id": "$graphify-root$_e2e_benchmarks_navigation_readme_why_this_is_a_real_hazard",
+      "label": "Why this is a real hazard",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L29"
+    },
+    {
+      "id": "$graphify-root$_e2e_benchmarks_navigation_readme_run",
+      "label": "Run",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L39"
+    },
+    {
+      "id": "$graphify-root$_e2e_benchmarks_navigation_readme_getting_component_names",
+      "label": "Getting component names",
+      "file_type": "document",
+      "node_kind": "heading",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L54"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_e2e_benchmarks_navigation_readme_md",
+      "target": "$graphify-root$_e2e_benchmarks_navigation_readme_conversation_navigation_perf_benchmark_react_scan",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_benchmarks_navigation_readme_conversation_navigation_perf_benchmark_react_scan",
+      "target": "$graphify-root$_e2e_benchmarks_navigation_readme_what_it_measures",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L12",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_benchmarks_navigation_readme_conversation_navigation_perf_benchmark_react_scan",
+      "target": "$graphify-root$_e2e_benchmarks_navigation_readme_why_this_is_a_real_hazard",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L29",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_benchmarks_navigation_readme_conversation_navigation_perf_benchmark_react_scan",
+      "target": "$graphify-root$_e2e_benchmarks_navigation_readme_run",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L39",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_e2e_benchmarks_navigation_readme_conversation_navigation_perf_benchmark_react_scan",
+      "target": "$graphify-root$_e2e_benchmarks_navigation_readme_getting_component_names",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L54",
+      "weight": 1.0
+    }
+  ],
+  "raw_calls": [
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_navigation_readme_what_it_measures",
+      "callee": "staleFrames",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "staleFrames",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L17"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_navigation_readme_what_it_measures",
+      "callee": "staleAfterUrlMs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "staleAfterUrlMs",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L17"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_navigation_readme_what_it_measures",
+      "callee": "clickToUrlMs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "clickToUrlMs",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L22"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_navigation_readme_what_it_measures",
+      "callee": "clickToPaintMs",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "clickToPaintMs",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L24"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_navigation_readme_why_this_is_a_real_hazard",
+      "callee": "RouterProvider",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "RouterProvider",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L31"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_navigation_readme_why_this_is_a_real_hazard",
+      "callee": "startTransition",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "React.startTransition",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L31",
+      "qualifiers": ["React"]
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_navigation_readme_why_this_is_a_real_hazard",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "App.jsx",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L35",
+      "path": "App.jsx"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_navigation_readme_run",
+      "callee": "onRender",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "onRender",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L43"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_navigation_readme_run",
+      "callee": "REACT_SCAN_PATH",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "REACT_SCAN_PATH",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L51"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_navigation_readme_getting_component_names",
+      "callee": "displayName",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "displayName",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L57"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_navigation_readme_getting_component_names",
+      "callee": "tn",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "tn",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L58"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_navigation_readme_getting_component_names",
+      "callee": "ic",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "ic",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L58"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_navigation_readme_getting_component_names",
+      "callee": "baseURL",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "baseURL",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L62"
+    },
+    {
+      "caller_nid": "$graphify-root$_e2e_benchmarks_navigation_readme_getting_component_names",
+      "callee": "",
+      "is_member_call": false,
+      "language": "markdown",
+      "context": "playwright.config.reasoning-perf.ts",
+      "source_file": "e2e/benchmarks-navigation/README.md",
+      "source_location": "L63",
+      "path": "playwright.config.reasoning-perf.ts"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0
+}

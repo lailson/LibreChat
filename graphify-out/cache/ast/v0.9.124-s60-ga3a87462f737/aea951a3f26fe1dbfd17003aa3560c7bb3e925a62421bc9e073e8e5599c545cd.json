@@ -1,0 +1,696 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "label": "values.yaml",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_rag",
+      "label": "rag",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L3"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_rag_enabled",
+      "label": "enabled",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L4"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_rag_existingsecret",
+      "label": "existingSecret",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L5"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_rag_configenv",
+      "label": "configEnv",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L6"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_configenv_db_port",
+      "label": "DB_PORT",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L7"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_configenv_embeddings_provider",
+      "label": "EMBEDDINGS_PROVIDER",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L8"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L10"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_image_repository",
+      "label": "repository",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L11"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_image_registry",
+      "label": "registry",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L12"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_image_pullpolicy",
+      "label": "pullPolicy",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L13"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_image_tag",
+      "label": "tag",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L15"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_postgresql",
+      "label": "postgresql",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L18"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_postgresql_enabled",
+      "label": "enabled",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L19"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_postgresql_image",
+      "label": "image",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L21"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_postgresql_auth",
+      "label": "auth",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L25"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_auth_database",
+      "label": "database",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L26"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_auth_username",
+      "label": "username",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L27"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_auth_existingsecret",
+      "label": "existingSecret",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L29"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_auth_secretkeys",
+      "label": "secretKeys",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L31"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_secretkeys_userpasswordkey",
+      "label": "userPasswordKey",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L32"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_secretkeys_adminpasswordkey",
+      "label": "adminPasswordKey",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L33"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_secretkeys_replicationpasswordkey",
+      "label": "replicationPasswordKey",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L34"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_imagepullsecrets",
+      "label": "imagePullSecrets",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L36"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_nameoverride",
+      "label": "nameOverride",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L37"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_fullnameoverride",
+      "label": "fullnameOverride",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L38"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_podannotations",
+      "label": "podAnnotations",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L40"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_podlabels",
+      "label": "podLabels",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L41"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_enableservicelinks",
+      "label": "enableServiceLinks",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L46"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_podsecuritycontext",
+      "label": "podSecurityContext",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L48"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_securitycontext",
+      "label": "securityContext",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L50"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_service",
+      "label": "service",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L58"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_service_type",
+      "label": "type",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L59"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_service_port",
+      "label": "port",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L60"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_service_annotations",
+      "label": "annotations",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L61"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_resources",
+      "label": "resources",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L64"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_volumes",
+      "label": "volumes",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L86"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_volumemounts",
+      "label": "volumeMounts",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L93"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_nodeselector",
+      "label": "nodeSelector",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L98"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_tolerations",
+      "label": "tolerations",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L100"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_affinity",
+      "label": "affinity",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L102"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_rag_api_values_extracontainers",
+      "label": "extraContainers",
+      "file_type": "code",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L104"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_rag",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L3",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_rag",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_rag_enabled",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L4",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_rag",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_rag_existingsecret",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L5",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_rag",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_rag_configenv",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L6",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_rag_configenv",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_configenv_db_port",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L7",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_rag_configenv",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_configenv_embeddings_provider",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L8",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L10",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_image",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_image_repository",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L11",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_image",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_image_registry",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L12",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_image",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_image_pullpolicy",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L13",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_image",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_image_tag",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L15",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_postgresql",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L18",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_postgresql",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_postgresql_enabled",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L19",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_postgresql",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_postgresql_image",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L21",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_postgresql_image",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_image_registry",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L22",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_postgresql_image",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_image_repository",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L23",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_postgresql_image",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_image_tag",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L24",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_postgresql",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_postgresql_auth",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L25",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_postgresql_auth",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_auth_database",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L26",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_postgresql_auth",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_auth_username",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L27",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_postgresql_auth",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_auth_existingsecret",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L29",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_postgresql_auth",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_auth_secretkeys",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L31",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_auth_secretkeys",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_secretkeys_userpasswordkey",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L32",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_auth_secretkeys",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_secretkeys_adminpasswordkey",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L33",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_auth_secretkeys",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_secretkeys_replicationpasswordkey",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L34",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_imagepullsecrets",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L36",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_nameoverride",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L37",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_fullnameoverride",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L38",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_podannotations",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L40",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_podlabels",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L41",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_enableservicelinks",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L46",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_podsecuritycontext",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L48",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_securitycontext",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L50",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_service",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L58",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_service",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_service_type",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L59",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_service",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_service_port",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L60",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_service",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_service_annotations",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L61",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_resources",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L64",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_volumes",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L86",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_volumemounts",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L93",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_nodeselector",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L98",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_tolerations",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L100",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_affinity",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L102",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_rag_api_values_yaml",
+      "target": "$graphify-root$_helm_librechat_rag_api_values_extracontainers",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat-rag-api/values.yaml",
+      "source_location": "L104",
+      "weight": 1.0
+    }
+  ]
+}

@@ -1,0 +1,329 @@
+{
+  "nodes": [
+    {
+      "id": "$graphify-root$_helm_librechat_chart_yaml",
+      "label": "Chart.yaml",
+      "file_type": "code",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_chart_apiversion",
+      "label": "apiVersion",
+      "file_type": "code",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L1"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_chart_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L2"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_chart_description",
+      "label": "description",
+      "file_type": "code",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L3"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_chart_icon",
+      "label": "icon",
+      "file_type": "code",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L4"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_chart_type",
+      "label": "type",
+      "file_type": "code",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L13"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_chart_version",
+      "label": "version",
+      "file_type": "code",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L18"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_chart_appversion",
+      "label": "appVersion",
+      "file_type": "code",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L26"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_chart_home",
+      "label": "home",
+      "file_type": "code",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L28"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_chart_dependencies",
+      "label": "dependencies",
+      "file_type": "code",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L30"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_chart_dependencies_name",
+      "label": "name",
+      "file_type": "code",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L31"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_chart_dependencies_version",
+      "label": "version",
+      "file_type": "code",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L32"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_chart_dependencies_condition",
+      "label": "condition",
+      "file_type": "code",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L33"
+    },
+    {
+      "id": "$graphify-root$_helm_librechat_chart_dependencies_repository",
+      "label": "repository",
+      "file_type": "code",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L34"
+    }
+  ],
+  "edges": [
+    {
+      "source": "$graphify-root$_helm_librechat_chart_yaml",
+      "target": "$graphify-root$_helm_librechat_chart_apiversion",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_yaml",
+      "target": "$graphify-root$_helm_librechat_chart_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L2",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_yaml",
+      "target": "$graphify-root$_helm_librechat_chart_description",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L3",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_yaml",
+      "target": "$graphify-root$_helm_librechat_chart_icon",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L4",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_yaml",
+      "target": "$graphify-root$_helm_librechat_chart_type",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L13",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_yaml",
+      "target": "$graphify-root$_helm_librechat_chart_version",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L18",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_yaml",
+      "target": "$graphify-root$_helm_librechat_chart_appversion",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L26",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_yaml",
+      "target": "$graphify-root$_helm_librechat_chart_home",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L28",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_yaml",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L30",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L31",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_version",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L32",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_condition",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L33",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_repository",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L34",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L35",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_version",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L36",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_condition",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L37",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_repository",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L38",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L39",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_version",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L40",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_condition",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L41",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_repository",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L42",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_name",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L43",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_version",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L44",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_condition",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L45",
+      "weight": 1.0
+    },
+    {
+      "source": "$graphify-root$_helm_librechat_chart_dependencies",
+      "target": "$graphify-root$_helm_librechat_chart_dependencies_repository",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "helm/librechat/Chart.yaml",
+      "source_location": "L46",
+      "weight": 1.0
+    }
+  ]
+}
