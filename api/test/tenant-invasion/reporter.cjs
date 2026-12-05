@@ -17,7 +17,7 @@ const REQUIRED_SUITES = {
   'search.spec.js': 4,
   'surface.spec.js': 41,
   'vectors.spec.js': 7,
-  'viewonly.spec.js': 5,
+  'viewonly.spec.js': 6,
 };
 
 /** Keep tokens, request bodies and database diagnostics out of the release artifact. */

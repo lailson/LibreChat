@@ -382,17 +382,16 @@ describe('agent retarget through the authenticated agents API', () => {
     expect(agent.versions.map((v) => v.model)).toEqual([SOURCE.model, TARGET.model, SOURCE.model]);
   });
 
-  it('announces the precondition on the full agent read only, never cacheable', async () => {
-    const expanded = await harness.call(editor, 'get', `/api/agents/${agentId}/expanded`);
-    expect(expanded.status).toBe(200);
-    expect(expanded.headers['x-agent-precondition']).toBe('supported');
-    expect(expanded.headers['cache-control']).toBe('private, no-store');
-
-    /** `GET /:id` is the VIEW card, even for an editor (labschat#662). */
+  it('announces the precondition on both agent reads to an editor, never cacheable', async () => {
+    /** An editor reads the full agent on `GET /:id` too; only a VIEW-only reader gets the card. */
     const basic = await harness.call(editor, 'get', `/api/agents/${agentId}`);
-    expect(basic.status).toBe(200);
-    expect(basic.headers['x-agent-precondition']).toBeUndefined();
-    expect(basic.body).not.toHaveProperty('instructions');
+    const expanded = await harness.call(editor, 'get', `/api/agents/${agentId}/expanded`);
+
+    for (const response of [basic, expanded]) {
+      expect(response.status).toBe(200);
+      expect(response.headers['x-agent-precondition']).toBe('supported');
+      expect(response.headers['cache-control']).toBe('private, no-store');
+    }
   });
 
   describe('against a server without the precondition', () => {

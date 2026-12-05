@@ -21,15 +21,20 @@ const INSTRUCTIONS = `instructions-${randomUUID()}`;
 const SENSITIVE = ['instructions', 'tenantId', 'tool_resources', 'actions', 'versions'];
 
 /**
- * GET /api/agents/:id is the VIEW route: a user holding only VIEW on an agent
- * gets its card, never its configuration. Express passes `next` as the
- * handler's third argument, which once reached the controller as its
- * "expanded" flag and served the full agent (labschat#662).
+ * GET /api/agents/:id serves a user holding only VIEW the agent's card, never its
+ * configuration. Express passes `next` as the handler's third argument, which once
+ * reached the controller as its "expanded" flag and served the full agent to VIEW
+ * (labschat#662). Whoever may edit the agent (EDIT on the ACL, or the agents
+ * capability that also opens /expanded) still gets the full agent there: the
+ * agent editor builds its form from that read, and a card would save over the
+ * configuration (labschat#396).
  */
-describe('agent read with VIEW only', () => {
+describe('agent read by permission', () => {
   let harness;
   let agentId;
   let viewer;
+  let owner;
+  let editor;
 
   /** A user of `tenantId` with a JWT, the way the harness makes its own fixtures. */
   async function createUser(tenantId, role) {
@@ -66,6 +71,9 @@ describe('agent read with VIEW only', () => {
   beforeAll(async () => {
     harness = await createHarness();
     const { a, models } = harness;
+    owner = await createUser(a.tenantId, a.role);
+    editor = await createUser(a.tenantId, a.role);
+    viewer = await createUser(a.tenantId, a.role);
     agentId = `agent_${randomUUID()}`;
     const _id = new mongoose.Types.ObjectId();
     const now = new Date();
@@ -77,7 +85,7 @@ describe('agent read with VIEW only', () => {
       model: 'gpt-5.4-mini',
       tools: ['file_search', 'web_search', MCP_TOOL],
       model_parameters: { max_tokens: 512 },
-      author: new mongoose.Types.ObjectId(a.userId),
+      author: new mongoose.Types.ObjectId(owner.userId),
     };
     await models.Agent.collection.insertOne({
       _id,
@@ -87,9 +95,12 @@ describe('agent read with VIEW only', () => {
       createdAt: now,
       updatedAt: now,
     });
-    await grant(a.tenantId, _id, a.userId, PermissionBits.VIEW | PermissionBits.EDIT);
-    viewer = await createUser(a.tenantId, a.role);
+    const all =
+      PermissionBits.VIEW | PermissionBits.EDIT | PermissionBits.DELETE | PermissionBits.SHARE;
+    await grant(a.tenantId, _id, owner.userId, all);
+    await grant(a.tenantId, _id, editor.userId, PermissionBits.VIEW | PermissionBits.EDIT);
     await grant(a.tenantId, _id, viewer.userId, PermissionBits.VIEW);
+    // A's administrator gets no ACL entry: it reads through the agents capability alone.
 
     const outsider = await createUser(harness.b.tenantId, harness.b.role);
     // A forged grant stamped with A's tenant must not let B's user through either.
@@ -121,13 +132,26 @@ describe('agent read with VIEW only', () => {
     expect(response.text).not.toContain(INSTRUCTIONS);
   });
 
-  it('still serves the full agent to its editor on /expanded', async () => {
-    const { a } = harness;
-    const response = await harness.call(a, 'get', `/api/agents/${agentId}/expanded`);
-    expect(response.status).toBe(200);
-    expect(response.body.instructions).toBe(INSTRUCTIONS);
-    expect(response.body.tools).toEqual(['file_search', 'web_search', MCP_TOOL]);
-    expect(response.headers['x-agent-precondition']).toBe('supported');
+  /** Who may edit: the owner and an editor by ACL, A's administrator by capability. */
+  const editors = () => [
+    ['owner', owner],
+    ['editor', editor],
+    ['administrator', harness.a],
+  ];
+
+  it.each([
+    ['GET /:id', ''],
+    ['GET /:id/expanded', '/expanded'],
+  ])('serves the full agent on %s to whoever may edit it', async (_route, suffix) => {
+    for (const [name, actor] of editors()) {
+      const response = await harness.call(actor, 'get', `/api/agents/${agentId}${suffix}`);
+      expect({ name, status: response.status }).toEqual({ name, status: 200 });
+      expect(response.body.instructions).toBe(INSTRUCTIONS);
+      expect(response.body.tools).toEqual(['file_search', 'web_search', MCP_TOOL]);
+      expect(response.body.model_parameters).toEqual({ max_tokens: 512 });
+      expect(response.headers['x-agent-precondition']).toBe('supported');
+      expect(response.headers['cache-control']).toBe('private, no-store');
+    }
   });
 
   it.each([

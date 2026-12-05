@@ -59,6 +59,7 @@ jest.mock('~/server/services/PermissionService', () => ({
   getResourcePermissionsMap: jest.fn().mockResolvedValue(new Map()),
   grantPermission: jest.fn(),
   hasPublicPermission: jest.fn().mockResolvedValue(false),
+  checkPermission: jest.fn().mockResolvedValue(false),
 }));
 
 jest.mock('~/models', () => {
@@ -96,6 +97,7 @@ const {
 } = require('./v1');
 
 const {
+  checkPermission,
   findAccessibleResources,
   findPubliclyAccessibleResources,
   getResourcePermissionsMap,
@@ -1335,6 +1337,41 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
       expect(response.tools).toEqual(['file_search', 'execute_code']);
       expect(response).not.toHaveProperty('tenantId');
       expect(response.author).toBeUndefined();
+    });
+
+    test('serves the full agent on GET /:id to a reader with EDIT on its ACL (labschat#396)', async () => {
+      const agent = await Agent.create({
+        id: `agent_${uuidv4()}`,
+        name: 'Editable Agent',
+        provider: 'openai',
+        model: 'gpt-4',
+        instructions: 'synthetic-instructions',
+        tools: ['file_search', 'web_search', 'search_mcp_docs'],
+        model_parameters: { temperature: 0.2, maxContextTokens: 20000 },
+        author: new mongoose.Types.ObjectId(),
+      });
+      mockReq.params = { id: agent.id };
+      mockReq.resourceAccess = { resourceId: agent._id };
+      checkPermission.mockResolvedValueOnce(true);
+      const res = { ...mockRes, set: jest.fn().mockReturnThis() };
+
+      await getAgentHandler(mockReq, res, jest.fn());
+
+      expect(checkPermission).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: mockReq.user.id,
+          resourceId: agent._id,
+          requiredPermission: PermissionBits.EDIT,
+        }),
+      );
+      const response = res.json.mock.calls[0][0];
+      expect(response.instructions).toBe('synthetic-instructions');
+      expect(response.tools).toEqual(['file_search', 'web_search', 'search_mcp_docs']);
+      expect(response.model_parameters).toEqual({ temperature: 0.2, maxContextTokens: 20000 });
+      expect(res.set).toHaveBeenCalledWith({
+        'X-Agent-Precondition': 'supported',
+        'Cache-Control': 'private, no-store',
+      });
     });
 
     test('serves full details on the expanded route', async () => {
