@@ -24,6 +24,44 @@ export type WeeklyBar = 'general' | 'premium';
 
 const windows = new Map<string, { start: number; end: number }>();
 
+/**
+ * The schedule occurrence at or before `now` and the first one after it, memoized per schedule
+ * until `now` leaves the cached window. `lookbackMs` must reach past the previous occurrence
+ * including a DST shift; `runs` must cover that span plus the next occurrence.
+ */
+export function cronWindow(
+  now: Date,
+  pattern: string,
+  tz: string,
+  lookbackMs: number,
+  runs: number,
+): { windowStart: Date; resetsAt: Date } {
+  const key = JSON.stringify([pattern, tz]);
+  const cached = windows.get(key);
+  if (cached && now.getTime() >= cached.start && now.getTime() < cached.end) {
+    return { windowStart: new Date(cached.start), resetsAt: new Date(cached.end) };
+  }
+  const after = new Date(now.getTime() - lookbackMs);
+  const cron = new Cron(pattern, { timezone: tz, paused: true });
+  let windowStart: Date | undefined;
+  let resetsAt: Date | undefined;
+  for (const occurrence of cron.nextRuns(runs, after)) {
+    if (occurrence <= now) {
+      windowStart = occurrence;
+    } else {
+      resetsAt = occurrence;
+      break;
+    }
+  }
+  if (!windowStart || !resetsAt) {
+    throw new RangeError('Window could not be resolved');
+  }
+  windows.set(key, { start: windowStart.getTime(), end: resetsAt.getTime() });
+  return { windowStart, resetsAt };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** Inclusive local start and strictly future reset; uses the schedule engine's DST semantics. */
 export function weekWindow(
   now: Date,
@@ -42,29 +80,8 @@ export function weekWindow(
   ) {
     throw new RangeError('Invalid weekly window parameters');
   }
-  const key = JSON.stringify([tz, weekday, hour]);
-  const cached = windows.get(key);
-  if (cached && now.getTime() >= cached.start && now.getTime() < cached.end) {
-    return { windowStart: new Date(cached.start), resetsAt: new Date(cached.end) };
-  }
   // Eight days includes the previous occurrence across DST; three runs also include the next one.
-  const after = new Date(now.getTime() - 8 * 24 * 60 * 60 * 1000);
-  const cron = new Cron(`0 ${hour} * * ${weekday}`, { timezone: tz, paused: true });
-  let windowStart: Date | undefined;
-  let resetsAt: Date | undefined;
-  for (const occurrence of cron.nextRuns(3, after)) {
-    if (occurrence <= now) {
-      windowStart = occurrence;
-    } else {
-      resetsAt = occurrence;
-      break;
-    }
-  }
-  if (!windowStart || !resetsAt) {
-    throw new RangeError('Weekly window could not be resolved');
-  }
-  windows.set(key, { start: windowStart.getTime(), end: resetsAt.getTime() });
-  return { windowStart, resetsAt };
+  return cronWindow(now, `0 ${hour} * * ${weekday}`, tz, 8 * DAY_MS, 3);
 }
 
 export function weekWindowStart(now: Date, tz: string, weekday: number, hour: number): Date {

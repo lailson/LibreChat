@@ -34,12 +34,13 @@ export function getBalanceConfig(appConfig?: AppConfig): BalanceConfig | null {
   };
 }
 
-/** Public balance settings used by the startup response; policy and audit settings stay server-only. */
+/** Public balance settings used by the startup response; policies and audit settings stay server-only. */
 export function getPublicBalanceConfig(
   appConfig?: AppConfig,
-): Omit<NonNullable<TCustomConfig['balance']>, 'weekly' | 'auditReconcile'> {
+): Omit<NonNullable<TCustomConfig['balance']>, 'weekly' | 'allowance' | 'auditReconcile'> {
   const {
     weekly: _weekly,
+    allowance: _allowance,
     auditReconcile: _auditReconcile,
     ...balance
   } = getBalanceConfig(appConfig) ?? {};

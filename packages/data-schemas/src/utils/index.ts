@@ -12,3 +12,4 @@ export { buildIndexWithRetry, createIndexesWithRetry, isIndexBuildInProgress } f
 export type { IndexBuildOptions } from './retry';
 export * from './refill';
 export * from './admission';
+export * from './allowance';

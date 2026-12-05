@@ -3,6 +3,7 @@ const { CacheKeys } = require('librechat-data-provider');
 const { AppService, logger } = require('@librechat/data-schemas');
 const {
   createAppConfigService,
+  assertAllowancePricing,
   clearMcpConfigCache,
   createCodeEnvironmentRegistry,
   mergeAccessibleCodeEnvironments,
@@ -42,7 +43,9 @@ const loadBaseConfig = async (mode) => {
     adminIncluded: config.includedTools,
     directory: paths.structuredTools,
   });
-  return AppService({ config, paths, systemTools });
+  const appConfig = await AppService({ config, paths, systemTools });
+  assertAllowancePricing(appConfig, db.getValueKey);
+  return appConfig;
 };
 
 const { getAppConfig, clearAppConfigCache, clearOverrideCache } = createAppConfigService({

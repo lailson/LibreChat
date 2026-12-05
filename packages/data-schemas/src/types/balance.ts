@@ -38,6 +38,15 @@ export interface IBalanceReservation {
   expiresAt: Date;
   /** Weekly usage is separate from the legacy extra-credit hold in amount. */
   weekly?: { bar: WeeklyBar; windowStart: Date; amount: number };
+  /** Fork: the hold on the monthly allowance window the request was admitted in. */
+  allowance?: { windowStart: Date; amount: number };
+}
+
+/** Fork: credits of one monthly allowance window, settled and held by in-flight requests. */
+export interface AllowanceUsage {
+  windowStart: Date;
+  used: number;
+  reserved: number;
 }
 
 /** An applied auto-refill whose ledger transaction has not been confirmed as recorded */
@@ -63,6 +72,8 @@ export interface IBalance extends Document {
   pendingRefill?: IBalancePendingRefill;
   adminOps?: IAdminBalanceOpMarker[];
   weekly?: WeeklyUsage;
+  /** Fork: one entry per open allowance window; absent until the first allowance request. */
+  allowance?: AllowanceUsage[];
   pendingWeeklyResets?: WeeklyReset[];
   weeklyLimit?: TWeeklyLimit;
 }

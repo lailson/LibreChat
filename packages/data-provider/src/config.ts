@@ -48,6 +48,7 @@ import { isActionTool } from './types/tools';
 import { apiBaseUrl } from './api-endpoints';
 import { FileSources } from './types/files';
 import { MCPServersSchema } from './mcp';
+import { normalizeEndpointName } from './utils';
 export {
   MAX_SUBAGENTS,
   MAX_SUBAGENTS_CEILING,
@@ -2919,6 +2920,16 @@ export const balanceAuditReconcileSchema = z.object({
     .default(DEFAULT_BALANCE_AUDIT_RECONCILE_WINDOW_HOURS),
 });
 
+/** An IANA timezone name the runtime can format in. */
+const timezoneSchema = z.string().refine((tz) => {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}, 'Invalid timezone');
+
 export const weeklyLimitSchema = z.object({
   general: z.number().finite().nonnegative(),
   premium: z.number().finite().nonnegative(),
@@ -2932,17 +2943,7 @@ export const weeklyBalanceSchema = weeklyLimitSchema
       .object({
         weekday: z.number().int().min(0).max(6).default(6),
         hour: z.number().int().min(0).max(23).default(0),
-        tz: z
-          .string()
-          .refine((tz) => {
-            try {
-              new Intl.DateTimeFormat('en', { timeZone: tz });
-              return true;
-            } catch {
-              return false;
-            }
-          }, 'Invalid timezone')
-          .default('America/Fortaleza'),
+        tz: timezoneSchema.default('America/Fortaleza'),
       })
       .default({}),
     premiumModels: z.array(z.string().min(1)).default([]),
@@ -2969,6 +2970,89 @@ export const weeklyBalanceSchema = weeklyLimitSchema
 export type TWeeklyLimit = z.infer<typeof weeklyLimitSchema>;
 export type TWeeklyBalanceConfig = z.infer<typeof weeklyBalanceSchema>;
 
+export const DEFAULT_ALLOWANCE_MAX_OUTPUT_TOKENS = 32000;
+
+/** Fork: one model a monthly allowance covers, by its endpoint and the id it is billed as. */
+export const allowanceModelSchema = z
+  .object({
+    endpoint: z.string().min(1),
+    model: z.string().min(1),
+  })
+  .strict();
+
+export const allowanceLimitSchema = z
+  .object({
+    limit: z.number().int().nonnegative(),
+  })
+  .strict();
+
+/**
+ * Fork: a monthly allowance in credits per user for the listed models, outside `tokenCredits`
+ * and the weekly bars. Strict at every level, so a misspelt key fails the file instead of
+ * silently widening the policy. `day` stops at 28 so every month has its reset.
+ * `onExhausted: fallback` is reserved: no image implements it yet, so it fails closed.
+ */
+export const allowanceBalanceSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    limit: z.number().int().nonnegative().optional(),
+    window: z
+      .object({
+        unit: z.literal('month').default('month'),
+        day: z.number().int().min(1).max(28).default(1),
+        hour: z.number().int().min(0).max(23).default(0),
+        tz: timezoneSchema.default('America/Fortaleza'),
+      })
+      .strict()
+      .default({}),
+    models: z.array(allowanceModelSchema).default([]),
+    maxOutputTokens: z.number().int().positive().default(DEFAULT_ALLOWANCE_MAX_OUTPUT_TOKENS),
+    groups: z.record(allowanceLimitSchema).default({}),
+    onExhausted: z.enum(['block', 'fallback']).default('block'),
+  })
+  .strict()
+  .superRefine((allowance, ctx) => {
+    if (!allowance.enabled) {
+      return;
+    }
+    if (allowance.limit == null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['limit'],
+        message: 'Required when the allowance is enabled',
+      });
+    }
+    if (allowance.models.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['models'],
+        message: 'List at least one model when the allowance is enabled',
+      });
+    }
+    const seen = new Set<string>();
+    allowance.models.forEach(({ endpoint, model }, index) => {
+      const key = JSON.stringify([normalizeEndpointName(endpoint), model]);
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['models', index],
+          message: 'Duplicate allowance model',
+        });
+      }
+      seen.add(key);
+    });
+    if (allowance.onExhausted !== 'block') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['onExhausted'],
+        message: 'Only `block` is implemented',
+      });
+    }
+  });
+
+export type TAllowanceModel = z.infer<typeof allowanceModelSchema>;
+export type TAllowanceBalanceConfig = z.infer<typeof allowanceBalanceSchema>;
+
 export const balanceSchema = z.object({
   enabled: z.boolean().optional().default(false),
   startBalance: z.number().optional().default(20000),
@@ -2984,6 +3068,7 @@ export const balanceSchema = z.object({
     .default(DEFAULT_BALANCE_RESERVATION_TTL_MS),
   auditReconcile: balanceAuditReconcileSchema.optional(),
   weekly: weeklyBalanceSchema.optional(),
+  allowance: allowanceBalanceSchema.optional(),
 });
 
 export const transactionsSchema = z.object({

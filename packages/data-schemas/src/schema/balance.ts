@@ -40,6 +40,19 @@ const weeklySchema = new Schema<t.WeeklyUsage>(
   { _id: false },
 );
 
+/**
+ * Fork: monthly allowance use, one entry per open window. The previous month stays while it
+ * still holds reservations, so a request admitted before the turn settles in its own window.
+ */
+const allowanceWindowSchema = new Schema<t.AllowanceUsage>(
+  {
+    windowStart: { type: Date, required: true },
+    used: { type: Number, required: true, min: 0 },
+    reserved: { type: Number, required: true, min: 0 },
+  },
+  { _id: false },
+);
+
 const balanceSchema: Schema<t.IBalance> = new Schema<t.IBalance>({
   user: {
     type: Schema.Types.ObjectId,
@@ -56,6 +69,8 @@ const balanceSchema: Schema<t.IBalance> = new Schema<t.IBalance>({
   weeklyLimit: { type: weeklyLimitSchema, default: undefined },
   // Includes admin audit details; future balance responses must explicitly project public usage.
   weekly: { type: weeklySchema, default: undefined, select: false },
+  /** Created lazily; a record without it has used none of any window. */
+  allowance: { type: [allowanceWindowSchema], default: undefined, select: false },
   // Automatic refill settings
   autoRefillEnabled: {
     type: Boolean,
@@ -95,6 +110,16 @@ const balanceSchema: Schema<t.IBalance> = new Schema<t.IBalance>({
           type: new Schema(
             {
               bar: { type: String, enum: ['general', 'premium'], required: true },
+              windowStart: { type: Date, required: true },
+              amount: { type: Number, required: true, min: 0 },
+            },
+            { _id: false },
+          ),
+          default: undefined,
+        },
+        allowance: {
+          type: new Schema(
+            {
               windowStart: { type: Date, required: true },
               amount: { type: Number, required: true, min: 0 },
             },

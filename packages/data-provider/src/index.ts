@@ -89,3 +89,4 @@ export * from './code/workspace';
 export * from './code/filenames';
 
 export * from './weekly';
+export * from './allowance';
