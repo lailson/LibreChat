@@ -22,7 +22,9 @@ export function weeklyWindows(
 
 /**
  * The window a record's `bar` counters belong to. With a policy, a weekly bar ignores a day
- * left from an earlier daily config; without one (release, totals), the record is the truth.
+ * left from an earlier daily config, and a daily bar whose first day was never opened has no
+ * window yet (its weekly use is not today's); without one (release, totals), the record is the
+ * truth.
  */
 export function recordedBarStart(
   weekly: Pick<WeeklyUsage, 'windowStart' | 'barStarts'> | undefined,
@@ -35,23 +37,36 @@ export function recordedBarStart(
   if (policy && weeklyBarUnit(policy, bar) === 'week') {
     return weekly.windowStart;
   }
+  if (policy && weekly.barStarts?.[bar] == null) {
+    return undefined;
+  }
   return weekly.barStarts?.[bar] ?? weekly.windowStart;
 }
 
-/** Live holds per bar in the window the record's counters of that bar belong to. */
+/**
+ * Live holds per bar in the window the record's counters of that bar belong to. On a bar that is
+ * daily in the record, an unexpired hold dated at the week's start is counted too: an image
+ * without daily bars (mixed versions, or the switch day) holds in the week, and dropping its hold
+ * from the total would let this image admit over it. `liveAt` scopes that rule to live holds.
+ */
 export function weeklyReservationTotals(
   reservations: IBalanceReservation[] | undefined,
   weekly: Pick<WeeklyUsage, 'windowStart' | 'barStarts'>,
   now?: Date,
+  liveAt: Date | undefined = now,
 ): { general: number; premium: number } {
   const totals = { general: 0, premium: 0 };
   for (const held of reservations ?? []) {
-    if (
-      held.weekly &&
-      (!now || held.expiresAt > now) &&
-      held.weekly.windowStart.getTime() === recordedBarStart(weekly, held.weekly.bar)?.getTime()
-    ) {
-      totals[held.weekly.bar] += held.weekly.amount;
+    if (!held.weekly || (now && held.expiresAt <= now)) {
+      continue;
+    }
+    const { bar, windowStart, amount } = held.weekly;
+    const start = windowStart.getTime();
+    const day = weekly.barStarts?.[bar];
+    const weekHold =
+      day != null && start === weekly.windowStart.getTime() && (!liveAt || held.expiresAt > liveAt);
+    if (start === recordedBarStart(weekly, bar)?.getTime() || weekHold) {
+      totals[bar] += amount;
     }
   }
   return totals;

@@ -74,6 +74,14 @@ describe('dayWindow', () => {
     });
   });
 
+  test('the last hour of a 25-hour day reaches back more than a day to its start', () => {
+    /** 2028-11-05 is a 25-hour day in New York; 23:30 local is 24.5 h after its 00:00. */
+    expect(dayWindow(new Date('2028-11-06T04:30:00Z'), 'America/New_York', 0)).toEqual({
+      windowStart: new Date('2028-11-05T04:00:00Z'),
+      resetsAt: new Date('2028-11-06T05:00:00Z'),
+    });
+  });
+
   test.each([[24], [-1], [1.5]])('rejects hour %p', (hour) => {
     expect(() => dayWindow(new Date(), FORTALEZA, hour)).toThrow(RangeError);
   });

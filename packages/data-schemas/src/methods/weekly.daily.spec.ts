@@ -150,7 +150,7 @@ describe('daily General bar', () => {
     expect((await read()).weekly?.used.general).toBe(10);
   });
 
-  test('a General hold across midnight settles in its admission day, not the new one', async () => {
+  test('a General hold settled after another request opened the new day is charged to today', async () => {
     clock('2026-12-10T02:59:00Z');
     expect(await reserve('late', 500_000)).toMatchObject({ reserved: true });
     expect(await reserve('premium-late', 200_000, PREMIUM)).toMatchObject({ reserved: true });
@@ -187,12 +187,16 @@ describe('daily General bar', () => {
       bar: 'premium',
     });
     const record = await read();
-    expect(record.weekly?.used.general).toBe(0);
+    /** Owner's rule (#400 round 2): a closed day's debit lands in the current day, never dropped. */
+    expect(record.weekly?.used.general).toBeGreaterThan(0);
     expect(record.weekly?.reserved.general).toBe(1);
     expect(record.weekly?.reserved.premium).toBe(0);
     expect(record.weekly?.used.premium).toBeGreaterThan(0);
     expect(record.reservations?.map((held) => held.id)).toEqual(['thursday']);
-    expect((await view()).general).toMatchObject({ used: 0, reserved: 1 });
+    expect((await view()).general).toMatchObject({
+      used: record.weekly?.used.general,
+      reserved: 1,
+    });
   });
 
   test('a General hold settled before anything opens the new day lands in its own day', async () => {
