@@ -954,6 +954,9 @@ export function createAgentMethods(
     let suppressedVersionEntry = false;
 
     const currentAgent = await Agent.findOne(searchParameter);
+    /** Nothing to compare `expected` with: a document created after this read must not take
+     *  an unconditional write meant for the one the caller read. */
+    if (currentAgent == null && expected != null) return null;
     const currentRevision = (currentAgent as (IAgent & { updatedAt: Date }) | null)?.updatedAt;
     if (currentAgent && expected) {
       const fields = mismatchedFields(currentAgent.toObject() as IAgent, expected);

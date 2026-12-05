@@ -291,3 +291,45 @@ describe('a delayed conditional write cannot undo later writes', () => {
     ]);
   });
 });
+
+describe('an agent deleted and recreated between the read and the write', () => {
+  it('ends the conditional write instead of writing the new document unconditionally', async () => {
+    const { expected } = await seed();
+    const realFindOne = Agent.findOne.bind(Agent);
+    /** The read inside `updateAgent` runs after the delete, and the agent is back before
+     *  the write: the same id, a new document. */
+    const findOne = jest.spyOn(Agent, 'findOne').mockImplementationOnce(((
+      filter: Record<string, unknown>,
+    ) =>
+      (async () => {
+        await Agent.deleteOne({ id: 'agent_cas' });
+        const missing = await realFindOne(filter);
+        await methods.createAgent({
+          id: 'agent_cas',
+          name: 'Recreated',
+          author,
+          provider: 'openAI',
+          model: 'gpt-5.4-mini',
+          model_parameters: { max_tokens: 4096 },
+        });
+        return missing;
+      })()) as unknown as typeof Agent.findOne);
+
+    let result: unknown;
+    try {
+      result = await methods.updateAgent(
+        { id: 'agent_cas' },
+        { provider: 'openAI', model: 'gpt-6-luna' },
+        { updatingUserId: editor, expected },
+      );
+    } finally {
+      findOne.mockRestore();
+    }
+
+    const stored = await methods.getAgent({ id: 'agent_cas' }, {});
+    expect(result).toBeNull();
+    expect(stored?.name).toBe('Recreated');
+    expect(stored?.model).toBe('gpt-5.4-mini');
+    expect(stored?.versions).toHaveLength(1);
+  });
+});

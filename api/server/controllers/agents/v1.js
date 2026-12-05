@@ -49,6 +49,7 @@ const {
   shouldValidateAgentWorkspaceDefaultBinding,
   validateAgentWorkspaceDefaultBinding,
   takeAgentUpdatePrecondition,
+  keepsStoredTools,
   AGENT_PRECONDITION_HEADER,
   AGENT_PRECONDITION_APPLIED,
 } = require('@librechat/api');
@@ -1288,7 +1289,10 @@ const updateAgentHandler = async (req, res) => {
     const requestedMCPTools = effectiveTools.filter(isMCPTool);
     const existingMCPTools = existingTools.filter(isMCPTool);
 
-    if (requestedMCPTools.length > 0 || (hasToolUpdate && existingMCPTools.length > 0)) {
+    const gatesMCPTools =
+      !keepsStoredTools(updateData, expected) &&
+      (requestedMCPTools.length > 0 || (hasToolUpdate && existingMCPTools.length > 0));
+    if (gatesMCPTools) {
       const mcpPermissionContext = createMCPPermissionContext(req);
       if (!(await mcpPermissionContext.canUseServers(req.user))) {
         if (editingOwnAgent) {

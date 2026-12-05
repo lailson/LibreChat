@@ -1,4 +1,4 @@
-import { takeAgentUpdatePrecondition } from './precondition';
+import { keepsStoredTools, takeAgentUpdatePrecondition } from './precondition';
 
 describe('takeAgentUpdatePrecondition', () => {
   it('removes the precondition from the body and returns it', () => {
@@ -48,5 +48,18 @@ describe('takeAgentUpdatePrecondition', () => {
 
   it('tolerates a body that is not an object', () => {
     expect(takeAgentUpdatePrecondition(undefined)).toEqual({ ok: true, value: undefined });
+  });
+});
+
+describe('keepsStoredTools', () => {
+  const expected = { version: 1 };
+
+  it('keeps the stored tools for a conditional update that does not name them', () => {
+    expect(keepsStoredTools({}, expected)).toBe(true);
+  });
+
+  it('lets the tool gates run for an update that names tools or carries no precondition', () => {
+    expect(keepsStoredTools({ tools: [] }, expected)).toBe(false);
+    expect(keepsStoredTools({}, undefined)).toBe(false);
   });
 });

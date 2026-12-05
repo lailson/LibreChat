@@ -40,3 +40,16 @@ export function takeAgentUpdatePrecondition(body: unknown): TakePreconditionResu
     ? { ok: true, value: parsed.data }
     : { ok: false, error: parsed.error.issues };
 }
+
+/**
+ * True when a conditional update leaves the agent's tools as stored: it carries `expected` and
+ * does not name `tools`. The MCP permission gate, which rewrites the tool list of an agent its
+ * author may no longer extend with MCP, must not run then, or a provider/model change would
+ * also drop tools nobody asked to change (and a rollback of that change could not bring back).
+ */
+export function keepsStoredTools(
+  update: { tools?: unknown },
+  expected: AgentUpdatePrecondition | undefined,
+): boolean {
+  return expected != null && update.tools === undefined;
+}
