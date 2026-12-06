@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { JSX } from 'react/jsx-runtime';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { cn } from '~/utils';
+import useLocalize from '../hooks/useLocalize';
 
 const DialogDepthContext = React.createContext(0);
 
@@ -73,9 +74,10 @@ const escapeBelongsToPopup = (ownerDocument: Document): boolean => {
   if (activeElement?.getAttribute('aria-expanded') === 'true') {
     return true;
   }
-  const popovers = ownerDocument.querySelectorAll(
-    '[role="menu"], [role="listbox"], [role="combobox"]',
-  );
+  if (activeElement?.closest('[role="combobox"][aria-expanded="true"]')) {
+    return true;
+  }
+  const popovers = ownerDocument.querySelectorAll('[role="menu"], [role="listbox"]');
   for (const popover of popovers) {
     if (popover.contains(activeElement)) {
       return true;
@@ -200,6 +202,7 @@ const DialogContent: React.ForwardRefExoticComponent<
     },
     ref,
   ) => {
+    const localize = useLocalize();
     const depth = React.useContext(DialogDepthContext);
     const contentZIndex = 140 + (depth - 1) * 60;
     const contentRef = React.useRef<HTMLDivElement | null>(null);
@@ -347,7 +350,7 @@ const DialogContent: React.ForwardRefExoticComponent<
           {showCloseButton && (
             <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-ring-primary ring-offset-surface-dialog transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-text-primary focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-surface-hover data-[state=open]:text-text-secondary">
               <X className="h-6 w-6" aria-hidden="true" />
-              <span className="sr-only">Close</span>
+              <span className="sr-only">{localize('com_ui_close', { defaultValue: 'Close' })}</span>
             </DialogPrimitive.Close>
           )}
         </DialogPrimitive.Content>

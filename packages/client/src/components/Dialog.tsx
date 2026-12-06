@@ -5,6 +5,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Button, ButtonProps } from './Button';
 import { useMediaQuery } from '~/hooks';
 import { cn } from '~/utils';
+import useLocalize from '../hooks/useLocalize';
 
 const Dialog: React.FC<DialogPrimitive.DialogProps> = DialogPrimitive.Root;
 
@@ -53,6 +54,7 @@ const DialogContent: React.ForwardRefExoticComponent<
     { className, children = true, showCloseButton = true, disableScroll = false, ...props },
     ref,
   ) => {
+    const localize = useLocalize();
     const isSmallScreen = useMediaQuery('(max-width: 768px)');
     return (
       <DialogPortal>
@@ -75,7 +77,7 @@ const DialogContent: React.ForwardRefExoticComponent<
           {showCloseButton && (
             <DialogPrimitive.Close className="absolute right-6 top-[1.6rem] rounded-sm opacity-70 transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-text-primary focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-surface-hover">
               <X className="h-5 w-5 text-text-primary" aria-hidden="true" />
-              <span className="sr-only">Close</span>
+              <span className="sr-only">{localize('com_ui_close', { defaultValue: 'Close' })}</span>
             </DialogPrimitive.Close>
           )}
         </DialogPrimitive.Content>
