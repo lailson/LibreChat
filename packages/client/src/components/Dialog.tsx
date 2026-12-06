@@ -3,9 +3,9 @@ import { X } from 'lucide-react';
 import { JSX } from 'react/jsx-runtime';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Button, ButtonProps } from './Button';
+import useLocalize from '../hooks/useLocalize';
 import { useMediaQuery } from '~/hooks';
 import { cn } from '~/utils';
-import useLocalize from '../hooks/useLocalize';
 
 const Dialog: React.FC<DialogPrimitive.DialogProps> = DialogPrimitive.Root;
 

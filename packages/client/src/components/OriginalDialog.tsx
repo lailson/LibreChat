@@ -2,8 +2,8 @@ import * as React from 'react';
 import { X } from 'lucide-react';
 import { JSX } from 'react/jsx-runtime';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { cn } from '~/utils';
 import useLocalize from '../hooks/useLocalize';
+import { cn } from '~/utils';
 
 const DialogDepthContext = React.createContext(0);
 
